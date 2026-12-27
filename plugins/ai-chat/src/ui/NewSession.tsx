@@ -56,7 +56,10 @@ export function NewSession({
   const routeEntityRef = useRouteEntityRef();
   const [resumeId] = useState(() => {
     const params = new URLSearchParams(location.search);
-    return params.has(ENTITY_REF_PARAM) || params.has('mcpAuthError')
+    return params.has(ENTITY_REF_PARAM) ||
+      params.has('mcpAuthError') ||
+      params.has('a2aAuthError') ||
+      params.has('a2aAuthConnected')
       ? undefined
       : getActiveSessionId();
   });

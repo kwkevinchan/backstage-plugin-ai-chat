@@ -77,6 +77,8 @@ export type ExternalRuntimeEvent =
       name?: string;
       mimeType?: string;
       data: unknown;
+      /** Optional binary payload persisted in the host attachment store instead of inline in items. */
+      bytes?: Uint8Array;
     }
   | {
       type: 'thread.state';

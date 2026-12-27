@@ -329,6 +329,25 @@ export interface AiChatApi {
    * (`DELETE /api/ai-chat/mcp/servers/:serverId/oauth`).
    */
   disconnectMcpOAuth?(serverId: string): Promise<void>;
+  /**
+   * Lists OAuth-enabled A2A targets and the signed-in user's personal
+   * connection state (`GET /api/ai-chat/a2a/targets`). Returns an empty array
+   * when no `oauth2-user` A2A targets are configured or `module-a2a` is absent.
+   */
+  listA2ATargets?(): Promise<A2AOAuthTarget[]>;
+  /**
+   * Starts an OAuth 2.1 Authorization Code + PKCE flow for an A2A target
+   * (`POST /api/ai-chat/a2a/targets/:targetId/oauth/start`).
+   */
+  startA2AOAuth?(
+    targetId: string,
+    request?: StartA2AOAuthRequest,
+  ): Promise<StartA2AOAuthResponse>;
+  /**
+   * Disconnects an `oauth2-user` A2A target for the signed-in user
+   * (`DELETE /api/ai-chat/a2a/targets/:targetId/oauth`).
+   */
+  disconnectA2AOAuth?(targetId: string): Promise<void>;
 }
 
 /**
@@ -588,5 +607,46 @@ export interface StartMcpOAuthRequest {
  * @public
  */
 export interface StartMcpOAuthResponse {
+  authorizationUrl: string;
+}
+
+/**
+ * Per-user OAuth connection status for an A2A target.
+ *
+ * @public
+ */
+export type A2AOAuthTargetStatus =
+  | 'connected'
+  | 'disconnected'
+  | 'reauth_required';
+
+/**
+ * OAuth-enabled A2A target entry returned by `GET /api/ai-chat/a2a/targets`.
+ *
+ * @public
+ */
+export interface A2AOAuthTarget {
+  id: string;
+  status: A2AOAuthTargetStatus;
+  expiresAt?: string;
+  updatedAt?: string;
+}
+
+/**
+ * Request body for `POST /api/ai-chat/a2a/targets/:targetId/oauth/start`.
+ *
+ * @public
+ */
+export interface StartA2AOAuthRequest {
+  redirectAfter?: string;
+  externalTaskId?: string;
+}
+
+/**
+ * Response body for `POST /api/ai-chat/a2a/targets/:targetId/oauth/start`.
+ *
+ * @public
+ */
+export interface StartA2AOAuthResponse {
   authorizationUrl: string;
 }

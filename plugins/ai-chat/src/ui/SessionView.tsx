@@ -50,6 +50,7 @@ import {
   isOnChatRootPath,
   useChatRootPath,
 } from '../application/useChatRootPath';
+import { useA2AAuth, type A2AAuthState } from '../application/useA2AAuth';
 import { useDelegations } from '../application/useDelegations';
 import { useInputConfig } from '../application/useInputConfig';
 import {
@@ -63,6 +64,10 @@ import { useSessionSettings } from '../application/useSessionSettings';
 import { useSessionShares } from '../application/useSessionShares';
 import { useSessionTools } from '../application/useSessionTools';
 import { useViewerRef } from '../application/useViewerRef';
+import {
+  A2AAuthActionsContext,
+  A2AAuthErrorBanner,
+} from './A2AAuthRequiredToolResult';
 import { latestContextInputTokens } from '../domain/contextGauge';
 import type { OutgoingMessage } from '../domain/types';
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
@@ -116,6 +121,11 @@ export interface SessionViewProps {
    */
   mcpServers?: McpServersState;
   /**
+   * A2A OAuth state already loaded by the host container.
+   * When omitted, `SessionView` loads it via `useA2AAuth`.
+   */
+  a2aAuth?: A2AAuthState;
+  /**
    * Input configuration already loaded by the host container (e.g. `AiChatPanel`
    * or `ChatPage`). When omitted, `SessionView` fetches it via `useInputConfig`.
    */
@@ -168,6 +178,11 @@ export function SessionView(props: SessionViewProps) {
     enabled: !hasExternalMcpServers,
   });
   const mcpServers = props.mcpServers ?? fetchedMcpServers;
+  const hasExternalA2AAuth = props.a2aAuth !== undefined;
+  const fetchedA2AAuth = useA2AAuth(api, {
+    enabled: !hasExternalA2AAuth && !detail.shared,
+  });
+  const a2aAuth = props.a2aAuth ?? fetchedA2AAuth;
   const [ownContents] = useState(createSendContentsStore);
   const contents = useSendContents({
     store: props.contents ?? ownContents,
@@ -352,6 +367,43 @@ export function SessionView(props: SessionViewProps) {
     onReportDelivered: chat.reload,
   });
 
+  const [connectedA2ATargetId, setConnectedA2ATargetId] = useState<string>();
+  const {
+    connectedNotice: a2aConnectedNotice,
+    dismissConnectedNotice: dismissA2AConnectedNotice,
+  } = a2aAuth;
+  const resumedA2ANoticeRef = useRef<unknown>(undefined);
+  useEffect(() => {
+    if (readOnly || inRun || !a2aConnectedNotice) return;
+    if (resumedA2ANoticeRef.current === a2aConnectedNotice) return;
+    resumedA2ANoticeRef.current = a2aConnectedNotice;
+    setConnectedA2ATargetId(a2aConnectedNotice.targetId);
+    dismissA2AConnectedNotice();
+    void chatSend({ text: 'Authorization completed. Please continue.' });
+  }, [
+    a2aConnectedNotice,
+    chatSend,
+    dismissA2AConnectedNotice,
+    inRun,
+    readOnly,
+  ]);
+
+  const a2aAuthActions = useMemo(
+    () => ({
+      canStartOAuth: Boolean(api.startA2AOAuth),
+      busyTargetId: a2aAuth.busyTargetId,
+      error: a2aAuth.error,
+      connectedTargetId: connectedA2ATargetId,
+      startOAuth: (targetId: string, externalTaskId?: string) => {
+        void a2aAuth.startOAuth(targetId, externalTaskId);
+      },
+      continueTask: () => {
+        void chatSend({ text: 'Authorization completed. Please continue.' });
+      },
+    }),
+    [a2aAuth, api.startA2AOAuth, chatSend, connectedA2ATargetId],
+  );
+
   const taskActions = {
     tokenExchangeEnabled: inputConfig?.tokenExchange?.enabled === true,
     viewerRef,
@@ -363,185 +415,194 @@ export function SessionView(props: SessionViewProps) {
 
   return (
     <AsyncTaskActionsProvider value={taskActions}>
-      <AssistantRuntimeProvider runtime={runtime}>
-        <AttachmentLoaderContext.Provider value={loadAttachment}>
-          <ThreadPrimitive.Root className={cx('chat-main')}>
-            {!readOnly && !hasExternalMcpServers && (
-              <McpAuthErrorBanner
-                message={mcpServers.authError}
-                onDismiss={mcpServers.dismissAuthError}
-              />
-            )}
-            {!readOnly && (
-              <LiveShareBanner
-                shares={sharing.shares}
-                onStop={sharing.stopLiveShare}
-              />
-            )}
-            {shared && (
-              <SharedConversationBanner
-                shared={shared}
-                forking={forking}
-                onFork={() => void fork()}
-              />
-            )}
-            {!readOnly && (
-              <SessionToolbar
-                toolsets={toolsets}
-                enabledToolsets={settings.enabledToolsets}
-                running={running}
-                tools={tools}
-                onToolsetsChange={settings.changeToolsets}
-                mcpAccounts={
-                  mcpServers.servers.length > 0
-                    ? {
-                        servers: mcpServers.servers,
-                        busyServerId: mcpServers.busyServerId,
-                        error: mcpServers.error,
-                        onConnect: serverId =>
-                          void mcpServers.connect(serverId),
-                        onDisconnect: serverId =>
-                          void mcpServers.disconnect(serverId),
-                      }
-                    : undefined
-                }
-                forking={forking}
-                onFork={() => void fork()}
-                onShare={sharing.toggleDialog}
-              />
-            )}
-            {!readOnly && sharing.dialogOpen && (
-              <ShareDialog
-                api={api}
-                sessionId={sessionId}
-                shareUrl={`${
-                  typeof window !== 'undefined' ? window.location.origin : ''
-                }${chatRootPath}/${encodeURIComponent(sessionId)}`}
-                shares={sharing.shares}
-                sharesStatus={sharing.status}
-                sharesLoadError={sharing.loadError}
-                onSharesChange={sharing.setShares}
-                onClose={sharing.closeDialog}
-              />
-            )}
-            {(settings.error ||
-              sharing.error ||
-              directStartError ||
-              (sharing.loadError && !sharing.dialogOpen)) && (
-              <div className={cx('chat-error')} role="alert">
-                {settings.error ??
-                  sharing.error ??
-                  directStartError ??
-                  `Could not load the shares: ${sharing.loadError}`}
-              </div>
-            )}
-            <MessageList
-              busy={chat.busy}
-              disabled={chat.deciding || readOnly}
-              notice={chat.notice}
-              busyWait={chat.busyWait}
-              tools={tools}
-              decisions={chat.decisions}
-              toolResults={toolResults}
-              toolResultsReadOnly={readOnly}
-              onChatRootPath={onChatRootPath}
-              error={chat.error}
-              interrupted={!readOnly && chat.interrupted && chat.canResend}
-              runEndNotice={readOnly ? undefined : chat.runEndNotice}
-              onRetry={
-                readOnly ||
-                running ||
-                chat.busy ||
-                !chat.retryRunId ||
-                Boolean(
-                  inputConfig?.agentModels?.[detail.session.agentId]
-                    ?.externalRuntime,
-                )
-                  ? undefined
-                  : () => {
-                      void chat.retry();
-                    }
-              }
-              onSendAgain={readOnly ? undefined : chat.sendAgain}
-              onSendTextAgain={
-                readOnly || running || chat.busy
-                  ? undefined
-                  : chat.sendTextAgain
-              }
-              onForkFromSeq={readOnly ? undefined : forkFromSeq}
-              forking={forking}
-              runUsage={chat.runUsage}
-              loadModelInputs={shared ? undefined : loadModelInputs}
-            />
-            {delegationEnabled && (
-              <DelegationRegion
-                delegation={delegation}
-                workflowUiBaseUrl={inputConfig?.delegation?.workflowUiBaseUrl}
-              />
-            )}
-            {!readOnly && (
-              <div className={cx('chat-composer-dock')}>
-                <ComposerQueue
-                  queue={queue}
-                  paused={chat.queuePaused}
-                  pausedReason={chat.queuePausedReason}
-                  notice={recoveredNotice ?? chat.queueNotice}
-                  onContinue={() => {
-                    setRecoveredNotice(undefined);
-                    chat.continueQueue();
-                  }}
-                  moving={chat.queueMoving}
-                  canSendNow={
-                    chat.activeRun?.status === 'running' &&
-                    !chat.followingNext &&
-                    !chat.sendingNow
-                  }
-                  maxMessages={queueMax}
-                  onRecoverDraft={recoverQueueDraft}
+      <A2AAuthActionsContext.Provider value={a2aAuthActions}>
+        <AssistantRuntimeProvider runtime={runtime}>
+          <AttachmentLoaderContext.Provider value={loadAttachment}>
+            <ThreadPrimitive.Root className={cx('chat-main')}>
+              {!readOnly && !hasExternalMcpServers && (
+                <McpAuthErrorBanner
+                  message={mcpServers.authError}
+                  onDismiss={mcpServers.dismissAuthError}
                 />
-                <Composer
-                  {...composerTexts({
-                    waiting,
-                    running,
-                    queuePaused: chat.queuePaused,
-                  })}
-                  sendLabel={waiting ? 'Queue' : undefined}
-                  canQueue={running && !waiting}
-                  canStop={running}
-                  rejections={rejections}
-                  onRemoveAttachment={attachments?.remove}
-                  contents={contents}
-                  contextUsage={{
-                    inputTokens: latestContextInputTokens(chat.runs),
-                    tokenBudget: modelSelection.tokenBudget,
-                  }}
-                  modelSelector={{
-                    showModelSelector: modelSelection.showModelSelector,
-                    showReasoningSelector: modelSelection.showReasoningSelector,
-                    models: modelSelection.models,
-                    modelId: modelSelection.effectiveModelId,
-                    reasoningEffort: modelSelection.effectiveReasoningEffort,
-                    disabled: inRun,
-                    onModelChange: settings.changeModel,
-                    onReasoningChange: settings.changeReasoning,
-                  }}
-                  directStarts={inputConfig?.directStarts}
-                  onDirectStart={startTask}
-                  autoApprove={
-                    inputConfig?.allowAutoApproveTasks
+              )}
+              {!readOnly && !hasExternalA2AAuth && (
+                <A2AAuthErrorBanner
+                  message={a2aAuth.authError}
+                  onDismiss={a2aAuth.dismissAuthError}
+                />
+              )}
+              {!readOnly && (
+                <LiveShareBanner
+                  shares={sharing.shares}
+                  onStop={sharing.stopLiveShare}
+                />
+              )}
+              {shared && (
+                <SharedConversationBanner
+                  shared={shared}
+                  forking={forking}
+                  onFork={() => void fork()}
+                />
+              )}
+              {!readOnly && (
+                <SessionToolbar
+                  toolsets={toolsets}
+                  enabledToolsets={settings.enabledToolsets}
+                  running={running}
+                  tools={tools}
+                  onToolsetsChange={settings.changeToolsets}
+                  mcpAccounts={
+                    mcpServers.servers.length > 0
                       ? {
-                          enabled: settings.autoApprove,
-                          disabled: inRun,
-                          onChange: settings.changeAutoApprove,
+                          servers: mcpServers.servers,
+                          busyServerId: mcpServers.busyServerId,
+                          error: mcpServers.error,
+                          onConnect: serverId =>
+                            void mcpServers.connect(serverId),
+                          onDisconnect: serverId =>
+                            void mcpServers.disconnect(serverId),
                         }
                       : undefined
                   }
+                  forking={forking}
+                  onFork={() => void fork()}
+                  onShare={sharing.toggleDialog}
                 />
-              </div>
-            )}
-          </ThreadPrimitive.Root>
-        </AttachmentLoaderContext.Provider>
-      </AssistantRuntimeProvider>
+              )}
+              {!readOnly && sharing.dialogOpen && (
+                <ShareDialog
+                  api={api}
+                  sessionId={sessionId}
+                  shareUrl={`${
+                    typeof window !== 'undefined' ? window.location.origin : ''
+                  }${chatRootPath}/${encodeURIComponent(sessionId)}`}
+                  shares={sharing.shares}
+                  sharesStatus={sharing.status}
+                  sharesLoadError={sharing.loadError}
+                  onSharesChange={sharing.setShares}
+                  onClose={sharing.closeDialog}
+                />
+              )}
+              {(settings.error ||
+                sharing.error ||
+                directStartError ||
+                (sharing.loadError && !sharing.dialogOpen)) && (
+                <div className={cx('chat-error')} role="alert">
+                  {settings.error ??
+                    sharing.error ??
+                    directStartError ??
+                    `Could not load the shares: ${sharing.loadError}`}
+                </div>
+              )}
+              <MessageList
+                busy={chat.busy}
+                disabled={chat.deciding || readOnly}
+                notice={chat.notice}
+                busyWait={chat.busyWait}
+                tools={tools}
+                decisions={chat.decisions}
+                toolResults={toolResults}
+                toolResultsReadOnly={readOnly}
+                onChatRootPath={onChatRootPath}
+                error={chat.error}
+                interrupted={!readOnly && chat.interrupted && chat.canResend}
+                runEndNotice={readOnly ? undefined : chat.runEndNotice}
+                onRetry={
+                  readOnly ||
+                  running ||
+                  chat.busy ||
+                  !chat.retryRunId ||
+                  Boolean(
+                    inputConfig?.agentModels?.[detail.session.agentId]
+                      ?.externalRuntime,
+                  )
+                    ? undefined
+                    : () => {
+                        void chat.retry();
+                      }
+                }
+                onSendAgain={readOnly ? undefined : chat.sendAgain}
+                onSendTextAgain={
+                  readOnly || running || chat.busy
+                    ? undefined
+                    : chat.sendTextAgain
+                }
+                onForkFromSeq={readOnly ? undefined : forkFromSeq}
+                forking={forking}
+                runUsage={chat.runUsage}
+                loadModelInputs={shared ? undefined : loadModelInputs}
+              />
+              {delegationEnabled && (
+                <DelegationRegion
+                  delegation={delegation}
+                  workflowUiBaseUrl={inputConfig?.delegation?.workflowUiBaseUrl}
+                />
+              )}
+              {!readOnly && (
+                <div className={cx('chat-composer-dock')}>
+                  <ComposerQueue
+                    queue={queue}
+                    paused={chat.queuePaused}
+                    pausedReason={chat.queuePausedReason}
+                    notice={recoveredNotice ?? chat.queueNotice}
+                    onContinue={() => {
+                      setRecoveredNotice(undefined);
+                      chat.continueQueue();
+                    }}
+                    moving={chat.queueMoving}
+                    canSendNow={
+                      chat.activeRun?.status === 'running' &&
+                      !chat.followingNext &&
+                      !chat.sendingNow
+                    }
+                    maxMessages={queueMax}
+                    onRecoverDraft={recoverQueueDraft}
+                  />
+                  <Composer
+                    {...composerTexts({
+                      waiting,
+                      running,
+                      queuePaused: chat.queuePaused,
+                    })}
+                    sendLabel={waiting ? 'Queue' : undefined}
+                    canQueue={running && !waiting}
+                    canStop={running}
+                    rejections={rejections}
+                    onRemoveAttachment={attachments?.remove}
+                    contents={contents}
+                    contextUsage={{
+                      inputTokens: latestContextInputTokens(chat.runs),
+                      tokenBudget: modelSelection.tokenBudget,
+                    }}
+                    modelSelector={{
+                      showModelSelector: modelSelection.showModelSelector,
+                      showReasoningSelector:
+                        modelSelection.showReasoningSelector,
+                      models: modelSelection.models,
+                      modelId: modelSelection.effectiveModelId,
+                      reasoningEffort: modelSelection.effectiveReasoningEffort,
+                      disabled: inRun,
+                      onModelChange: settings.changeModel,
+                      onReasoningChange: settings.changeReasoning,
+                    }}
+                    directStarts={inputConfig?.directStarts}
+                    onDirectStart={startTask}
+                    autoApprove={
+                      inputConfig?.allowAutoApproveTasks
+                        ? {
+                            enabled: settings.autoApprove,
+                            disabled: inRun,
+                            onChange: settings.changeAutoApprove,
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              )}
+            </ThreadPrimitive.Root>
+          </AttachmentLoaderContext.Provider>
+        </AssistantRuntimeProvider>
+      </A2AAuthActionsContext.Provider>
     </AsyncTaskActionsProvider>
   );
 }

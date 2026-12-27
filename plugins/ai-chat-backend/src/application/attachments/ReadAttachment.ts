@@ -78,11 +78,26 @@ export class ReadAttachment {
         input.principal,
         reader.shares,
       );
-      const seen = visible.some(
-        item =>
-          item.kind === 'user_message' &&
-          (item.attachments ?? []).some(ref => ref.id === input.attachmentId),
-      );
+      const seen = visible.some(item => {
+        if (item.kind === 'user_message') {
+          return (item.attachments ?? []).some(
+            ref => ref.id === input.attachmentId,
+          );
+        }
+        if (
+          item.kind === 'tool_result' &&
+          item.output !== null &&
+          typeof item.output === 'object' &&
+          !Array.isArray(item.output)
+        ) {
+          const out = item.output as Record<string, unknown>;
+          return (
+            out.kind === 'ai-chat.artifact' &&
+            out.attachmentId === input.attachmentId
+          );
+        }
+        return false;
+      });
       if (!seen) throw new AttachmentNotFound(input.attachmentId);
     }
     const [meta] = await attachments.describe(session.id, [input.attachmentId]);

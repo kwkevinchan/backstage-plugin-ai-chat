@@ -38,6 +38,7 @@ export function OpenSession({
   basePath,
   toolsets,
   mcpServers,
+  a2aAuth,
   inputConfig,
   liveActivity,
   onChanged,
@@ -130,6 +131,7 @@ export function OpenSession({
       detail={state.detail}
       toolsets={toolsets}
       mcpServers={mcpServers}
+      a2aAuth={a2aAuth}
       inputConfig={inputConfig}
       firstMessage={firstMessage}
       firstAttachments={firstAttachments}

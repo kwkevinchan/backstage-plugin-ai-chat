@@ -61,6 +61,7 @@ import {
   type UpdateQueuedMessageRequest,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type {
+  A2AOAuthTarget,
   AiChatApi,
   AiChatIdpTokenApi,
   ApplyChatMemoryOrganizationRequest,
@@ -70,6 +71,8 @@ import type {
   ChatMemoryOrganizePreview,
   CreateChatMemoryRequest,
   McpOAuthServer,
+  StartA2AOAuthRequest,
+  StartA2AOAuthResponse,
   StartMcpOAuthRequest,
   StartMcpOAuthResponse,
   UpdateChatMemoryRequest,
@@ -684,6 +687,34 @@ export class AiChatClient implements AiChatApi {
 
   async disconnectMcpOAuth(serverId: string): Promise<void> {
     await this.request(`/mcp/servers/${encodeURIComponent(serverId)}/oauth`, {
+      method: 'DELETE',
+    });
+  }
+
+  async listA2ATargets(): Promise<A2AOAuthTarget[]> {
+    const baseUrl = await this.discoveryApi.getBaseUrl('ai-chat');
+    const response = await this.fetchApi.fetch(`${baseUrl}/a2a/targets`);
+    if (response.status === 404) return [];
+    if (!response.ok) throw await ResponseError.fromResponse(response);
+    const body = (await response.json()) as { targets?: unknown };
+    return Array.isArray(body?.targets)
+      ? (body.targets as A2AOAuthTarget[])
+      : [];
+  }
+
+  async startA2AOAuth(
+    targetId: string,
+    request: StartA2AOAuthRequest = {},
+  ): Promise<StartA2AOAuthResponse> {
+    const response = await this.post(
+      `/a2a/targets/${encodeURIComponent(targetId)}/oauth/start`,
+      request,
+    );
+    return (await response.json()) as StartA2AOAuthResponse;
+  }
+
+  async disconnectA2AOAuth(targetId: string): Promise<void> {
+    await this.request(`/a2a/targets/${encodeURIComponent(targetId)}/oauth`, {
       method: 'DELETE',
     });
   }

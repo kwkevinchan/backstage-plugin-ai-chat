@@ -1010,6 +1010,7 @@ describe('createA2AAgentRuntime', () => {
           mediaType: 'image/png',
           filename: 'chart.png',
         },
+        bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
       },
     ]);
   });

@@ -23,7 +23,7 @@ Sessions, Runs, records, leases, the response stream and stop work the same as w
 
 - You want Backstage actions, MCP tools, tool policies or approvals: an Agent with an external runtime cannot set `toolsets`, `skills`, `model` or `planning`. Use the built-in loop. See [02 — Configure Agents](02-configure-agents.md).
 - You want to hand out only one long job, and the built-in loop still answers the rest of the Session: use a long task. See [10 — Hand Long Tasks to Temporal or A2A](10-async-tasks.md).
-- Messages must carry images, or users must insert messages while a Run is active: none of the three runtimes supports this.
+- Users must insert messages while a Run is active (`InsertMessage`): none of the three runtimes supports mid-run insertion. For image attachments, only `a2a` supports inbound images when `runtimeOptions.images: true` is set and the remote Agent Card declares `image/*` in `defaultInputModes`.
 
 ## Prerequisites
 
@@ -67,6 +67,10 @@ The A2A runtime connects to an A2A Agent with the official `@a2a-js/sdk`. It sup
 
    ```yaml
    aiChat:
+     a2a:
+       # Required only when any A2A agent or target uses auth.type: oauth2-user.
+       oauth:
+         encryptionKey: ${A2A_OAUTH_ENCRYPTION_KEY}
      agents:
        default:
          title: Deploy Assistant
@@ -78,30 +82,43 @@ The A2A runtime connects to an A2A Agent with the official `@a2a-js/sdk`. It sup
              token: ${A2A_AGENT_TOKEN}
            streaming: true
            cardCacheTtlSeconds: 300
+           syncWaitSeconds: 60
+           images: false
    ```
 
    - `agentCardUrl` is required. It is the base URL of the Agent, or the full Agent Card URL. When the path ends with `.json`, the backend uses it as the full Agent Card URL.
    - `agentCardPath`: the path of the Agent Card when `agentCardUrl` is a base URL. When it is not set, the backend uses the default path of the SDK.
-   - `auth.type` is `bearer` or `apiKey`. For `bearer`, set `token`. It goes out as `Authorization: Bearer <token>`. For `apiKey`, set `apiKey`. It goes in the `headerName` header, by default `X-API-Key`.
-   - `streaming` is `true` by default. The backend uses streaming only when the Agent Card also declares streaming. With `false`, the backend always uses the synchronous SendMessage.
-   - `cardCacheTtlSeconds` is how many seconds the Agent Card stays in the cache. It is 0 or a positive number. The default is 300. 0 means no cache.
+   - `auth.type` supports five modes (shared identically between `runtime: a2a` and `a2a:*` Actions):
+     - `bearer`: static `Authorization: Bearer <token>`.
+     - `apiKey`: static API key in `headerName` (default `X-API-Key`).
+     - `oauth2-client-credentials`: M2M OAuth 2.0 `client_credentials` with caching, single-flight refresh, and reactive 401 retry.
+     - `oauth2-token-exchange`: RFC 8693 OAuth 2.0 Token Exchange using the signed-in user's IdP token (`audience` required; inherits `aiChat.tokenExchange` defaults or per-target overrides). Fails closed when no user IdP token is available.
+     - `oauth2-user`: per-user OAuth 2.1 Authorization Code + PKCE with Agent Card `securitySchemes.oauth2SecurityScheme` / `oauth2MetadataUrl` discovery (or static overrides), `expectedIssuer` and RFC 9207 `iss` verification, AES-256-GCM encrypted token storage, per-`(targetId, userRef)` single-flight refresh, and RFC 7009 best-effort revocation. Fails closed when the user has not authorized and prompts them with an in-chat authorization card.
+   - `streaming` is `true` by default. The backend uses streaming only when the Agent Card also declares streaming. With `false`, the backend always uses synchronous `SendMessage`.
+   - `cardCacheTtlSeconds` is how many seconds the Agent Card stays in the cache (0 or positive; default 300).
+   - `syncWaitSeconds` caps how long the runtime waits synchronously (including one `resubscribeTask` attempt when a stream closes while still `WORKING`/`SUBMITTED`) before handing off to an `async.task` progress card (default 60).
+   - `asyncTaskSource` and `detailUrlTemplate` customize the handoff progress card when a long-running task exceeds `syncWaitSeconds`.
+   - `images`: when `true` and the Agent Card declares `image/*` in `defaultInputModes`, forwards user image attachments as A2A `raw` file parts.
 
-2. Know what the backend sends. Each Run sends one user message. The message has only one text part. `metadata` has:
+2. Know what the backend sends. Each Run sends the user message text (plus image `raw` parts when `images: true` is enabled and supported). `metadata` has:
 
-   - `backstageUserRef`: the entity ref of the user. The Backstage token of the user is never forwarded.
+   - `backstageUserRef`: the entity ref of the user. The Backstage token of the user is never forwarded directly (only `oauth2-token-exchange` exchanges the user's IdP token for an audience-scoped downstream token).
    - `backstageSessionId`, `backstageAgentId`.
    - `backstageEntityRef`, `backstagePagePath`: only when the Session is bound to an entity, or the request has a page.
    - `backstageEntitySummary`: only in the first message. It has the title and the description of the entity.
+   - `backstageReferences`: `@` referenced catalog entity summaries (also appended as bounded context text for the agent).
 
 3. Know how the backend reads the response:
 
    - Text parts become the reply of the Agent.
-   - Data, URL and byte parts, and artifacts, each become one record that starts with `Artifact: <name> (<type>)`. For a byte part, the backend keeps only the size and the file name, not the content.
-   - Artifacts get the rules of `aiChat.toolOutput` and the limit of `aiChat.maxToolOutputChars`. The tool id for the rules is `a2a:artifact`.
-   - The backend stores the external thread pointer (such as the A2A `contextId` and `taskId`) per Session in the `ai_chat_external_threads` table (not copied when forking a Session). The next message of the same Session sends the same `contextId`.
-   - When a task stops in `input-required`, the next user message goes out with the `taskId` of that task, and continues the same task.
+   - Streaming `artifactUpdate` chunks (`append` / `lastChunk`) are merged per `artifactId` within a bounded buffer before emission.
+   - Text/JSON `raw` parts are decoded and passed through `aiChat.toolOutput` / `aiChat.maxToolOutputChars` (`a2a:artifact`).
+   - Binary `raw` parts (such as PNG/JPEG/WebP/GIF images or PDFs) within the attachment size limit are persisted in the host `AttachmentStore` (never raw base64 in session items) and rendered as a pinned `a2a:artifact` card: raster images show a safe inline preview and all binary artifacts offer an authenticated download through `GET /api/ai-chat/sessions/:id/attachments/:attachmentId` (non-images are served with `Content-Disposition: attachment`, `nosniff`, and sandbox CSP). When no `AttachmentStore` is attached, binary parts degrade to a `{ filename, mediaType, bytes }` metadata note.
+   - The backend stores the external thread pointer (`contextId` and `taskId`) per Session in `ai_chat_external_threads` (not copied when forking a Session).
+   - When a task stops in `input-required`, the next user message sends that `taskId` to continue the same task.
+   - When a task enters `auth-required` (`TASK_STATE_AUTH_REQUIRED`) or an `oauth2-user` target has no valid token, the backend preserves `externalTaskId` and renders a pinned **Authorization required** card (`a2a:auth-required`). Clicking **Authorize & continue** starts `/api/ai-chat/a2a/targets/:targetId/oauth/start` with `externalTaskId`; upon returning from `/api/ai-chat/a2a/oauth/callback` (`?a2aAuthConnected=`), the chat cleans the URL and automatically continues the paused task with its preserved `externalTaskId`. Callback failures (`?a2aAuthError=`) show a dismissible alert banner.
    - The A2A runtime sends `returnImmediately: false` so it receives the full turn response; by contrast, the `a2a:send-message` Backstage action (used for long tasks in [10 — Hand Long Tasks to Temporal or A2A](10-async-tasks.md)) dispatches with `returnImmediately: true`.
-   - When a task ends as failed or rejected, the Run ends as `failed`.
+   - When a task ends as `FAILED` or `REJECTED`, the remote status reason is sanitized, secret-scrubbed, capped at 500 characters, and surfaced on the failed Run.
 
 4. On stop, the backend sends `cancelTask` once for a task that did not end. If the other side refuses, the local result does not change: the Run ends as `cancelled`.
 
@@ -221,30 +238,34 @@ The Dify runtime calls `POST <baseUrl>/v1/chat-messages` of a Dify App.
   - A2A also checks each interface URL that the Agent Card lists.
 - In `runtimeOptions`, `allowHttp: true` allows `http:`, and `allowPrivateNetwork: true` allows loopback and private networks. Both are `false` by default. Turn them on only in a controlled development or test environment.
 - `GET /api/ai-chat/sessions/<Session id>/tools` returns an empty list with `externalRuntime: true`.
-- A message with images gets 400 `ImagesNotSupported`. Inserting a message while a Run is active — directly or from the queue — gets 409 `InsertNotSupported`.
+- A message with images gets 400 `ImagesNotSupported` unless the runtime supports images (`a2a` with `images: true` and an Agent Card declaring `image/*`). Inserting a message while a Run is active — directly or from the queue — gets 409 `InsertNotSupported`.
 - When `aiChat.llm.requestsPerMinute` is set, it also limits the Runs of external runtimes. Each runtime has its own count.
-- When the external platform fails, the Run ends as `failed`. Only the backend log has the original error, with the credentials masked first.
+- When the external platform fails, the Run ends as `failed`. Unexpected errors keep a generic message and log details with credentials masked; explicit A2A `FAILED`/`REJECTED` reasons are sanitized, secret-scrubbed, capped at 500 characters, and surfaced.
 
 The `runtimeOptions` keys on this page:
 
-| runtime                   | Key                     | Default             | Description                                                     |
-| ------------------------- | ----------------------- | ------------------- | --------------------------------------------------------------- |
-| `a2a`                     | `agentCardUrl`          | None, required      | The base URL or the full Agent Card URL                         |
-| `a2a`                     | `agentCardPath`         | Default path of SDK | The path of the Agent Card                                      |
-| `a2a`                     | `streaming`             | `true`              | Use streaming when the Agent Card supports it                   |
-| `a2a`                     | `cardCacheTtlSeconds`   | 300                 | The seconds that the Agent Card stays in the cache              |
-| `workflow-webhook`        | `endpoint`              | None, required      | The URL that accepts the POST                                   |
-| `workflow-webhook`        | `syncWaitSeconds`       | 10                  | The seconds of the synchronous wait                             |
-| `workflow-webhook`        | `source`                | `workflow-webhook`  | The source id of the progress card                              |
-| `workflow-webhook`        | `detailUrlTemplate`     | Not set             | The template of the card link                                   |
-| `dify`                    | `baseUrl`               | None, required      | The base URL of the Dify API                                    |
-| `dify`                    | `apiKey`                | None, required      | The API key of the Dify App. A secret field                     |
-| `dify`                    | `responseMode`          | `streaming`         | `streaming` or `blocking`                                       |
-| `dify`                    | `entityContextInputKey` | Not set             | The name of the `inputs` variable for the context               |
-| `dify`                    | `defaultInputs`         | Not set             | Fixed keys and values merged into `inputs` in the first message |
-| `a2a`, `workflow-webhook` | `auth`                  | Not set             | A fixed `bearer` or `apiKey` credential                         |
-| All three                 | `allowHttp`             | `false`             | Allow `http:`                                                   |
-| All three                 | `allowPrivateNetwork`   | `false`             | Allow loopback and private networks                             |
+| runtime                   | Key                     | Default             | Description                                                                  |
+| ------------------------- | ----------------------- | ------------------- | ---------------------------------------------------------------------------- |
+| `a2a`                     | `agentCardUrl`          | None, required      | The base URL or the full Agent Card URL                                      |
+| `a2a`                     | `agentCardPath`         | Default path of SDK | The path of the Agent Card                                                   |
+| `a2a`                     | `streaming`             | `true`              | Use streaming when the Agent Card supports it                                |
+| `a2a`                     | `cardCacheTtlSeconds`   | 300                 | The seconds that the Agent Card stays in the cache                           |
+| `a2a`                     | `syncWaitSeconds`       | 60                  | Max synchronous wait seconds before handing off a `WORKING`/`SUBMITTED` task |
+| `a2a`                     | `asyncTaskSource`       | Not set             | Optional async task source id for long-running handoff cards                 |
+| `a2a`                     | `detailUrlTemplate`     | Not set             | Optional task detail URL template (`{taskId}`)                               |
+| `a2a`                     | `images`                | `false`             | Forward user image attachments when the Agent Card declares `image/*`        |
+| `workflow-webhook`        | `endpoint`              | None, required      | The URL that accepts the POST                                                |
+| `workflow-webhook`        | `syncWaitSeconds`       | 10                  | The seconds of the synchronous wait                                          |
+| `workflow-webhook`        | `source`                | `workflow-webhook`  | The source id of the progress card                                           |
+| `workflow-webhook`        | `detailUrlTemplate`     | Not set             | The template of the card link                                                |
+| `dify`                    | `baseUrl`               | None, required      | The base URL of the Dify API                                                 |
+| `dify`                    | `apiKey`                | None, required      | The API key of the Dify App. A secret field                                  |
+| `dify`                    | `responseMode`          | `streaming`         | `streaming` or `blocking`                                                    |
+| `dify`                    | `entityContextInputKey` | Not set             | The name of the `inputs` variable for the context                            |
+| `dify`                    | `defaultInputs`         | Not set             | Fixed keys and values merged into `inputs` in the first message              |
+| `a2a`, `workflow-webhook` | `auth`                  | Not set             | `bearer`/`apiKey` (both), plus OAuth 2.0/2.1 enterprise modes on `a2a`       |
+| All three                 | `allowHttp`             | `false`             | Allow `http:`                                                                |
+| All three                 | `allowPrivateNetwork`   | `false`             | Allow loopback and private networks                                          |
 
 For all the keys, see the [Configuration Reference](../reference/configuration.md).
 

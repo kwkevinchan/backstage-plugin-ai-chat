@@ -33,6 +33,8 @@ export interface AttachmentStore {
     name: string;
     bytes: Uint8Array;
     maxPending: number;
+    /** When set, marks the attachment used immediately (skipping pending upload quota). */
+    usedSeq?: number;
   }): Promise<AttachmentMeta>;
 
   /**

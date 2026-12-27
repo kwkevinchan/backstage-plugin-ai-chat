@@ -30,11 +30,11 @@ export function isImageMediaType(value: string): value is ImageMediaType {
   return (IMAGE_MEDIA_TYPES as readonly string[]).includes(value);
 }
 
-/** What the host knows about an image of a session, without its bytes. */
+/** What the host knows about an attachment of a session, without its bytes. */
 export type AttachmentMeta = {
   id: string;
   sessionId: string;
-  mediaType: ImageMediaType;
+  mediaType: string;
   /** For display and for the model to read; never used as a path. */
   name: string;
   size: number;
