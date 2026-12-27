@@ -296,12 +296,13 @@ describe('async tasks full journey: lease heartbeat, audit coverage, state proje
       const runs1 = (
         b.useCases.startAsyncTask as unknown as { deps: { runs: any } }
       ).deps.runs;
+      let executeEntered1 = false;
       let signalAborted1 = false;
       const cancelRuns = {
         ...runs1,
         start: runs1.start.bind(runs1),
         transition: runs1.transition.bind(runs1),
-        heartbeat: async () => ({ cancelRequested: true }),
+        heartbeat: async () => ({ cancelRequested: executeEntered1 }),
       };
       const start1 = new StartAsyncTask({
         sessions: world.sessions,
@@ -320,7 +321,13 @@ describe('async tasks full journey: lease heartbeat, audit coverage, state proje
           ],
           validate: async () => ({ valid: true as const }),
           execute: async (_c, _ctx, opts) => {
+            executeEntered1 = true;
             await new Promise<void>((_res, rej) => {
+              if (opts.signal.aborted) {
+                signalAborted1 = true;
+                rej(new Error('aborted by cancel'));
+                return;
+              }
               opts.signal.addEventListener('abort', () => {
                 signalAborted1 = true;
                 rej(new Error('aborted by cancel'));
@@ -360,13 +367,17 @@ describe('async tasks full journey: lease heartbeat, audit coverage, state proje
 
       // Case 2: LeaseLost during heartbeat -> abort signal fires & LeaseLost propagates without overwriting run
       const session2 = await world.newSession();
+      let executeEntered2 = false;
       let signalAborted2 = false;
       const lostRuns = {
         ...runs1,
         start: runs1.start.bind(runs1),
         transition: jest.fn(runs1.transition.bind(runs1)),
         heartbeat: async () => {
-          throw new LeaseLost('lost-lease-run');
+          if (executeEntered2) {
+            throw new LeaseLost('lost-lease-run');
+          }
+          return { cancelRequested: false };
         },
       };
       const start2 = new StartAsyncTask({
@@ -386,7 +397,13 @@ describe('async tasks full journey: lease heartbeat, audit coverage, state proje
           ],
           validate: async () => ({ valid: true as const }),
           execute: async (_c, _ctx, opts) => {
+            executeEntered2 = true;
             await new Promise<void>((_res, rej) => {
+              if (opts.signal.aborted) {
+                signalAborted2 = true;
+                rej(new Error('aborted by lease loss'));
+                return;
+              }
               opts.signal.addEventListener('abort', () => {
                 signalAborted2 = true;
                 rej(new Error('aborted by lease loss'));
@@ -419,6 +436,141 @@ describe('async tasks full journey: lease heartbeat, audit coverage, state proje
       ).rejects.toBeInstanceOf(LeaseLost);
       expect(signalAborted2).toBe(true);
       expect(lostRuns.transition).not.toHaveBeenCalled();
+    });
+
+    it('does not invoke tools.execute when heartbeat reports cancelRequested=true or LeaseLost before dispatch starts', async () => {
+      world = await createWorld({ limits: { toolTimeoutSeconds: 30 } });
+      registerActions(world);
+      const source = makeDirectSource('demo', 'demo:start', 'demo:status');
+      const b = backend([], { asyncTasks: { sources: [source] } });
+      const baseRuns = (
+        b.useCases.startAsyncTask as unknown as { deps: { runs: any } }
+      ).deps.runs;
+      const baseSettings = (
+        b.useCases.startAsyncTask as unknown as { deps: { settings: any } }
+      ).deps.settings;
+
+      const delayedItems = {
+        read: world.items.read.bind(world.items),
+        latestPlanUpdate: world.items.latestPlanUpdate.bind(world.items),
+        append: async (
+          ...args: Parameters<typeof world.items.append>
+        ): ReturnType<typeof world.items.append> => {
+          await new Promise(resolve => setTimeout(resolve, 40));
+          return world.items.append(...args);
+        },
+      };
+
+      // Case 1: cancelRequested before tools.execute
+      const session1 = await world.newSession();
+      const execute1 = jest.fn(async () => ({
+        status: 'ok' as const,
+        output: {},
+      }));
+      const start1 = new StartAsyncTask({
+        sessions: world.sessions,
+        access: { canReadSession: async () => true },
+        runs: {
+          ...baseRuns,
+          start: baseRuns.start.bind(baseRuns),
+          transition: baseRuns.transition.bind(baseRuns),
+          heartbeat: async () => ({ cancelRequested: true }),
+        },
+        items: delayedItems,
+        tools: {
+          list: async () => [
+            {
+              id: 'demo:start',
+              description: 'start',
+              inputSchema: { type: 'object' },
+              schemaHash: 'h1',
+              readOnly: false,
+            },
+          ],
+          validate: async () => ({ valid: true as const }),
+          execute: execute1,
+        },
+        agents: { policy: async () => ({}) } as never,
+        sources: [source],
+        dispatchAuth,
+        cleanInput: withoutChatFields,
+        clock: world.clock,
+        ids: { next: () => `call-${Math.random().toString(36).slice(2, 8)}` },
+        supervisor: b.supervisor,
+        logger: b.logger,
+        settings: baseSettings,
+        heartbeatMs: 10,
+      });
+
+      await expect(
+        start1.execute({
+          principal: jane,
+          sessionId: session1.id,
+          sourceId: 'demo',
+          input: { workflowId: 'wf-early-cancel' },
+        }),
+      ).rejects.toThrow('The run was cancelled.');
+      expect(execute1).not.toHaveBeenCalled();
+      const runRow1 = await world
+        .knex('runs')
+        .where({ session_id: session1.id })
+        .first('status');
+      expect(runRow1?.status).toBe('cancelled');
+
+      // Case 2: LeaseLost before tools.execute
+      const session2 = await world.newSession();
+      const execute2 = jest.fn(async () => ({
+        status: 'ok' as const,
+        output: {},
+      }));
+      const transition2 = jest.fn(baseRuns.transition.bind(baseRuns));
+      const start2 = new StartAsyncTask({
+        sessions: world.sessions,
+        access: { canReadSession: async () => true },
+        runs: {
+          ...baseRuns,
+          start: baseRuns.start.bind(baseRuns),
+          transition: transition2,
+          heartbeat: async () => {
+            throw new LeaseLost('early-lost-lease');
+          },
+        },
+        items: delayedItems,
+        tools: {
+          list: async () => [
+            {
+              id: 'demo:start',
+              description: 'start',
+              inputSchema: { type: 'object' },
+              schemaHash: 'h1',
+              readOnly: false,
+            },
+          ],
+          validate: async () => ({ valid: true as const }),
+          execute: execute2,
+        },
+        agents: { policy: async () => ({}) } as never,
+        sources: [source],
+        dispatchAuth,
+        cleanInput: withoutChatFields,
+        clock: world.clock,
+        ids: { next: () => `call-${Math.random().toString(36).slice(2, 8)}` },
+        supervisor: b.supervisor,
+        logger: b.logger,
+        settings: baseSettings,
+        heartbeatMs: 10,
+      });
+
+      await expect(
+        start2.execute({
+          principal: jane,
+          sessionId: session2.id,
+          sourceId: 'demo',
+          input: { workflowId: 'wf-early-lost' },
+        }),
+      ).rejects.toBeInstanceOf(LeaseLost);
+      expect(execute2).not.toHaveBeenCalled();
+      expect(transition2).not.toHaveBeenCalled();
     });
   });
 
