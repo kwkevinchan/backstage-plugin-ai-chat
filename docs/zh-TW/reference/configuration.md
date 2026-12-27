@@ -185,6 +185,8 @@ aiChat:
       dimensions: 1536
 ```
 
+pgvector 無法為超過 2000 維的欄位建立 HNSW 索引。`aiChat.memory.embedding` 使用的供應商 `dimensions` 超過 2000（例如上面的 3072）時，記憶模組不建立索引，改為精確比對向量。要啟用 HNSW 索引，請使用 2000 維以下（例如 1536）。
+
 `aiChat.llm` 與 `aiChat.embedding` 同樣可改用 `auth` 區塊取代 `apiKey`：`aiChat.llm.auth`（`aiChat.llm.auth.type`、`aiChat.llm.auth.tokenUrl`、`aiChat.llm.auth.clientId`、`aiChat.llm.auth.clientSecret`、`aiChat.llm.auth.scope`、`aiChat.llm.auth.audience`、`aiChat.llm.auth.refreshSkewSeconds`）與 `aiChat.embedding.auth`（`aiChat.embedding.auth.type`、`aiChat.embedding.auth.tokenUrl`、`aiChat.embedding.auth.clientId`、`aiChat.embedding.auth.clientSecret`、`aiChat.embedding.auth.scope`、`aiChat.embedding.auth.audience`、`aiChat.embedding.auth.refreshSkewSeconds`）。
 
 `aiChat.llm.images` 控制預設模型（及未切換模型時）的圖片支援；當使用者切換至 `aiChat.models.<id>` 中的模型時，圖片附件的可用狀態會同步依該模型的 `images` 設定調整。
@@ -475,6 +477,10 @@ aiChat:
     # 產生 MCP 工具輸出邊界標記用的密鑰。沒有設或是空字串時，後端用固定的預設值。
     # 設了以後，知道對話 id 和呼叫 id 的人也偽造不了標記。不得含 NUL 字元。密鑰欄位。
     boundarySecret: ${MCP_BOUNDARY_SECRET}
+    # 每個 MCP server 最多保留的使用者連線數。1 到 1000 的整數。預設：32。
+    maxEndpoints: 32
+    # 使用者連線閒置多少毫秒後關閉。1000 到 86400000 的整數。預設：900000。
+    endpointIdleMs: 900000
     # 所有啟用 auth.mode: oauth 的 MCP server 共用的 OAuth 2.1 設定。
     oauth:
       # Base64 或 base64url 編碼的 32-byte 金鑰，用來以 AES-256-GCM 加密儲存的 OAuth token 與 DCR client secret。
@@ -1258,7 +1264,7 @@ aiChat:
     promotionThreshold: 3
     # 每次呼叫由 ContextProvider 注入的核心長期記憶字元上限。正整數。預設：4000。
     coreMaxChars: 4000
-    # 每步檢索帶入的短期記憶筆數上限。正整數。預設：5。
+    # 每個 Run 檢索帶入的短期記憶筆數上限。正整數。預設：5。
     shortTermSearchLimit: 5
     # 背景記憶抽取排程的間隔秒數。正整數。預設：60。
     extractionIntervalSeconds: 60

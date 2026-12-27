@@ -231,6 +231,24 @@ describe('readMcpConfig', () => {
     ).toContain('timeoutSeconds');
   });
 
+  it('reads the connection pool settings and leaves unset ones absent', () => {
+    expect(read({ mcp: {} })).not.toHaveProperty('maxEndpoints');
+    expect(read({ mcp: {} })).not.toHaveProperty('endpointIdleMs');
+    expect(
+      read({ mcp: { maxEndpoints: 8, endpointIdleMs: 60_000 } }),
+    ).toMatchObject({ maxEndpoints: 8, endpointIdleMs: 60_000 });
+  });
+
+  it.each([
+    ['maxEndpoints', 0],
+    ['maxEndpoints', 1001],
+    ['maxEndpoints', 1.5],
+    ['endpointIdleMs', 999],
+    ['endpointIdleMs', 86_400_001],
+  ])('rejects aiChat.mcp.%s of %d', (key, value) => {
+    expect(rejected({ mcp: { [key]: value } })).toContain(`aiChat.mcp.${key}`);
+  });
+
   it('rejects a duplicate prefix', () => {
     expect(
       rejected({

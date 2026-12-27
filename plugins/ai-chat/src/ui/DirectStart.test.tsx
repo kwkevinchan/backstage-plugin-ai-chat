@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AutoApproveToggle, DirectStart } from './DirectStart';
 
@@ -68,6 +68,20 @@ describe('DirectStart', () => {
       dryRun: true,
       size: 'm',
     });
+  });
+
+  it('does not submit on the Enter that ends an IME composition', async () => {
+    const onStart = jest.fn().mockResolvedValue(undefined);
+    render(<DirectStart sources={[source]} onStart={onStart} />);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start coding task' }),
+    );
+    const repoInput = screen.getByRole('textbox', { name: 'Repository' });
+    await userEvent.type(repoInput, 'payments');
+
+    fireEvent.keyDown(repoInput, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(repoInput, { key: 'Enter', keyCode: 229 });
+    expect(onStart).not.toHaveBeenCalled();
   });
 
   it('does not render a nested <form> inside an outer form and submits without triggering outer form submit', async () => {

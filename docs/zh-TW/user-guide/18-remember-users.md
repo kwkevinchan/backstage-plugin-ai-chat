@@ -51,7 +51,7 @@
        extractionIntervalSeconds: 60
    ```
 
-   若要啟用語意與全文混合召回（以 `pgvector` HNSW 進行 RRF 融合，embedding 呼叫失敗時自動降級回純全文搜尋），可設定 `aiChat.memory.embedding`，指向 `aiChat.embeddings` 的託管 `modelId` 或內嵌 OpenAI 相容端點（`baseUrl`、`model`、`dimensions`）。
+   若要啟用語意與全文混合召回（以 `pgvector` HNSW 進行 RRF 融合，embedding 呼叫失敗時自動降級回純全文搜尋），可設定 `aiChat.memory.embedding`，指向 `aiChat.embeddings` 的託管 `embeddingId` 或內嵌 OpenAI 相容端點（`baseUrl`、`model`、`dimensions`）。
 
 3. 背景抽取預設是本地的決定性抽取器，只處理使用者明白寫下的偏好。要改用模型時，設 `extractionModel`。`modelId` 指向 `default`（`aiChat.llm`）、`aiChat.models` 的鍵，或模組註冊的模型。空的 `{}` 複用 `aiChat.llm`。內嵌 endpoint 要有 `baseUrl` 與 `model`，`apiKey` 與 `auth` 只能有一個：
 
@@ -117,22 +117,22 @@
 
 這一篇用到的鍵：
 
-| 鍵                                             | 預設值 | 說明                                                                       |
-| ---------------------------------------------- | ------ | -------------------------------------------------------------------------- |
-| `aiChat.memory.maxMemoriesPerUser`             | `200`  | 每位使用者的記憶總數上限                                                   |
-| `aiChat.memory.shortTermTtlDays`               | `30`   | 短期記憶的保存天數；被用到時會延長                                         |
-| `aiChat.memory.promotionThreshold`             | `3`    | 短期記憶要在幾個不同的 Run 裡被用過才升為長期                              |
-| `aiChat.memory.coreMaxChars`                   | `4000` | 穩定 prefix 核心層每次注入的已釘選記憶字元上限                             |
-| `aiChat.memory.shortTermSearchLimit`           | `5`    | 每個 Run 從召回池取回的記憶條數                                            |
-| `aiChat.memory.embedding`                      | 不設   | 選配 embedding 設定（`modelId` 或內嵌端點），啟用 `pgvector` HNSW RRF 召回 |
-| `aiChat.memory.extractionIntervalSeconds`      | `60`   | 背景抽取的間隔秒數                                                         |
-| `aiChat.memory.organizeTimeoutSeconds`         | `60`   | 記憶整理預覽呼叫模型的逾時秒數                                             |
-| `aiChat.memory.personalNotice`                 | `true` | 個人記憶提醒：內建、`false` 關閉或自訂字串（1–500 字元）                   |
-| `aiChat.memory.repositoryNotice`               | `true` | 儲存庫記憶提醒：內建、`false` 關閉或自訂字串（1–500 字元）                 |
-| `aiChat.memory.extractionInstructions`         | 不設   | 附加在內建抽取 prompt 後面的額外指引（1–4000 字元）                        |
-| `aiChat.memory.extractionPrompt`               | 不設   | 整段取代抽取 system prompt（1–4000 字元；與上一項互斥）                    |
-| `aiChat.memory.extractionModel`                | 不設   | 不設時用本地抽取器。`modelId` 或 `{}` 複用託管模型                         |
-| `aiChat.memory.extractionModel.timeoutSeconds` | `30`   | 抽取模型請求的逾時秒數                                                     |
+| 鍵                                             | 預設值 | 說明                                                                           |
+| ---------------------------------------------- | ------ | ------------------------------------------------------------------------------ |
+| `aiChat.memory.maxMemoriesPerUser`             | `200`  | 每位使用者的記憶總數上限                                                       |
+| `aiChat.memory.shortTermTtlDays`               | `30`   | 短期記憶的保存天數；被用到時會延長                                             |
+| `aiChat.memory.promotionThreshold`             | `3`    | 短期記憶要在幾個不同的 Run 裡被用過才升為長期                                  |
+| `aiChat.memory.coreMaxChars`                   | `4000` | 穩定 prefix 核心層每次注入的已釘選記憶字元上限                                 |
+| `aiChat.memory.shortTermSearchLimit`           | `5`    | 每個 Run 從召回池取回的記憶條數                                                |
+| `aiChat.memory.embedding`                      | 不設   | 選配 embedding 設定（`embeddingId` 或內嵌端點），啟用 `pgvector` HNSW RRF 召回 |
+| `aiChat.memory.extractionIntervalSeconds`      | `60`   | 背景抽取的間隔秒數                                                             |
+| `aiChat.memory.organizeTimeoutSeconds`         | `60`   | 記憶整理預覽呼叫模型的逾時秒數                                                 |
+| `aiChat.memory.personalNotice`                 | `true` | 個人記憶提醒：內建、`false` 關閉或自訂字串（1–500 字元）                       |
+| `aiChat.memory.repositoryNotice`               | `true` | 儲存庫記憶提醒：內建、`false` 關閉或自訂字串（1–500 字元）                     |
+| `aiChat.memory.extractionInstructions`         | 不設   | 附加在內建抽取 prompt 後面的額外指引（1–4000 字元）                            |
+| `aiChat.memory.extractionPrompt`               | 不設   | 整段取代抽取 system prompt（1–4000 字元；與上一項互斥）                        |
+| `aiChat.memory.extractionModel`                | 不設   | 不設時用本地抽取器。`modelId` 或 `{}` 複用託管模型                             |
+| `aiChat.memory.extractionModel.timeoutSeconds` | `30`   | 抽取模型請求的逾時秒數                                                         |
 
 完整的鍵見[設定參考](../reference/configuration.md#個人記憶aichatmemory)與[內建 Prompt 原文參考](../reference/built-in-prompts.md)。
 

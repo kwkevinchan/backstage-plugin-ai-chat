@@ -44,6 +44,10 @@ function FieldControl(props: {
   const handleKeyDown = (
     event: KeyboardEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
+    // keyCode 229: some browsers end a composition with this Enter.
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      return;
+    }
     if (event.key === 'Enter') {
       event.preventDefault();
       event.stopPropagation();

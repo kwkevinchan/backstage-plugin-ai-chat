@@ -417,7 +417,14 @@ export function chunkTechDocsSearchIndex(
   const chunkTokenLimit = input.chunkTokenLimit ?? DEFAULT_CHUNK_TOKEN_LIMIT;
   const byPage = new Map<string, TechDocsSearchIndexEntry[]>();
 
-  for (const entry of input.entries) {
+  // The index is a file of the docs build: a field of an entry may be missing.
+  const entries = input.entries.map(entry => ({
+    location: typeof entry.location === 'string' ? entry.location : '',
+    title: typeof entry.title === 'string' ? entry.title : '',
+    text: typeof entry.text === 'string' ? entry.text : '',
+  }));
+
+  for (const entry of entries) {
     const [pagePath] = entry.location.split('#');
     const normalizedPage = pagePath.replace(/^\/+|\/+$/g, '') || 'index';
     const list = byPage.get(normalizedPage);
@@ -445,7 +452,8 @@ export function chunkTechDocsSearchIndex(
       if (!text && pageEntries.length > 1) continue;
 
       const isRoot = !entry.location.includes('#');
-      const headingPath = isRoot ? pageTitle : `${pageTitle} > ${entry.title}`;
+      const headingPath =
+        isRoot || !entry.title ? pageTitle : `${pageTitle} > ${entry.title}`;
       const sectionId = nextSectionId(
         usedIds,
         slugifyHeading(entry.title || pagePath),

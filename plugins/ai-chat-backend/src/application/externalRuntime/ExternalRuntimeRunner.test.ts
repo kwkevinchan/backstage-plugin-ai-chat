@@ -896,6 +896,7 @@ describe('ExternalRuntimeRunner cancellation race and remote error events', () =
     await collect(runnerWithStore.execute(makeRequest({ runtime: 'a2a' })));
     expect(putMock).toHaveBeenCalledTimes(3);
     expect(putMock.mock.calls[0][0]).toMatchObject({
+      ownerRef: 'user:default/jane',
       name: 'report.pdf',
       mediaType: 'application/pdf',
       usedSeq: 1,

@@ -132,14 +132,12 @@ export class ExternalRuntimeRunner {
     if (req.signal.aborted) return { status: 'cancelled' };
 
     const log = await this.deps.items.read(sessionId);
-    const principal = req.ctx.principal as
-      | { userEntityRef?: string }
-      | undefined;
+    const principal = req.ctx.principal as { userRef?: string } | undefined;
     const recorder = new TurnRecorder(
       this.deps,
       {
         sessionId,
-        ownerRef: principal?.userEntityRef ?? 'user:default/unknown',
+        ownerRef: principal?.userRef ?? 'user:default/unknown',
         runtimeId,
         fence: req.fence,
         readUpToSeq: log.reduce((max, item) => Math.max(max, item.seq), 0),

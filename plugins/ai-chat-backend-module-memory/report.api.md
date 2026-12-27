@@ -210,6 +210,7 @@ export function enforceSourceTrustBoundary(
 export function ensureMemoryPgVectorSchema(
   db: Knex,
   dimensions: number,
+  logger?: LoggerService,
 ): Promise<void>;
 
 // @public

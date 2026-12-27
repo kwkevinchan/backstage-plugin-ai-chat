@@ -72,7 +72,7 @@
 ### 檢視與編輯圖表
 
 - **Mermaid 圖表**：回覆裡的 Mermaid 程式碼區塊會直接繪製成圖表。可按 **Diagram** 與 **Code** 切換圖表與原始碼、按 **Copy** 複製原始碼、用縮放按鈕（**Zoom in**、**Zoom out**、**Reset zoom** 或雙擊圖表）與拖曳平移檢視，並可按 **Fullscreen** 全螢幕檢視（按 Esc 或 **Close fullscreen** 離開）。
-- **Excalidraw 圖表**：工具結果回傳的 Excalidraw 圖表支援縮放、拖曳平移與 **Fullscreen**。按 **Edit** 可開啟互動編輯器（**Save** 保留畫面上的修改，**Cancel** 放棄），按 **Download .excalidraw.svg** 可下載圖檔。
+- **Excalidraw 圖表**：工具結果回傳的 Excalidraw 圖表支援縮放、拖曳平移與 **Fullscreen**。按 **Edit** 可開啟互動編輯器（**Apply & close** 保留畫面上的修改，**Cancel** 放棄），按 **Download .excalidraw.svg** 可下載圖檔。
 
 ### 核准或拒絕
 
@@ -126,7 +126,7 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 1. 按 Enter：**插入訊息**。訊息進入同一個 Run。模型在下一個 Step 讀到它。
 2. 在輸入框上方的虛線框，這則訊息標示 `The agent has not read this yet. It will at the next step.`。模型讀到後，訊息移入對話。
 3. 按 Ctrl+Enter（macOS 按 Cmd+Enter）或 **Queue**：**佇列**。訊息等 Run 結束後，才自動送出。
-4. 佇列在輸入框上方顯示 `Queued (n)`。每則排隊的訊息有五個按鈕：**Up**、**Down**、**Edit**、**Delete**、**Send now**。
+4. 佇列在輸入框上方顯示 `Queued (n)`。每則排隊的訊息有五個按鈕：**Up**、**Down**、**Edit**、**Delete**、**Send now**。訊息帶著的頁面和引用，也以標籤顯示。
 5. 按 **Send now**，把該則訊息移進進行中的 Run。只有 Run 正在執行時，這個按鈕才可用。
 
 ![佇列與插入的訊息：Queued (1) 列在輸入框上方，一則插入的訊息等著被讀。](../../images/chat-08-message-inserted.png)
@@ -194,7 +194,7 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 3. 在 **Search conversations** 輸入文字，依標題搜尋。
 4. 開啟 **Show archived**，在 `Archived` 區看封存的對話。按該列的取消封存按鈕，把對話移回清單。
 5. 按刪除按鈕，會出現 `Delete conversation?`。選 **Cancel**、**Archive instead** 或 **Delete permanently**。永久刪除會一起刪掉所有訊息和附件，無法復原。
-6. 若對話有等待中的核准，封存會取消這個核准。畫面先問你，按 **Archive and cancel approval** 才封存。
+6. 若對話有等待中的核准，封存會取消這個核准。畫面先問你，按 **Archive and cancel approval** 才封存。對話還有進行中的背景委派時不能封存，伺服器回 409 `DelegationAlreadyActive`。請先停止委派，或等它完成。
 7. 清單列的標籤顯示對話現況：**Processing**、**Waiting for approval**、**New reply**。
 8. 清單太長時，按 **Load more**。
 9. 若對話只是為了上傳圖片而建立，而且還沒有訊息、標題和進行中的 Run，清單不顯示它。送出第一則訊息後，它才出現。你目前開啟的對話一定在清單中。
