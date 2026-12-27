@@ -304,7 +304,7 @@ describe('the queue while a run is running', () => {
           readable: false,
         },
       ],
-    });
+    } as ReturnType<typeof insertedItem>);
     await open(api, runningWithQueue('later'));
 
     await userEvent.click(
