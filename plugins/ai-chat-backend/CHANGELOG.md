@@ -1,5 +1,36 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend
 
+## 0.6.1
+
+### Patch Changes
+
+- 0039648: Fixes to external A2A agents:
+
+  - After a user authorizes, the chat sends their question again when the agent
+    has no task yet.
+  - An `aiChat.a2a.targets` entry with `auth.type: oauth2-token-exchange` now
+    stops the start of the backend, because Backstage Actions cannot use it.
+  - A long task that is handed off can be polled with the `a2a` preset.
+  - A binary artifact can be up to 5 MB. A larger one is recorded as a summary,
+    and two files in one artifact stay two files.
+  - The authorization card has no button when this backend cannot authorize the
+    user (`auth.required` has a new optional `canAuthorize`).
+  - The OAuth callback keeps the sub path of `app.baseUrl`, and the chat removes
+    its `a2aTaskId` query parameter.
+
+- 0a5c180: Fix several defects:
+
+  - The memory module starts with an embedding of more than 2000 dimensions. It creates no HNSW index then, and compares the vectors exactly.
+  - In a direct-start form, the Enter that ends an IME composition no longer starts the task.
+  - `aiChat.mcp.maxEndpoints` and `aiChat.mcp.endpointIdleMs` now take effect.
+  - A TechDocs search index with a missing field no longer stops the knowledge sync.
+  - A file that an external agent returns is stored with the user of the conversation as its owner.
+
+- Updated dependencies [2a31af1]
+- Updated dependencies [0039648]
+  - @kwkevinchan/ai-chat-harness@0.5.1
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.6.1
+
 ## 0.6.0
 
 ### Minor Changes
