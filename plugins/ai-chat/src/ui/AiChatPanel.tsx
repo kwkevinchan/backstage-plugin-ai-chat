@@ -133,6 +133,16 @@ function AiChatPanelInner() {
   const openerRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(state.open);
 
+  // An MCP sign-in that failed comes back with `?mcpAuthError=`, and the panel
+  // is closed after the reload: open it to show the error. The chat page shows
+  // the error itself.
+  useEffect(() => {
+    if (onChatPage) return;
+    if (new URLSearchParams(location.search).has('mcpAuthError')) {
+      panelApi.open();
+    }
+  }, [location.search, onChatPage, panelApi]);
+
   useEffect(() => {
     const wasOpen = wasOpenRef.current;
     wasOpenRef.current = state.open;

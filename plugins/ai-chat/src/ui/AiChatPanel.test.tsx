@@ -246,6 +246,17 @@ describe('AiChatPanel', () => {
     );
   });
 
+  it('opens itself to show an MCP sign-in error on a page that is not the chat', async () => {
+    await renderPanel(mockApi(), {
+      entry: '/catalog?mcpAuthError=access_denied',
+    });
+
+    const panel = await screen.findByRole('complementary', { name: 'AI chat' });
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(
+      'MCP authorization was denied',
+    );
+  });
+
   it('keeps the composer enabled when an entity-only launch interrupts a pending prompt launch', async () => {
     let resolvePendingSession!: (value: typeof session) => void;
     const pendingCreate = new Promise<typeof session>(resolve => {

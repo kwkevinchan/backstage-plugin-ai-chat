@@ -284,13 +284,18 @@ async function loadTools(
   try {
     const offered = await listActivatableTools(deps, req);
     if (offered === undefined) return undefined;
+    // `items` starts at the latest summary. The tools loaded before it are
+    // still native, so they must count here too (see `nativeToolsOf`).
+    const wholeLog = items.some(item => item.kind === 'summary')
+      ? await deps.items.read(req.ctx.sessionId)
+      : items;
     return executeLoadTools(call, {
       offered,
       activeSkills,
       policy: req.policy,
       budget: req.budget,
       toolLoading: req.toolLoading,
-      items,
+      items: wholeLog,
     });
   } catch (error) {
     return failureOf(req, error);

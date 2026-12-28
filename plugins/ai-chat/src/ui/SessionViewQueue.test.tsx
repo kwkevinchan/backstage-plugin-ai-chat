@@ -285,6 +285,43 @@ describe('the queue while a run is running', () => {
     ).toHaveTextContent('second');
   });
 
+  it('Send now keeps the tags of the page and the references of the message', async () => {
+    const api = mockApi();
+    api.getQueue.mockResolvedValue({
+      items: [queued('q1', 'later')],
+      paused: false,
+    });
+    api.insertQueuedMessage.mockResolvedValue({
+      ...insertedItem(5, 'later'),
+      page: {
+        path: '/catalog/default/component/payments',
+        entityRef: 'component:default/payments',
+      },
+      references: [
+        {
+          kind: 'entity',
+          entityRef: 'system:default/billing',
+          readable: false,
+        },
+      ],
+    } as ReturnType<typeof insertedItem>);
+    await open(api, runningWithQueue('later'));
+
+    await userEvent.click(
+      within(row('later')).getByRole('button', { name: 'Send now' }),
+    );
+
+    const waiting = await screen.findByRole('list', {
+      name: 'Waiting to be read',
+    });
+    expect(
+      within(waiting).getByTitle('component:default/payments'),
+    ).toHaveTextContent('payments');
+    expect(
+      within(waiting).getByTitle('system:default/billing'),
+    ).toHaveTextContent('billing');
+  });
+
   it('sends now once: the button is off while the request is on its way', async () => {
     const api = mockApi();
     api.getQueue.mockResolvedValue({
