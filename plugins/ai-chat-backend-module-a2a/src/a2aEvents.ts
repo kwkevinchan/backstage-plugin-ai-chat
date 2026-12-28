@@ -47,9 +47,20 @@ export const IN_PROGRESS_STATES = new Set<TaskState>([
   TaskState.TASK_STATE_SUBMITTED,
 ]);
 
-/** Per-artifact byte/char cap when merging streaming `append` chunks. */
+/** Per-artifact byte/char cap of the text when merging streaming `append` chunks. */
 export const MAX_BUFFERED_ARTIFACT_BYTES = 256 * 1024;
 const MAX_RAW_TEXT_BYTES = 256 * 1024;
+/** Cap of one binary file; the same as the default image attachment limit. */
+export const MAX_BINARY_ARTIFACT_BYTES = 5 * 1024 * 1024;
+
+/**
+ * A part in the stream buffer. A binary part keeps its chunks until the
+ * artifact is emitted; past the cap it keeps only the number of bytes received.
+ */
+type BufferedPart = Part & {
+  chunks?: Uint8Array[];
+  receivedBytes?: number;
+};
 
 type BufferedArtifact = {
   artifact: Artifact;
@@ -68,11 +79,14 @@ export type A2AStreamState = {
   lastStatusSummary?: string;
   secrets: readonly string[];
   targetId?: string;
+  /** Whether this backend can run an OAuth flow for `targetId`. */
+  canAuthorize: boolean;
 };
 
 export function createA2AStreamState(
   secrets: readonly string[] = [],
   targetId?: string,
+  canAuthorize = false,
 ): A2AStreamState {
   return {
     emittedText: false,
@@ -80,6 +94,7 @@ export function createA2AStreamState(
     pendingArtifacts: new Map<string, BufferedArtifact>(),
     secrets,
     ...(targetId ? { targetId } : {}),
+    canAuthorize,
   };
 }
 
@@ -114,24 +129,68 @@ function partApproxBytes(part: Part): number {
   }
 }
 
+function isBinaryPart(part: Part): boolean {
+  return (
+    part.content?.$case === 'raw' && !isTextOrJsonMediaType(part.mediaType)
+  );
+}
+
+/** Adds one chunk of a binary file, or drops the data once over the cap. */
+function addBinaryChunk(target: BufferedPart, chunk: Uint8Array): void {
+  target.receivedBytes = (target.receivedBytes ?? 0) + chunk.byteLength;
+  if (target.receivedBytes > MAX_BINARY_ARTIFACT_BYTES) {
+    target.chunks = [];
+  } else {
+    target.chunks!.push(chunk);
+  }
+}
+
+/** Whether `part`, the first of an `append` update, carries on `last`. */
+function continuesPart(last: Part, part: Part): boolean {
+  return (
+    last.content?.$case === 'raw' &&
+    part.content?.$case === 'raw' &&
+    (last.mediaType || '') === (part.mediaType || '') &&
+    (!part.filename || part.filename === last.filename)
+  );
+}
+
 function mergeArtifactParts(
   existing: BufferedArtifact,
   incoming: Artifact,
+  append: boolean,
 ): void {
   if (incoming.name && !existing.artifact.name) {
     existing.artifact = { ...existing.artifact, name: incoming.name };
   }
-  const parts = [...existing.artifact.parts];
-  for (const part of incoming.parts) {
-    if (existing.truncated) break;
+  const parts: BufferedPart[] = [...existing.artifact.parts];
+  for (const [index, part] of incoming.parts.entries()) {
+    const last = parts[parts.length - 1];
+    const continuation =
+      append && index === 0 && last !== undefined && continuesPart(last, part);
+
+    // Binary files have their own cap, apart from the text of the artifact.
+    if (continuation && isBinaryPart(last)) {
+      if (part.content?.$case === 'raw') {
+        addBinaryChunk(last, part.content.value);
+      }
+      continue;
+    }
+    if (part.content?.$case === 'raw' && isBinaryPart(part)) {
+      const buffered: BufferedPart = { ...part, chunks: [] };
+      addBinaryChunk(buffered, part.content.value);
+      parts.push(buffered);
+      continue;
+    }
+
+    if (existing.truncated) continue;
     const size = partApproxBytes(part);
     const remaining = MAX_BUFFERED_ARTIFACT_BYTES - existing.approxBytes;
     if (remaining <= 0) {
       existing.truncated = true;
-      break;
+      continue;
     }
 
-    const last = parts[parts.length - 1];
     if (
       part.content?.$case === 'text' &&
       last?.content?.$case === 'text' &&
@@ -163,10 +222,11 @@ function mergeArtifactParts(
       continue;
     }
 
+    // A text or JSON file that arrives in chunks.
     if (
-      part.content?.$case === 'raw' &&
-      last?.content?.$case === 'raw' &&
-      (last.mediaType || '') === (part.mediaType || '')
+      continuation &&
+      last.content?.$case === 'raw' &&
+      part.content?.$case === 'raw'
     ) {
       const slice =
         size <= remaining
@@ -237,18 +297,29 @@ function mapFilePart(
           data: decoded,
         };
       }
+      const { chunks, receivedBytes } = part as BufferedPart;
+      const size = receivedBytes ?? content.value.byteLength;
+      const omitted = size > MAX_BINARY_ARTIFACT_BYTES;
       return {
         type: 'artifact',
         ...(name ? { name } : {}),
         mimeType: mediaType,
         data: {
-          bytes: content.value.byteLength,
+          ...(omitted && {
+            omitted: true,
+            reason: 'exceeds_size_limit',
+            maxBytes: MAX_BINARY_ARTIFACT_BYTES,
+          }),
+          bytes: size,
           mediaType,
           ...(part.filename ? { filename: part.filename } : {}),
         },
-        ...(content.value.byteLength > 0 &&
-        content.value.byteLength <= MAX_BUFFERED_ARTIFACT_BYTES
-          ? { bytes: new Uint8Array(content.value) }
+        ...(size > 0 && !omitted
+          ? {
+              bytes: new Uint8Array(
+                chunks ? Buffer.concat(chunks) : content.value,
+              ),
+            }
           : {}),
       };
     }
@@ -360,6 +431,7 @@ export function mapTaskSnapshot(
   emittedArtifactIds: Set<string>,
   secrets: readonly string[] = [],
   targetId?: string,
+  canAuthorize = false,
 ): ExternalRuntimeEvent[] {
   const events: ExternalRuntimeEvent[] = [];
   const state = task.status?.state ?? TaskState.TASK_STATE_UNSPECIFIED;
@@ -407,6 +479,7 @@ export function mapTaskSnapshot(
       events.push({
         type: 'auth.required',
         targetId,
+        canAuthorize,
         ...(remoteMsg
           ? { message: sanitizeErrorForLog(remoteMsg, secrets) }
           : {
@@ -503,6 +576,7 @@ export function mapStreamChunk(
           events.push({
             type: 'auth.required',
             targetId: streamState.targetId,
+            canAuthorize: streamState.canAuthorize,
             ...(statusText
               ? {
                   message: sanitizeErrorForLog(statusText, streamState.secrets),
@@ -551,14 +625,14 @@ export function mapStreamChunk(
         }
         const existing = streamState.pendingArtifacts.get(id);
         if (update.append && existing) {
-          mergeArtifactParts(existing, artifact);
+          mergeArtifactParts(existing, artifact, true);
         } else {
           const buffered: BufferedArtifact = {
             artifact: { ...artifact, parts: [] },
             approxBytes: 0,
             truncated: false,
           };
-          mergeArtifactParts(buffered, artifact);
+          mergeArtifactParts(buffered, artifact, false);
           streamState.pendingArtifacts.set(id, buffered);
         }
 
@@ -590,6 +664,7 @@ export function mapStreamChunk(
         streamState.emittedArtifactIds,
         streamState.secrets,
         streamState.targetId,
+        streamState.canAuthorize,
       );
       if (snapshotEvents.some(e => e.type === 'text.delta')) {
         streamState.emittedText = true;

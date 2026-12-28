@@ -60,8 +60,9 @@ export interface Config {
           /**
            * Authentication configuration sent to the agent. Unset by default
            * (no credentials). Supports static `bearer`/`apiKey`, M2M
-           * `oauth2-client-credentials`, RFC 8693 `oauth2-token-exchange`, and
-           * per-user PKCE `oauth2-user`.
+           * `oauth2-client-credentials`, and per-user PKCE `oauth2-user`.
+           * `oauth2-token-exchange` is refused at startup: Backstage Actions
+           * cannot pass the IdP token of the user.
            */
           auth?: {
             /**

@@ -620,10 +620,10 @@ export function useSessionChat(options: UseSessionChatOptions) {
       // A new request: an error of this request must show, even after a run
       // that ended with a notice.
       runEndedWithNotice.current = false;
-      await chatRef.current?.sendMessage({
-        text: draft.text,
-        ...draftMetadata(draft),
-      });
+      await chatRef.current?.sendMessage(
+        { text: draft.text, ...draftMetadata(draft) },
+        draft.page === undefined ? undefined : { body: { page: draft.page } },
+      );
       if (!sendRefused.current) return true;
       sendRefused.current = false;
       // The chat added the message before the request; no answer came after it.

@@ -700,6 +700,7 @@ export type ExternalRuntimeEvent =
       targetId: string;
       authUrl?: string;
       message?: string;
+      canAuthorize?: boolean;
     };
 
 export { HookName };

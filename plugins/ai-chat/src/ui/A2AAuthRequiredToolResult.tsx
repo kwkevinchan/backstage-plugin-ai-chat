@@ -38,6 +38,7 @@ interface AuthRequiredPayload {
   message?: string;
   authUrl?: string;
   externalTaskId?: string;
+  canAuthorize?: boolean;
 }
 
 function parseAuthRequiredPayload(
@@ -63,6 +64,9 @@ function parseAuthRequiredPayload(
       : {}),
     ...(typeof obj.externalTaskId === 'string' && obj.externalTaskId.trim()
       ? { externalTaskId: obj.externalTaskId.trim() }
+      : {}),
+    ...(typeof obj.canAuthorize === 'boolean'
+      ? { canAuthorize: obj.canAuthorize }
       : {}),
   };
 }
@@ -109,7 +113,9 @@ export function A2AAuthRequiredToolResult(props: AiChatToolResultProps) {
 
   const isBusy = actions?.busyTargetId === payload.targetId;
   const isConnected = actions?.connectedTargetId === payload.targetId;
-  const canStartLocal = Boolean(!props.readOnly && actions?.canStartOAuth);
+  const canStartLocal = Boolean(
+    !props.readOnly && actions?.canStartOAuth && payload.canAuthorize !== false,
+  );
   const safeAuthUrl = isSafeExternalAuthUrl(payload.authUrl)
     ? payload.authUrl
     : undefined;

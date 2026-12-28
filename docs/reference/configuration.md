@@ -1150,7 +1150,8 @@ aiChat:
         agentCardPath: .well-known/agent-card.json
         # Credentials sent to the agent. Backstage user tokens are never forwarded directly. Default: none.
         auth:
-          # bearer, apiKey, oauth2-client-credentials, oauth2-token-exchange, or oauth2-user. Required when auth is set.
+          # bearer, apiKey, oauth2-client-credentials, or oauth2-user. Required when auth is set.
+          # oauth2-token-exchange is refused here: it works only for an agent with runtime a2a.
           type: apiKey
           # Required when type is bearer; sent as Authorization: Bearer <token>. Secret field.
           token: ${A2A_TOKEN}
@@ -1158,19 +1159,19 @@ aiChat:
           apiKey: ${A2A_API_KEY}
           # Header carrying the API key when type is apiKey. Default: X-API-Key.
           headerName: X-API-Key
-          # OAuth 2.0 token endpoint URL. Required for oauth2-client-credentials; optional override for oauth2-token-exchange and oauth2-user.
+          # OAuth 2.0 token endpoint URL. Required for oauth2-client-credentials; optional override for oauth2-user.
           tokenUrl: https://idp.example.com/realms/main/protocol/openid-connect/token
           # OAuth 2.0 authorization endpoint override for oauth2-user (split-horizon or static setups).
           authorizationUrl: https://idp.example.com/realms/main/protocol/openid-connect/auth
           # Optional RFC 7009 token revocation endpoint override for oauth2-user.
           revocationUrl: https://idp.example.com/realms/main/protocol/openid-connect/revoke
-          # OAuth client id. Required for oauth2-client-credentials and oauth2-user; optional override for oauth2-token-exchange.
+          # OAuth client id. Required for oauth2-client-credentials and oauth2-user.
           clientId: backstage-a2a
-          # OAuth client secret. Required for oauth2-client-credentials; optional for oauth2-token-exchange and oauth2-user. Secret field.
+          # OAuth client secret. Required for oauth2-client-credentials; optional for oauth2-user. Secret field.
           clientSecret: ${A2A_CLIENT_SECRET}
-          # Target audience for oauth2-token-exchange (required) or oauth2-client-credentials (optional).
+          # Target audience for oauth2-client-credentials (optional).
           audience: billing-a2a
-          # Space-separated OAuth scope string for oauth2-client-credentials or oauth2-token-exchange.
+          # Space-separated OAuth scope string for oauth2-client-credentials.
           scope: a2a:invoke
           # Scope list requested during oauth2-user authorization (e.g. Keycloak Client Scopes with Audience Mappers).
           scopes:
@@ -1208,7 +1209,7 @@ aiChat:
 
 - Outbound requests go through SSRF checks. See the [Security Reference](security.md#ssrf).
 - Credentials are attached only to requests to the initial origin. Redirects to another origin omit credentials.
-- Both `runtime: a2a` (`runtimeOptions`) and `a2a:*` Actions (`aiChat.a2a.targets.<id>`) share the same five `auth.type` modes (`bearer`, `apiKey`, `oauth2-client-credentials`, `oauth2-token-exchange`, and `oauth2-user`). Personal `oauth2-user` and `oauth2-token-exchange` targets fail closed and never fall back to static or anonymous credentials.
+- Both `runtime: a2a` (`runtimeOptions`) and `a2a:*` Actions (`aiChat.a2a.targets.<id>`) share the `auth.type` modes `bearer`, `apiKey`, `oauth2-client-credentials`, and `oauth2-user`. `oauth2-token-exchange` works only for `runtime: a2a`, because Backstage Actions cannot pass the user's IdP token: a target with it stops the start of the backend. Personal `oauth2-user` and `oauth2-token-exchange` authentication fails closed and never fall back to static or anonymous credentials.
 
 ## Knowledge Retrieval (`aiChat.knowledge`)
 

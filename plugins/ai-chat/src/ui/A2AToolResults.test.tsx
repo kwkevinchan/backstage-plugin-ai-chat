@@ -23,7 +23,7 @@ import {
 } from './A2AAuthRequiredToolResult';
 import { AttachmentLoaderContext } from './Attachments';
 import { BinaryArtifactToolResult } from './BinaryArtifactToolResult';
-import { detail, mockApi, streamResponse } from '../testData';
+import { call, detail, items, mockApi, streamResponse } from '../testData';
 import { renderPage, where } from './__testUtils__/chatPage';
 import { ACTIVE_SESSION_STORAGE_KEY } from '../application/panelStore';
 
@@ -66,6 +66,36 @@ describe('A2AAuthRequiredToolResult', () => {
       screen.getByRole('button', { name: 'Authorize & continue' }),
     );
     expect(startOAuth).toHaveBeenCalledWith('deploy-bot', 'task-auth-42');
+  });
+
+  it('offers no Authorize button when the backend cannot authorize', () => {
+    render(
+      <A2AAuthActionsContext.Provider
+        value={{ canStartOAuth: true, startOAuth: jest.fn() }}
+      >
+        <A2AAuthRequiredToolResult
+          actionId="a2a:auth-required"
+          input={{ targetId: 'deploy-bot' }}
+          status="complete"
+          output={{
+            version: 1,
+            kind: 'ai-chat.auth-required',
+            targetId: 'deploy-bot',
+            message: 'Sign in at the agent first.',
+            authUrl: 'https://agent.example.com/login',
+            canAuthorize: false,
+          }}
+        />
+      </A2AAuthActionsContext.Provider>,
+    );
+    expect(screen.getByText('Sign in at the agent first.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Authorize & continue' }),
+    ).toBeNull();
+    expect(screen.getByRole('link')).toHaveAttribute(
+      'href',
+      'https://agent.example.com/login',
+    );
   });
 
   it('hides action buttons in readOnly mode and rejects javascript: authUrl', () => {
@@ -203,9 +233,45 @@ describe('A2A OAuth callback handling on ChatPage', () => {
     window.sessionStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
   });
 
-  it('auto-resumes the session on ?a2aAuthConnected= and clears query params', async () => {
+  it.each([
+    [
+      'asks the question again when the agent has no task',
+      {},
+      {
+        text: 'Deploy service-a',
+        page: { path: '/catalog/default/component/service-a' },
+      },
+    ],
+    [
+      'tells the agent to continue its task',
+      { externalTaskId: 'task-auth-42' },
+      { text: 'Authorization completed. Please continue.' },
+    ],
+  ])('on ?a2aAuthConnected= %s', async (_, task, sent) => {
     const api = mockApi({
-      getSession: jest.fn().mockResolvedValue(detail()),
+      getSession: jest.fn().mockResolvedValue(
+        detail({
+          items: items(
+            {
+              kind: 'user_message',
+              text: 'Deploy service-a',
+              page: { path: '/catalog/default/component/service-a' },
+            },
+            call('c1'),
+            {
+              kind: 'tool_result',
+              callId: 'c1',
+              status: 'ok',
+              output: {
+                version: 1,
+                kind: 'ai-chat.auth-required',
+                targetId: 'deploy-bot',
+                ...task,
+              },
+            },
+          ),
+        }),
+      ),
       sendMessage: jest
         .fn()
         .mockResolvedValue(
@@ -223,11 +289,12 @@ describe('A2A OAuth callback handling on ChatPage', () => {
 
     await renderPage(
       api,
-      '/ai-chat/s-1?a2aAuthConnected=deploy-bot&externalTaskId=task-auth-42',
+      '/ai-chat/s-1?a2aAuthConnected=deploy-bot&a2aTaskId=task-auth-42',
     );
 
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
     expect(api.sendMessage.mock.calls[0][0]).toBe('s-1');
+    expect(api.sendMessage.mock.calls[0][1]).toEqual(sent);
     expect(where()).toBe('/ai-chat/s-1');
   });
 

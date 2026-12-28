@@ -689,7 +689,7 @@ describe('A2AAuthResolver & A2AOAuthManager enterprise authentication', () => {
           }),
           mockServices.rootConfig.factory({
             data: {
-              app: { baseUrl: 'https://portal.example.com' },
+              app: { baseUrl: 'https://portal.example.com/backstage' },
               backend: { baseUrl: 'https://api.example.com' },
               aiChat: {
                 a2a: {
@@ -739,6 +739,7 @@ describe('A2AAuthResolver & A2AOAuthManager enterprise authentication', () => {
         expect.objectContaining({
           type: 'auth.required',
           targetId: 'corp-agent',
+          canAuthorize: true,
         }),
       );
       await expect(
@@ -777,7 +778,7 @@ describe('A2AAuthResolver & A2AOAuthManager enterprise authentication', () => {
 
       const aliceCb = await connectUser(aliceAuth, 'alice', 'task-prev');
       expect(aliceCb.location).toBe(
-        'https://portal.example.com/ai-chat/s-1?a2aAuthConnected=corp-agent&a2aTaskId=task-prev',
+        'https://portal.example.com/backstage/ai-chat/s-1?a2aAuthConnected=corp-agent&a2aTaskId=task-prev',
       );
 
       // Replay of consumed state is rejected with ?a2aAuthError=invalid_state.
@@ -786,7 +787,7 @@ describe('A2AAuthResolver & A2AOAuthManager enterprise authentication', () => {
         .query({ state: aliceCb.state, code: 'code-alice', iss: env.baseUrl })
         .expect(302);
       expect(replay.headers.location).toBe(
-        'https://portal.example.com/ai-chat?a2aAuthError=invalid_state',
+        'https://portal.example.com/backstage/ai-chat?a2aAuthError=invalid_state',
       );
 
       // Callback with mismatched RFC 9207 `iss` is rejected.
@@ -807,7 +808,7 @@ describe('A2AAuthResolver & A2AOAuthManager enterprise authentication', () => {
         })
         .expect(302);
       expect(badIssCb.headers.location).toBe(
-        'https://portal.example.com/ai-chat/s-2?a2aAuthError=issuer_mismatch',
+        'https://portal.example.com/backstage/ai-chat/s-2?a2aAuthError=issuer_mismatch',
       );
 
       // Now connect Bob properly.

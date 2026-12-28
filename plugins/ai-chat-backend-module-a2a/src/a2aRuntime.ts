@@ -166,6 +166,23 @@ function resolveHandoffTarget(
   return { detailUrlTemplate: options.detailUrlTemplate };
 }
 
+/**
+ * The `aiChat.a2a.targets` key that the async task panel polls (the
+ * `namespace` of the task), or the agent id when no target matches.
+ */
+function resolveTargetKey(
+  options: A2ARuntimeOptions,
+  targets: Readonly<Record<string, A2AActionTarget>> | undefined,
+  source: string,
+  agentId: string,
+): string {
+  const sameCard = Object.entries(targets ?? {})
+    .filter(([, target]) => target.agentCardUrl === options.agentCardUrl)
+    .map(([id]) => id);
+  if (sameCard.includes(source)) return source;
+  return sameCard[0] ?? (targets?.[source] ? source : agentId);
+}
+
 function buildInProgressHandoffEvents(
   state: TaskState,
   taskId: string,
@@ -174,6 +191,7 @@ function buildInProgressHandoffEvents(
   alreadyEmittedText: boolean,
   options: A2ARuntimeOptions,
   targets: Readonly<Record<string, A2AActionTarget>> | undefined,
+  agentId: string,
 ): ExternalRuntimeEvent[] {
   const status =
     state === TaskState.TASK_STATE_SUBMITTED ? 'submitted' : 'working';
@@ -195,6 +213,10 @@ function buildInProgressHandoffEvents(
       status,
       ...(detailUrl !== undefined && { detailUrl }),
       ...(summary ? { summary } : {}),
+      ids: {
+        namespace: resolveTargetKey(options, targets, source, agentId),
+        ...(contextId ? { workflowId: contextId } : {}),
+      },
     });
     return events;
   }
@@ -347,6 +369,9 @@ export function createA2AAgentRuntimeWithAuth(
     ): AsyncIterable<ExternalRuntimeEvent> {
       const options = parseA2ARuntimeOptions(input.options);
       const secrets = collectSecrets(options.auth);
+      const canAuthorize =
+        options.auth?.type === 'oauth2-user' &&
+        authResolver.oauthManager !== undefined;
 
       try {
         const { card, client } = await resolveCardAndClient(options, {
@@ -360,7 +385,11 @@ export function createA2AAgentRuntimeWithAuth(
           options.streaming && Boolean(card.capabilities?.streaming);
 
         if (useStreaming) {
-          const streamState = createA2AStreamState(secrets, input.agentId);
+          const streamState = createA2AStreamState(
+            secrets,
+            input.agentId,
+            canAuthorize,
+          );
           const waitController = new AbortController();
           let timedOut = false;
           const onCallerAbort = () => waitController.abort();
@@ -451,6 +480,7 @@ export function createA2AAgentRuntimeWithAuth(
                 streamState.emittedText,
                 options,
                 deps.targets,
+                input.agentId,
               )) {
                 yield ev;
               }
@@ -473,6 +503,7 @@ export function createA2AAgentRuntimeWithAuth(
             new Set(),
             secrets,
             input.agentId,
+            canAuthorize,
           );
           let emittedText = false;
           for (const ev of snapshotEvents) {
@@ -490,6 +521,7 @@ export function createA2AAgentRuntimeWithAuth(
               emittedText,
               options,
               deps.targets,
+              input.agentId,
             )) {
               yield ev;
             }
@@ -519,6 +551,7 @@ export function createA2AAgentRuntimeWithAuth(
           yield {
             type: 'auth.required',
             targetId: err.targetId,
+            canAuthorize,
             message: err.message,
           };
           return;
