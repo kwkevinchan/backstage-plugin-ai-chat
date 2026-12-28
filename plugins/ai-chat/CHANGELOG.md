@@ -1,5 +1,38 @@
 # @kwkevinchan/backstage-plugin-ai-chat
 
+## 0.6.1
+
+### Patch Changes
+
+- 2a31af1: Fix four defects.
+
+  - `load_tools` counts the tools loaded before a history summary, so it no longer drops them without saying so.
+  - A `load_tools` call with `ids` and `query` no longer marks a tool that it just evicted as `alreadyAvailable`.
+  - A message inserted into a running run keeps its page and reference tags while it waits to be read.
+  - The side panel shows a failed MCP sign-in: it opens on the page you return to, and shows the error on an existing conversation too.
+
+- 0039648: Fixes to external A2A agents:
+
+  - After a user authorizes, the chat sends their question again when the agent
+    has no task yet.
+  - An `aiChat.a2a.targets` entry with `auth.type: oauth2-token-exchange` now
+    stops the start of the backend, because Backstage Actions cannot use it.
+  - A long task that is handed off can be polled with the `a2a` preset.
+  - A binary artifact can be up to 5 MB. A larger one is recorded as a summary,
+    and two files in one artifact stay two files.
+  - The authorization card has no button when this backend cannot authorize the
+    user (`auth.required` has a new optional `canAuthorize`).
+  - The OAuth callback keeps the sub path of `app.baseUrl`, and the chat removes
+    its `a2aTaskId` query parameter.
+
+- 0a5c180: Fix several defects:
+
+  - The memory module starts with an embedding of more than 2000 dimensions. It creates no HNSW index then, and compares the vectors exactly.
+  - In a direct-start form, the Enter that ends an IME composition no longer starts the task.
+  - `aiChat.mcp.maxEndpoints` and `aiChat.mcp.endpointIdleMs` now take effect.
+  - A TechDocs search index with a missing field no longer stops the knowledge sync.
+  - A file that an external agent returns is stored with the user of the conversation as its owner.
+
 ## 0.6.0
 
 ### Minor Changes
