@@ -32,6 +32,8 @@ import {
   RECONNECT_FIRST_WAIT_MS,
 } from './sessionChatHelpers';
 import { useSessionChat } from './useSessionChat';
+import { textOf } from '../domain/uiText';
+import { t } from '../__testUtils__/translation';
 
 const page = { path: '/ai-chat/s-1', entityRef: 'component:default/shop' };
 const approver = {
@@ -1109,10 +1111,10 @@ describe('useSessionChat', () => {
     expect(result.current.activeRun).toBeUndefined();
     await waitFor(() => expect(result.current.interrupted).toBe(true));
     // Unified single notice for a failed run instead of a duplicate error alert.
-    expect(result.current.runEndNotice).toEqual({
-      text: 'The last run stopped before it gave an answer.',
-      kind: 'failed',
-    });
+    expect(textOf(t, result.current.runEndNotice!.text)).toBe(
+      'The last run stopped before it gave an answer.',
+    );
+    expect(result.current.runEndNotice!.kind).toBe('failed');
     expect(result.current.error).toBeUndefined();
   });
 

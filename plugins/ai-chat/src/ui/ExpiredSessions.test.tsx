@@ -28,8 +28,8 @@ import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-c
 import { aiChatApiRef } from '../api';
 import { createAiChatToolResultsApi } from '../application/toolResultsApi';
 import { call, items, mockApi, run, session } from '../testData';
+import { t } from '../__testUtils__/translation';
 import { ChatPageContent } from './ChatPage';
-import { EXPIRED_EMPTY_TEXT } from './ExpiredSessionList';
 
 function Where() {
   const location = useLocation();
@@ -234,7 +234,9 @@ describe('expired sessions on the chat page (SE-07)', () => {
     });
     await renderPage(api);
     await userEvent.click(await screen.findByRole('tab', { name: 'Expired' }));
-    expect(screen.getByText(EXPIRED_EMPTY_TEXT)).toBeInTheDocument();
+    expect(
+      screen.getByText(t('conversationList.expiredEmpty')),
+    ).toBeInTheDocument();
     // Opening the tab reads the list again.
     expect(api.listExpiredSessions).toHaveBeenCalledTimes(2);
   });

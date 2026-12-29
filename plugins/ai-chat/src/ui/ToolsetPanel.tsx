@@ -16,6 +16,8 @@
 
 import { RiArrowRightSLine, RiToolsLine } from '@remixicon/react';
 import type { ChatToolset } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 
 export interface ToolsetPanelProps {
@@ -28,6 +30,7 @@ export interface ToolsetPanelProps {
 
 /** The toolsets of a session, each with a switch. */
 export function ToolsetPanel(props: ToolsetPanelProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { toolsets, enabled, onDemandCount } = props;
   if (toolsets.length === 0) return null;
   const toggle = (id: string, on: boolean) =>
@@ -41,8 +44,8 @@ export function ToolsetPanel(props: ToolsetPanelProps) {
       <summary>
         <RiToolsLine size="1em" aria-hidden="true" />
         <span>
-          Toolsets ({toolsets.filter(t => enabled.includes(t.id)).length} of{' '}
-          {toolsets.length} on)
+          Toolsets ({toolsets.filter(({ id }) => enabled.includes(id)).length}{' '}
+          of {toolsets.length} on)
         </span>
         <RiArrowRightSLine
           size="1em"
@@ -61,15 +64,14 @@ export function ToolsetPanel(props: ToolsetPanelProps) {
             />{' '}
             {toolset.title ?? toolset.id}
             {toolset.egress && (
-              <span className={cx('chat-id')}> sends data out</span>
+              <span className={cx('chat-id')}> {t('toolsets.egress')}</span>
             )}
           </label>
         ))}
       </div>
       {onDemandCount !== undefined && onDemandCount > 0 && (
         <p className={cx('chat-toolsets-ondemand')}>
-          {onDemandCount} {onDemandCount === 1 ? 'tool' : 'tools'}. The
-          assistant loads a tool only when it needs it.
+          {t('toolsets.onDemand', { count: onDemandCount })}
         </p>
       )}
     </details>

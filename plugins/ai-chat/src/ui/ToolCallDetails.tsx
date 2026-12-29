@@ -15,12 +15,14 @@
  */
 
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   formatJson,
   hasInvisibleCharacters,
   isCutOutput,
 } from '../domain/toolCallText';
 import { statusOfCall, type ToolStatus } from '../domain/toolView';
+import { aiChatTranslationRef } from '../translation';
 import { LinkedText } from './LinkedText';
 import { cx } from './styles';
 
@@ -63,10 +65,11 @@ export function StatusBadge({ status }: { status: ToolStatus }) {
 
 /** Tells that the input has characters that look like nothing. */
 export function InvisibleWarning({ input }: { input: unknown }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   if (!hasInvisibleCharacters(input)) return null;
   return (
     <div className={cx('chat-warning')} role="alert">
-      The input has invisible characters. They are shown as \uXXXX below.
+      {t('toolCall.invisibleCharacters')}
     </div>
   );
 }

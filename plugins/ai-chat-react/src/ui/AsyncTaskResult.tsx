@@ -19,6 +19,7 @@ import {
   fetchApiRef,
   useApi,
 } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   ASYNC_TASK_POLL_INITIAL_MS,
   ASYNC_TASK_POLL_MAX_MS,
@@ -30,11 +31,12 @@ import {
   stripStackTrace,
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import type { AiChatToolResultProps } from '../toolResults';
 import { useAiChatPanel } from '../application/useAiChatPanel';
-import { useAsyncTaskActions } from './asyncTaskActions';
+import { useAsyncTaskActions, type AsyncTaskActions } from './asyncTaskActions';
 import { AiChatSafeLink } from './AiChatSafeLink';
+import { aiChatReactTranslationRef } from '../translation';
 
 const REFERENCE_TEXT_MAX = 4000;
 
@@ -167,8 +169,6 @@ function AsyncTaskCard(props: {
 function ReauthButton(props: { task: AsyncTaskSnapshot }): JSX.Element | null {
   const actions = useAsyncTaskActions();
   const { task } = props;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
   if (
     !actions.tokenExchangeEnabled ||
     !actions.reauth ||
@@ -183,7 +183,23 @@ function ReauthButton(props: { task: AsyncTaskSnapshot }): JSX.Element | null {
   ) {
     return null;
   }
-  const reauth = actions.reauth;
+  // The plugin that draws the task result has no Suspense of its own, and the
+  // sentences may still load.
+  return (
+    <Suspense fallback={null}>
+      <ReauthPrompt task={task} reauth={actions.reauth} />
+    </Suspense>
+  );
+}
+
+function ReauthPrompt(props: {
+  task: AsyncTaskSnapshot;
+  reauth: NonNullable<AsyncTaskActions['reauth']>;
+}): JSX.Element {
+  const { task, reauth } = props;
+  const { t } = useTranslationRef(aiChatReactTranslationRef);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ message?: string }>();
   return (
     <p>
       <button
@@ -196,18 +212,18 @@ function ReauthButton(props: { task: AsyncTaskSnapshot }): JSX.Element | null {
             () => setBusy(false),
             (cause: unknown) => {
               setBusy(false);
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : 'Could not sign in again.',
-              );
+              setError({
+                message: cause instanceof Error ? cause.message : undefined,
+              });
             },
           );
         }}
       >
-        Authorization expired. Sign in again to continue.
+        {t('asyncTask.reauthRequired')}
       </button>
-      {error ? <span role="alert">{error}</span> : null}
+      {error ? (
+        <span role="alert">{error.message ?? t('asyncTask.reauthFailed')}</span>
+      ) : null}
     </p>
   );
 }

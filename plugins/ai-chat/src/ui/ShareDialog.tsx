@@ -16,6 +16,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { RiCheckLine, RiLink } from '@remixicon/react';
 import type {
   ChatShare,
@@ -25,6 +26,8 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import { describeError } from '../application/describeError';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { formatTime } from './formatTime';
 import { RecipientSearch } from './RecipientSearch';
 import { ANYONE_SIGNED_IN, ShareRecipientLabel } from './ShareRecipientLabel';
@@ -42,7 +45,7 @@ export interface ShareDialogProps {
    */
   sharesStatus: 'loading' | 'loaded' | 'error';
   /** The error of loading the list of shares, shown in the dialog. */
-  sharesLoadError?: string;
+  sharesLoadError?: UiText;
   /** Whether sharing with all signed-in users is enabled by backend config. */
   signedInAllowed?: boolean;
   onSharesChange(shares: ChatShare[]): void;
@@ -54,6 +57,7 @@ export interface ShareDialogProps {
  * (SH-07, SH-10).
  */
 export function ShareDialog(props: ShareDialogProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const {
     api,
     sessionId,
@@ -72,7 +76,7 @@ export function ShareDialog(props: ShareDialogProps) {
   const [includeLaterToolOutputs, setIncludeLaterToolOutputs] = useState(false);
   const [hours, setHours] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<UiText>();
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const audienceName = useId();
@@ -109,7 +113,7 @@ export function ShareDialog(props: ShareDialogProps) {
       copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
-      setError('Could not copy the conversation link.');
+      setError({ say: tr => tr('shareDialog.copyFailed') });
     }
   };
 
@@ -218,48 +222,30 @@ export function ShareDialog(props: ShareDialogProps) {
       <div className={cx('share-disclosure')}>
         {signedIn ? (
           <>
-            <p>
-              Anyone who can sign in to Backstage and has the link can read this
-              conversation, including people who join later.
-            </p>
+            <p>{t('shareDialog.signedIn')}</p>
             {includeToolOutputs && (
-              <p>
-                They will see tool outputs retrieved with your permissions, even
-                if their own permissions do not allow it.
-              </p>
+              <p>{t('shareDialog.signedInToolOutputs')}</p>
             )}
           </>
         ) : (
-          <p>
-            Recipients will see tool outputs retrieved with your permissions.
-          </p>
+          <p>{t('shareDialog.toolOutputs')}</p>
         )}
-        <p>
-          References attached to messages are shared even when tool outputs are
-          not included.
-        </p>
-        <p>
-          Recipients can copy this conversation into their own session. Copied
-          messages, plans, images, references, and the page each message was
-          sent from cannot be taken back.
-        </p>
-        {isGroupTarget && (
-          <p role="note">
-            When sharing with a group, anyone who joins the group later will
-            also be able to see this conversation.
-          </p>
-        )}
+        <p>{t('shareDialog.references')}</p>
+        <p>{t('shareDialog.copies')}</p>
+        {isGroupTarget && <p role="note">{t('shareDialog.group')}</p>}
       </div>
 
       {props.sharesLoadError && (
         <div className={cx('chat-error')} role="alert">
-          Could not load the shares: {props.sharesLoadError}
+          {t('shareDialog.readError', {
+            error: textOf(t, props.sharesLoadError),
+          })}
         </div>
       )}
 
       {error && (
         <div className={cx('chat-error')} role="alert">
-          {error}
+          {textOf(t, error)}
         </div>
       )}
 

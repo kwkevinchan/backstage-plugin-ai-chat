@@ -29,9 +29,9 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 171    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 92     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28     |
-| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 9      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 31     |
-| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1      |
+| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 2      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 19     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`              | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`              | 11     |
@@ -619,6 +619,7 @@ export function AskButton() {
 | `AiChatToolResultBlueprint`      | const     | 為一個 action 加結果元件                               |
 | `AiChatReferenceSourceBlueprint` | const     | 在「加入引用」選單加一個來源                           |
 | `asyncTaskToolResultBlueprints`  | function  | 每個派出 action 一個 blueprint，顯示 `AsyncTaskResult` |
+| `aiChatReactTranslationRef`      | const     | 這個套件的句子，用來改文字或加語言                     |
 | `AiChatToolResult`               | interface | 同主入口                                               |
 | `AiChatToolResultProps`          | interface | 同主入口                                               |
 | `AiChatToolResultStatus`         | type      | 同主入口                                               |
@@ -686,9 +687,10 @@ const routes = <Route path="/ai-chat" element={<AiChatPage />} />;
 
 ## `@kwkevinchan/backstage-plugin-ai-chat/alpha`
 
-| 匯出      | 類型                        | 用途             |
-| --------- | --------------------------- | ---------------- |
-| `default` | `OverridableFrontendPlugin` | 新前端系統的外掛 |
+| 匯出                   | 類型                        | 用途                           |
+| ---------------------- | --------------------------- | ------------------------------ |
+| `default`              | `OverridableFrontendPlugin` | 新前端系統的外掛               |
+| `aiChatTranslationRef` | const                       | 對話的句子，用來改文字或加語言 |
 
 外掛提供的 extension：`api:ai-chat`、`api:ai-chat/panel`、`api:ai-chat/reference-sources`、`api:ai-chat/tool-results`、`app-root-element:ai-chat/panel`、`entity-content:ai-chat/entity-ai-chat`、`page:ai-chat`。
 

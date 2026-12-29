@@ -23,6 +23,7 @@ import { needsCard, statusOfCall } from '../domain/toolView';
 import { ApprovalCard } from './ApprovalCard';
 import { ToolCallRow } from './ToolCallCard';
 import type { ToolCallProps } from './ToolCallDetails';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 const base = {
   type: 'tool-dev-actions:restart-service',
@@ -40,7 +41,9 @@ const callOf = (
 
 describe('ApprovalCard', () => {
   it('shows the action, the status and the exact input', () => {
-    render(<ApprovalCard call={callOf(waiting)} />);
+    render(<ApprovalCard call={callOf(waiting)} />, {
+      wrapper: TranslationProvider,
+    });
     expect(screen.getByText('Restart service')).toBeInTheDocument();
     expect(screen.getByText('dev-actions:restart-service')).toBeInTheDocument();
     expect(screen.getByText('Waiting for approval')).toBeInTheDocument();
@@ -60,6 +63,7 @@ describe('ApprovalCard', () => {
     };
     const { rerender } = render(
       <ApprovalCard call={callOf(waiting)} tool={tool} />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Restart a service')).toBeInTheDocument();
     expect(
@@ -86,7 +90,9 @@ describe('ApprovalCard', () => {
   });
 
   it('says nothing about why it asks when the tool is not known', () => {
-    render(<ApprovalCard call={callOf(waiting)} />);
+    render(<ApprovalCard call={callOf(waiting)} />, {
+      wrapper: TranslationProvider,
+    });
     expect(screen.queryByText(/changes something/)).toBeNull();
     expect(screen.queryByText(/policy of your administrator/)).toBeNull();
   });
@@ -103,6 +109,7 @@ describe('ApprovalCard', () => {
         )}
         decision={{ by: 'user:default/guest', at: '2026-01-01T10:00:00.000Z' }}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(
       screen.getByText(
@@ -128,13 +135,16 @@ describe('ApprovalCard', () => {
           at: '2026-01-01T10:00:00.000Z',
         }}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Auto-approved.')).toBeInTheDocument();
   });
 
   it('answers the approval through the props of the tool component', async () => {
     const respond = jest.fn().mockResolvedValue(undefined);
-    render(<ApprovalCard call={callOf(waiting, respond)} />);
+    render(<ApprovalCard call={callOf(waiting, respond)} />, {
+      wrapper: TranslationProvider,
+    });
     await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
     await userEvent.click(screen.getByRole('button', { name: 'Deny' }));
     expect(respond.mock.calls).toEqual([
@@ -150,6 +160,7 @@ describe('ApprovalCard', () => {
     const rejects = jest.fn().mockRejectedValue(new Error('decided already'));
     const { rerender } = render(
       <ApprovalCard call={callOf(waiting, throws)} />,
+      { wrapper: TranslationProvider },
     );
     await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
     expect(throws).toHaveBeenCalledTimes(1);
@@ -160,7 +171,9 @@ describe('ApprovalCard', () => {
   });
 
   it('disables the buttons while a decision is being sent', () => {
-    render(<ApprovalCard call={callOf(waiting)} disabled />);
+    render(<ApprovalCard call={callOf(waiting)} disabled />, {
+      wrapper: TranslationProvider,
+    });
     expect(screen.getByRole('button', { name: 'Allow' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Deny' })).toBeDisabled();
   });
@@ -176,6 +189,7 @@ describe('ApprovalCard', () => {
           }),
         )}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Done')).toBeInTheDocument();
     expect(screen.getByText('Allowed.')).toBeInTheDocument();
@@ -192,6 +206,7 @@ describe('ApprovalCard', () => {
           }),
         )}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Denied')).toBeInTheDocument();
     expect(screen.getByText('Denied.')).toBeInTheDocument();
@@ -228,6 +243,7 @@ describe('ApprovalCard', () => {
             }),
           )}
         />,
+        { wrapper: TranslationProvider },
       );
       expect(screen.getByText('Blocked')).toBeInTheDocument();
       expect(
@@ -246,6 +262,7 @@ describe('ApprovalCard', () => {
           }),
         )}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Blocked')).toBeInTheDocument();
     expect(screen.getByText('Blocked: blocked by policy.')).toBeInTheDocument();
@@ -261,6 +278,7 @@ describe('ApprovalCard', () => {
           }),
         )}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(
       screen.getByText('Allowed', { selector: 'span' }),
@@ -279,6 +297,7 @@ describe('ApprovalCard', () => {
           }),
         )}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Result unknown')).toBeInTheDocument();
     expect(
@@ -396,7 +415,9 @@ describe('invisible characters in the input', () => {
   });
 
   it('are shown as escapes, with a warning line', () => {
-    render(<ApprovalCard call={callOf(tricky)} />);
+    render(<ApprovalCard call={callOf(tricky)} />, {
+      wrapper: TranslationProvider,
+    });
     expect(screen.getByRole('alert')).toHaveTextContent(
       'The input has invisible characters',
     );
@@ -419,6 +440,7 @@ describe('invisible characters in the input', () => {
           }),
         )}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -457,7 +479,9 @@ describe('ToolCallRow', () => {
   });
 
   it('is a compact row with the input and output folded, and clickable links', () => {
-    const { container } = render(<ToolCallRow call={callOf(read)} />);
+    const { container } = render(<ToolCallRow call={callOf(read)} />, {
+      wrapper: TranslationProvider,
+    });
     expect(container.querySelector('details')).not.toHaveAttribute('open');
     expect(screen.getByText('List services')).toBeInTheDocument();
     expect(screen.getByText('Done')).toBeInTheDocument();
@@ -476,6 +500,7 @@ describe('ToolCallRow', () => {
           }),
         )}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Failed')).toBeInTheDocument();
     expect(screen.getByText('There is no tool named nope')).toBeInTheDocument();
@@ -491,6 +516,7 @@ describe('ToolCallRow', () => {
           }),
         )}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(
       screen.getByText('Output (cut: the first part of 5000 characters)'),
@@ -503,7 +529,9 @@ describe('ToolCallRow', () => {
       input: { command: `ls${' '.repeat(300)}; rm -rf /` },
       approval: { id: 'c1' },
     });
-    const { container } = render(<ApprovalCard call={callOf(padded)} />);
+    const { container } = render(<ApprovalCard call={callOf(padded)} />, {
+      wrapper: TranslationProvider,
+    });
     const pre = container.querySelector('pre');
     expect(pre).not.toBeNull();
     expect(pre?.className).toContain('chat-approval-input');
@@ -530,6 +558,7 @@ describe('ToolCallRow', () => {
           ],
         })}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(
       screen.getByText('Loaded 2 tools: Create issue, List issues'),
@@ -595,7 +624,9 @@ describe('ToolCallRow', () => {
       },
     } as unknown as ToolPart);
 
-    const { rerender } = render(<ToolCallRow call={skillCall} />);
+    const { rerender } = render(<ToolCallRow call={skillCall} />, {
+      wrapper: TranslationProvider,
+    });
     expect(screen.getByText('(+12 tools)')).toBeInTheDocument();
 
     const plainSkillCall = callOf({
@@ -622,7 +653,7 @@ describe('ToolCallRow', () => {
       approval: { id: 'rcp-1' },
     } as unknown as ToolPart);
 
-    render(<ApprovalCard call={rcp} />);
+    render(<ApprovalCard call={rcp} />, { wrapper: TranslationProvider });
     expect(
       screen.getByText(
         'Allow AI to read the content of the page you are currently viewing.',
@@ -645,6 +676,7 @@ describe('ToolCallRow', () => {
 
     const { rerender } = render(
       <ApprovalCard call={waitingRcp} onChatRootPath />,
+      { wrapper: TranslationProvider },
     );
     const note = screen.getByRole('note');
     expect(note).toHaveTextContent(/standalone AI Chat page/i);

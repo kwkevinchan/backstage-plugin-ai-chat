@@ -17,6 +17,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AutoApproveToggle, DirectStart } from './DirectStart';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 const source = {
   sourceId: 'coding',
@@ -36,7 +37,10 @@ const source = {
 describe('DirectStart', () => {
   it('shows a button only for a source that was given, and submits the form', async () => {
     const onStart = jest.fn().mockResolvedValue(undefined);
-    const { rerender } = render(<DirectStart sources={[]} onStart={onStart} />);
+    const { rerender } = render(
+      <DirectStart sources={[]} onStart={onStart} />,
+      { wrapper: TranslationProvider },
+    );
     expect(
       screen.queryByRole('button', { name: 'Start coding task' }),
     ).toBeNull();
@@ -72,7 +76,9 @@ describe('DirectStart', () => {
 
   it('does not submit on the Enter that ends an IME composition', async () => {
     const onStart = jest.fn().mockResolvedValue(undefined);
-    render(<DirectStart sources={[source]} onStart={onStart} />);
+    render(<DirectStart sources={[source]} onStart={onStart} />, {
+      wrapper: TranslationProvider,
+    });
     await userEvent.click(
       screen.getByRole('button', { name: 'Start coding task' }),
     );
@@ -91,6 +97,7 @@ describe('DirectStart', () => {
       <form onSubmit={outerSubmit}>
         <DirectStart sources={[source]} onStart={onStart} />
       </form>,
+      { wrapper: TranslationProvider },
     );
 
     await userEvent.click(
@@ -126,7 +133,9 @@ describe('DirectStart', () => {
 describe('AutoApproveToggle', () => {
   it('reports the next value', async () => {
     const onChange = jest.fn();
-    render(<AutoApproveToggle enabled={false} onChange={onChange} />);
+    render(<AutoApproveToggle enabled={false} onChange={onChange} />, {
+      wrapper: TranslationProvider,
+    });
     await userEvent.click(
       screen.getByRole('checkbox', { name: 'Auto-approve tasks' }),
     );

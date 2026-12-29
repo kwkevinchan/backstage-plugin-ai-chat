@@ -29,17 +29,7 @@ import {
   run,
   user,
 } from '../testData';
-import {
-  PAUSED_TEXT,
-  QUEUE_FIRST_NOTE,
-  WAITING_TEXT,
-  queueFullText,
-} from './ComposerQueue';
-import {
-  INSERT_LIMIT_TEXT,
-  RUN_NOT_RUNNING_TEXT,
-} from '../application/sessionChatHelpers';
-import { UNREAD_TEXT } from './MessageDataParts';
+import { t } from '../__testUtils__/translation';
 import {
   queued,
   paused,
@@ -56,8 +46,8 @@ describe('the queue list', () => {
 
     const queue = screen.getByRole('region', { name: 'Queue' });
     expect(within(queue).getByText('Queued (2)')).toBeInTheDocument();
-    expect(within(queue).getByText(QUEUE_FIRST_NOTE)).toBeInTheDocument();
-    expect(within(queue).getByText(PAUSED_TEXT.unknown)).toBeInTheDocument();
+    expect(within(queue).getByText(t('queue.newFirst'))).toBeInTheDocument();
+    expect(within(queue).getByText(t('queue.paused'))).toBeInTheDocument();
     expect(within(queue).getByText('send this next')).toBeInTheDocument();
 
     await userEvent.click(
@@ -79,7 +69,7 @@ describe('the queue list', () => {
     );
     const queue = screen.getByRole('region', { name: 'Queue' });
     expect(within(queue).getByText('Queued (1)')).toBeInTheDocument();
-    expect(within(queue).queryByText(QUEUE_FIRST_NOTE)).toBeNull();
+    expect(within(queue).queryByText(t('queue.newFirst'))).toBeNull();
     expect(
       within(queue).queryByRole('button', { name: 'Continue' }),
     ).toBeNull();
@@ -208,7 +198,7 @@ describe('the queue list', () => {
     sent.end();
 
     expect(
-      await screen.findByText(PAUSED_TEXT.credentials),
+      await screen.findByText(t('queue.pausedCredentials')),
     ).toBeInTheDocument();
   });
 });
@@ -240,7 +230,7 @@ describe('the queue while a run is running', () => {
       name: 'Waiting to be read',
     });
     expect(waitingList).toHaveTextContent('look at search');
-    expect(waitingList).toHaveTextContent(WAITING_TEXT);
+    expect(waitingList).toHaveTextContent(t('queue.waiting'));
     expect(within(waitingList).queryAllByRole('button')).toHaveLength(0);
 
     const actions = within(row('later'))
@@ -383,7 +373,7 @@ describe('the queue while a run is running', () => {
       within(row('later')).getByRole('button', { name: 'Send now' }),
     );
     expect(
-      await within(queueRegion()).findByText(INSERT_LIMIT_TEXT),
+      await within(queueRegion()).findByText(t('queue.insertLimit')),
     ).toBeInTheDocument();
     expect(row('later')).toBeDefined();
 
@@ -400,7 +390,7 @@ describe('the queue while a run is running', () => {
       within(row('later')).getByRole('button', { name: 'Send now' }),
     );
     expect(
-      await within(queueRegion()).findByText(RUN_NOT_RUNNING_TEXT),
+      await within(queueRegion()).findByText(t('queue.runNotRunning')),
     ).toBeInTheDocument();
     expect(api.getSession).toHaveBeenCalledWith('s-1');
   });
@@ -416,7 +406,7 @@ describe('the queue while a run is running', () => {
     ];
     await open(api, d);
     expect(
-      await within(queueRegion()).findByText(queueFullText(5)),
+      await within(queueRegion()).findByText(t('queue.limit', { max: '5' })),
     ).toBeInTheDocument();
     expect(
       await within(row('b')).findByRole('img', { name: 'a.png' }),
@@ -452,7 +442,7 @@ describe('a message that the run did not read', () => {
       }),
     );
 
-    expect(screen.getByText(UNREAD_TEXT)).toBeInTheDocument();
+    expect(screen.getByText(t('conversation.unread'))).toBeInTheDocument();
     expect(unreadButtons().map(b => b.textContent)).toEqual([
       'Send this message again',
     ]);
@@ -482,7 +472,7 @@ describe('a message that the run did not read', () => {
       }),
     );
 
-    expect(screen.getAllByText(UNREAD_TEXT)).toHaveLength(2);
+    expect(screen.getAllByText(t('conversation.unread'))).toHaveLength(2);
     expect(unreadButtons()).toEqual([]);
     const retryBtn = screen.getByRole('button', { name: 'Retry' });
 
@@ -510,7 +500,7 @@ describe('a message that the run did not read', () => {
       }),
     );
 
-    expect(screen.getByText(UNREAD_TEXT)).toBeInTheDocument();
+    expect(screen.getByText(t('conversation.unread'))).toBeInTheDocument();
     expect(unreadButtons()).toHaveLength(0);
   });
 

@@ -19,9 +19,11 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { RiArrowRightSLine } from '@remixicon/react';
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type { DecisionInfo } from '../domain/sessionState';
 import { loadSkillActivatedCount, titleOfCall } from '../domain/toolCallText';
 import { needsCard, statusOfCall, titleOfTool } from '../domain/toolView';
+import { aiChatTranslationRef } from '../translation';
 import { ApprovalCard } from './ApprovalCard';
 import { cx } from './styles';
 import {
@@ -40,8 +42,9 @@ export function ToolCallRow({
   /** The tools of the session by id. */
   tools?: Record<string, ChatTool>;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const toolId = call.toolName;
-  const title = titleOfCall(call, tools);
+  const title = titleOfCall(t, call, tools);
   const skillToolsCount = loadSkillActivatedCount(call);
   return (
     <details className={cx('chat-tool')}>

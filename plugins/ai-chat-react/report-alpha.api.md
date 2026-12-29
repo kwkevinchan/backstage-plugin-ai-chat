@@ -9,6 +9,16 @@ import { ConfigurableExtensionDataRef } from '@backstage/frontend-plugin-api';
 import { ExtensionBlueprint } from '@backstage/frontend-plugin-api';
 import { ExtensionDataRef } from '@backstage/frontend-plugin-api';
 import { OverridableExtensionDefinition } from '@backstage/frontend-plugin-api';
+import { TranslationRef } from '@backstage/frontend-plugin-api';
+
+// @alpha
+export const aiChatReactTranslationRef: TranslationRef<
+  'plugin.ai-chat-react',
+  {
+    readonly 'asyncTask.reauthRequired': 'Authorization expired. Sign in again to continue.';
+    readonly 'asyncTask.reauthFailed': 'Could not sign in again.';
+  }
+>;
 
 // @public
 export interface AiChatReferenceSource {

@@ -15,6 +15,7 @@
  */
 
 import type { ChatRun } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { Translate } from '../translation';
 
 /** Default context token budget matching the backend default (`aiChat.context.tokenBudget`). */
 export const DEFAULT_CONTEXT_TOKEN_BUDGET = 100_000;
@@ -82,6 +83,7 @@ export function formatTokenCount(tokens: number): string {
  * context gauge. Returns `undefined` when token usage or budget is unavailable.
  */
 export function computeContextGauge(
+  t: Translate,
   inputTokens: number | undefined,
   tokenBudget: number | undefined = DEFAULT_CONTEXT_TOKEN_BUDGET,
 ): ContextGaugeState | undefined {
@@ -111,7 +113,7 @@ export function computeContextGauge(
   )} tokens (${percent}%)`;
   const label =
     level === 'critical'
-      ? `${summary} — Approaching context limit; older steps will be summarized automatically.`
+      ? t('contextGauge.critical', { usage: summary })
       : summary;
 
   return { inputTokens, tokenBudget: budget, percent, level, label };

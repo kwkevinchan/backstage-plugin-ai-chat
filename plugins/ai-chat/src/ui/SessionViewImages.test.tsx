@@ -25,12 +25,8 @@ import {
   mockApi,
   user,
 } from '../testData';
-import {
-  WRONG_TYPE_TEXT,
-  tooLargeText,
-  tooManyText,
-} from '../adapters/assistantUi/attachmentAdapter';
-import { IMAGE_GONE_TEXT } from './Attachments';
+import { tooLargeText } from '../adapters/assistantUi/attachmentAdapter';
+import { t } from '../__testUtils__/translation';
 import {
   running,
   open,
@@ -152,9 +148,9 @@ describe('images', () => {
     ]);
     await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(3));
     expect(screen.getAllByRole('alert').map(a => a.textContent)).toEqual([
-      WRONG_TYPE_TEXT,
-      tooLargeText(1024),
-      tooManyText(1),
+      t('attachments.wrongType'),
+      tooLargeText(t, 1024),
+      t('attachments.tooMany', { count: 1 }),
     ]);
     expect(api.uploadAttachment).toHaveBeenCalledTimes(1);
     expect(api.uploadAttachment.mock.calls[0][2]).toBe('a.png');
@@ -307,7 +303,7 @@ describe('images', () => {
     const shown = await screen.findByRole('img', { name: 'a.png' });
     expect(shown).toHaveAttribute('src', expect.stringMatching(/^blob:/));
     expect(
-      await screen.findByText(`b.png. ${IMAGE_GONE_TEXT}`),
+      await screen.findByText(t('attachments.gone', { name: 'b.png' })),
     ).toBeInTheDocument();
     expect(api.readAttachment).toHaveBeenCalledWith('s-1', 'att-1');
     expect(api.readAttachment).toHaveBeenCalledWith('s-1', 'gone');
@@ -354,27 +350,27 @@ describe('images', () => {
 
   it('renders agent replies and plan cards for forked sessions whose items have no runId', async () => {
     const api = mockApi();
-    const t = '2026-11-26T00:00:00.000Z';
+    const createdAt = '2026-11-26T00:00:00.000Z';
     const forked = detail({
       items: [
         {
           sessionId: 's-1',
           seq: 1,
-          createdAt: t,
+          createdAt,
           kind: 'user_message',
           text: 'list services',
         },
         {
           sessionId: 's-1',
           seq: 2,
-          createdAt: t,
+          createdAt,
           kind: 'agent_message',
           text: 'Here is the result of the action: payments is running.',
         },
         {
           sessionId: 's-1',
           seq: 3,
-          createdAt: t,
+          createdAt,
           kind: 'plan_update',
           plan: {
             items: [{ text: 'Inspect payments service', status: 'completed' }],

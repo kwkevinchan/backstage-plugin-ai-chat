@@ -15,10 +15,13 @@
  */
 
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type {
   DelegationDraft,
   ExecutionPlanStep,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { formatBudgetLimit } from './formatBudgetLimit';
 import { formatTime } from './formatTime';
 import { cx } from './styles';
@@ -26,7 +29,7 @@ import { cx } from './styles';
 export interface DelegationPlanCardProps {
   draft: DelegationDraft;
   busy?: boolean;
-  error?: string;
+  error?: UiText;
   onConfirm(draftId: string): void;
   onReject(draftId: string): void;
 }
@@ -68,11 +71,14 @@ function fieldsOf(step: ExecutionPlanStep): StepField[] {
 }
 
 function StepFields(props: { step: ExecutionPlanStep }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { step } = props;
   const fields = fieldsOf(step);
   if (fields.length === 0) {
     return step.kind === 'workflow' ? (
-      <span className={cx('delegation-step-dod')}>No workflow input</span>
+      <span className={cx('delegation-step-dod')}>
+        {t('delegationPlan.noInput')}
+      </span>
     ) : null;
   }
   return (
@@ -112,11 +118,12 @@ function StepFields(props: { step: ExecutionPlanStep }) {
  * `denyEntities`, budget caps, and expiry before starting the workflow.
  */
 export function DelegationPlanCard(props: DelegationPlanCardProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { draft, busy = false, error, onConfirm, onReject } = props;
   const { plan } = draft;
   const directWriteSet = new Set(plan.directWriteTools);
   const otherAllowedTools = plan.allowedTools.filter(
-    t => !directWriteSet.has(t),
+    toolId => !directWriteSet.has(toolId),
   );
   const hasWorkflowSteps = plan.steps.some(step => step.kind === 'workflow');
   const hasWriteSteps =
@@ -133,7 +140,7 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
     >
       <div className={cx('delegation-card-header')}>
         <h3 className={cx('delegation-card-title')}>
-          Confirm delegated execution plan
+          {t('delegationPlan.title')}
         </h3>
         <span className={cx('delegation-card-expiry')}>
           Expires {formatTime(expiresAt)}
@@ -219,8 +226,10 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
         >
           <div className={cx('delegation-direct-writes-title')}>
             {hasDirectWrites
-              ? `Write access requested — unattended write tools (${plan.directWriteTools.length}) will run without asking again`
-              : 'Write access requested — this plan includes write or workflow steps'}
+              ? t('delegationPlan.writeTools', {
+                  number: String(plan.directWriteTools.length),
+                })
+              : t('delegationPlan.writeSteps')}
           </div>
           {hasDirectWrites && (
             <div className={cx('delegation-tool-chips')}>
@@ -276,14 +285,13 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
       </div>
       {hasWorkflowSteps && (
         <span className={cx('delegation-step-dod')}>
-          The token, tool call, and time limits apply to agent steps only. A
-          workflow step uses its own limits.
+          {t('delegationPlan.agentLimits')}
         </span>
       )}
 
       {error && (
         <div className={cx('chat-error')} role="alert">
-          {error}
+          {textOf(t, error)}
         </div>
       )}
 

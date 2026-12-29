@@ -16,6 +16,7 @@
 
 import { render, screen } from '@testing-library/react';
 import { ToolsetPanel } from './ToolsetPanel';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 describe('ToolsetPanel', () => {
   const toolsets = [
@@ -31,6 +32,7 @@ describe('ToolsetPanel', () => {
         onDemandCount={100}
         onChange={jest.fn()}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(
       screen.getByText(

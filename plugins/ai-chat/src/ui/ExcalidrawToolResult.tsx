@@ -25,6 +25,11 @@ import {
 } from 'react';
 import type { AiChatToolResultProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import {
+  appLanguageApiRef,
+  useApi,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
+import {
   loadExcalidraw,
   loadExcalidrawEditor,
 } from '../adapters/diagramLoaders';
@@ -37,6 +42,8 @@ import {
   excalidrawFilename,
   parseExcalidrawSpec,
 } from '../domain/excalidrawSpec';
+import { aiChatTranslationRef, type Translate } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { DiagramZoomViewer } from './DiagramZoomViewer';
 import { cx } from './styles';
 import { useThemeMode, type ThemeMode } from './useThemeMode';
@@ -53,7 +60,7 @@ type RenderState =
       svgMarkup: string;
       elements: ExcalidrawElementRecord[];
     }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: UiText };
 
 async function renderElementsToSvg(
   elements: readonly ExcalidrawElementRecord[],
@@ -98,6 +105,8 @@ function triggerSvgDownload(svgMarkup: string, filename: string): void {
  * and offers `.excalidraw.svg` download plus an optional live editor modal.
  */
 export function ExcalidrawToolResult(props: AiChatToolResultProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
+  const { language } = useApi(appLanguageApiRef).getLanguage();
   const themeMode = useThemeMode();
   const spec = useMemo(
     () => parseExcalidrawSpec(props.output) ?? parseExcalidrawSpec(props.input),
@@ -117,17 +126,24 @@ export function ExcalidrawToolResult(props: AiChatToolResultProps) {
       setState({ status: 'loading' });
       return undefined;
     }
-    if (props.status === 'failed' || props.status === 'unknown') {
+    if (props.status === 'unknown') {
       setState({
         status: 'error',
-        message: props.errorText ?? 'Failed to render Excalidraw diagram.',
+        message: { say: tr => tr('excalidraw.resultUnknown') },
+      });
+      return undefined;
+    }
+    if (props.status === 'failed') {
+      setState({
+        status: 'error',
+        message: props.errorText ?? { say: tr => tr('excalidraw.failed') },
       });
       return undefined;
     }
     if (!spec) {
       setState({
         status: 'error',
-        message: 'Invalid Excalidraw diagram specification.',
+        message: { say: tr => tr('excalidraw.invalid') },
       });
       return undefined;
     }
@@ -150,7 +166,7 @@ export function ExcalidrawToolResult(props: AiChatToolResultProps) {
         const message =
           error instanceof Error
             ? error.message
-            : 'Could not render Excalidraw diagram.';
+            : { say: (tr: Translate) => tr('excalidraw.notRendered') };
         setState({ status: 'error', message });
       }
     });
@@ -206,12 +222,12 @@ export function ExcalidrawToolResult(props: AiChatToolResultProps) {
 
       {state.status === 'loading' && (
         <div className={cx('chat-excalidraw-status')} role="status">
-          Rendering diagram...
+          {t('excalidraw.loading')}
         </div>
       )}
       {state.status === 'error' && (
         <div className={cx('chat-excalidraw-error')} role="alert">
-          {state.message}
+          {textOf(t, state.message)}
         </div>
       )}
       {state.status === 'ready' && (
@@ -254,12 +270,13 @@ export function ExcalidrawToolResult(props: AiChatToolResultProps) {
               <Suspense
                 fallback={
                   <div className={cx('chat-excalidraw-status')} role="status">
-                    Loading editor...
+                    {t('excalidraw.loadingEditor')}
                   </div>
                 }
               >
                 <LazyExcalidrawCanvas
                   theme={themeMode}
+                  langCode={language}
                   initialData={{
                     elements: state.elements as never,
                     appState: {

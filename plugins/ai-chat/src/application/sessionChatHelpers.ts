@@ -24,6 +24,7 @@ import type {
   PortalSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { OutgoingMessage } from '../domain/types';
+import type { UiText } from '../domain/uiText';
 
 export const ENDED_WITHOUT_ANSWER: ChatRunStatus[] = [
   'failed',
@@ -37,17 +38,16 @@ export const EVENT_STREAM = 'text/event-stream';
 export type QueueState = ChatQueue & { pausedReason?: ChatQueuePausedReason };
 
 /** What the screen says when a change of the queue found it changed. */
-export const QUEUE_CHANGED_TEXT =
-  'The queue was changed somewhere else. It is up to date now.';
-export const QUEUED_GONE_TEXT = 'That message was sent or removed already.';
-export const QUEUE_FULL_TEXT =
-  'The queue is full. Delete a queued message, or wait until one is sent.';
-export const RUN_CANNOT_TAKE_TEXT =
-  'The run could not take the message. Send it again when the run has ended.';
-export const RUN_NOT_RUNNING_TEXT =
-  'The run is not running any more. The queue is up to date now.';
-export const INSERT_LIMIT_TEXT =
-  'The run takes no more messages. This one stays in the queue.';
+export const QUEUE_CHANGED_TEXT: UiText = { say: t => t('queue.changed') };
+export const QUEUED_GONE_TEXT: UiText = { say: t => t('queue.gone') };
+export const QUEUE_FULL_TEXT: UiText = { say: t => t('queue.full') };
+export const RUN_CANNOT_TAKE_TEXT: UiText = {
+  say: t => t('queue.runCannotTake'),
+};
+export const RUN_NOT_RUNNING_TEXT: UiText = {
+  say: t => t('queue.runNotRunning'),
+};
+export const INSERT_LIMIT_TEXT: UiText = { say: t => t('queue.insertLimit') };
 
 /** The time that a direct send waits for the stream of an ended run to close. */
 export const IDLE_WAIT_MS = 3000;

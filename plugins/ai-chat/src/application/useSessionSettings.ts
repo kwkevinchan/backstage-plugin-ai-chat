@@ -26,6 +26,7 @@ import {
   reasoningEffortFor,
   resolveModelSelection,
 } from '../domain/modelSelector';
+import type { UiText } from '../domain/uiText';
 import { describeError } from './describeError';
 
 /**
@@ -67,7 +68,7 @@ export function useSessionSettings(options: {
   const [autoApprove, setAutoApprove] = useState(
     detail.session.autoApproveTasks === true,
   );
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<UiText>();
 
   const changeModel = useCallback(
     async (nextModelId: string) => {

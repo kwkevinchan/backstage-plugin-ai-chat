@@ -16,9 +16,11 @@
 
 import { useCallback, useContext, useState } from 'react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { RiDownloadLine, RiFileTextLine } from '@remixicon/react';
 import type { AiChatToolResultProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { useAttachmentUrl } from '../application/useAttachmentUrl';
+import { aiChatTranslationRef } from '../translation';
 import { AttachmentLoaderContext } from './Attachments';
 import { cx } from './styles';
 
@@ -86,11 +88,12 @@ function ArtifactImagePreview(props: {
   name: string;
   load: (attachmentId: string) => Promise<Blob>;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { url, failed } = useAttachmentUrl(props.attachmentId, props.load);
   if (failed) {
     return (
       <span className={cx('chat-image-missing')}>
-        Could not load preview for {props.name}.
+        {t('artifact.previewFailed', { name: props.name })}
       </span>
     );
   }
@@ -116,20 +119,21 @@ function ArtifactImagePreview(props: {
  * authenticated download action for all binary artifacts (including PDFs).
  */
 export function BinaryArtifactToolResult(props: AiChatToolResultProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const load = useContext(AttachmentLoaderContext);
   const payload = parseArtifactPayload(props.output);
   const [downloading, setDownloading] = useState(false);
-  const [error, setError] = useState<string>();
+  const [failed, setFailed] = useState(false);
 
   const onDownload = useCallback(async () => {
     if (!load || !payload) return;
     setDownloading(true);
-    setError(undefined);
+    setFailed(false);
     try {
       const blob = await load(payload.attachmentId);
       triggerBlobDownload(blob, payload.name);
     } catch {
-      setError(`Could not download ${payload.name}.`);
+      setFailed(true);
     } finally {
       setDownloading(false);
     }
@@ -172,9 +176,9 @@ export function BinaryArtifactToolResult(props: AiChatToolResultProps) {
           </Button>
         </div>
       )}
-      {error && (
+      {failed && (
         <div className={cx('chat-error')} role="alert">
-          {error}
+          {t('artifact.downloadFailed', { name: payload.name })}
         </div>
       )}
     </section>

@@ -24,6 +24,7 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { describeError } from '../application/describeError';
 import { usePageContext } from '../application/usePageContext';
+import type { UiText } from '../domain/uiText';
 import { chatPageKey, type ChatPageBasics } from './chatPageBasics';
 import {
   ConversationError,
@@ -51,7 +52,7 @@ export function OpenSession({
   const navigate = useNavigate();
   const [state, setState] = useState<
     | { id: string; detail: ChatSessionDetail }
-    | { id: string; error: string }
+    | { id: string; error: UiText }
     | undefined
   >();
   // The first message of a session that was just created is in the location.
@@ -163,7 +164,7 @@ export function OpenExpiredSession({
   const navigate = useNavigate();
   const [state, setState] = useState<
     | { id: string; expired: ChatExpiredSession }
-    | { id: string; error: string }
+    | { id: string; error: UiText }
     | undefined
   >();
 

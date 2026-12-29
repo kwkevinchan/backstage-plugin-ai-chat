@@ -16,6 +16,8 @@
 
 import { useEffect, useId } from 'react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 
 /** The action of a row that waits for the user to confirm it. */
@@ -42,6 +44,7 @@ export function SidebarConfirmDialog({
   confirm: PendingConfirm;
   onClose(): void;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const confirmTitleId = useId();
   const confirmBodyId = useId();
 
@@ -67,24 +70,19 @@ export function SidebarConfirmDialog({
       >
         <h2 id={confirmTitleId} className={cx('chat-confirm-title')}>
           {confirm.kind === 'delete'
-            ? 'Delete conversation?'
-            : 'Archive conversation with pending approval?'}
+            ? t('confirmDialog.deleteTitle')
+            : t('confirmDialog.archiveTitle')}
         </h2>
         <p id={confirmBodyId} className={cx('chat-confirm-body')}>
           {confirm.kind === 'delete' ? (
             <>
-              This permanently deletes &ldquo;{confirm.title}&rdquo;, including
-              all messages and attachments. This cannot be undone.
-              {!confirm.isArchived &&
-                ' You can archive it instead to hide it from your active list.'}
+              {t('confirmDialog.deleteBody', { title: confirm.title })}
+              {!confirm.isArchived && ` ${t('confirmDialog.deleteArchive')}`}
               {confirm.waitingApproval &&
-                ' This conversation has a pending approval that will be cancelled.'}
+                ` ${t('confirmDialog.deleteApproval')}`}
             </>
           ) : (
-            <>
-              &ldquo;{confirm.title}&rdquo; has an action waiting for your
-              approval. Archiving it cancels the pending approval.
-            </>
+            t('confirmDialog.archiveBody', { title: confirm.title })
           )}
         </p>
         <div className={cx('chat-confirm-actions')}>

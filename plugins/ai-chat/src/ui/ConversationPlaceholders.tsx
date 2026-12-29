@@ -15,39 +15,41 @@
  */
 
 import { RiSparkling2Line } from '@remixicon/react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { cx } from './styles';
 
 /** What a conversation without messages shows. */
 export function EmptyChat({ compact }: { compact?: boolean }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   return (
     <div className={cx('chat-empty', compact && 'chat-empty-compact')}>
       <div className={cx('chat-empty-icon')} aria-hidden="true">
         <RiSparkling2Line size={24} />
       </div>
-      <p className={cx('chat-empty-text')}>
-        Ask a question. The assistant can use the actions of Backstage as you.
-        Actions that only read run at once; every action that changes something
-        waits for your approval here.
-      </p>
+      <p className={cx('chat-empty-text')}>{t('conversation.empty')}</p>
     </div>
   );
 }
 
 /** The place of a conversation while it loads. */
 export function ConversationLoading() {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   return (
     <div className={cx('chat-main')}>
-      <div className={cx('chat-empty')}>Loading the conversation...</div>
+      <div className={cx('chat-empty')}>{t('conversation.loading')}</div>
     </div>
   );
 }
 
 /** The place of a conversation that could not be read. */
-export function ConversationError({ message }: { message: string }) {
+export function ConversationError({ message }: { message: UiText }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   return (
     <div className={cx('chat-main')}>
       <div className={cx('chat-error')} role="alert">
-        {message}
+        {textOf(t, message)}
       </div>
     </div>
   );

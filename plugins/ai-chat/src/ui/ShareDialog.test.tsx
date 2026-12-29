@@ -30,9 +30,12 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { answer, detail, items, mockApi, session, user } from '../testData';
 import { SessionView } from './SessionView';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 function renderView(ui: ReactElement) {
-  return render(<MemoryRouter>{ui}</MemoryRouter>);
+  return render(<MemoryRouter>{ui}</MemoryRouter>, {
+    wrapper: TranslationProvider,
+  });
 }
 
 function shareFixture(overrides: Partial<ChatShare> = {}): ChatShare {

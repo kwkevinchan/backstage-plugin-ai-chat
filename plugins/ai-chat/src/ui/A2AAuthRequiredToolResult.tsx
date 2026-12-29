@@ -16,14 +16,17 @@
 
 import { createContext, useContext } from 'react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { RiLockUnlockLine, RiExternalLinkLine } from '@remixicon/react';
 import type { AiChatToolResultProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { cx } from './styles';
 
 export interface A2AAuthCardActions {
   canStartOAuth: boolean;
   busyTargetId?: string;
-  error?: string;
+  error?: UiText;
   connectedTargetId?: string;
   startOAuth(targetId: string, externalTaskId?: string): void;
   continueTask?(targetId: string): void;
@@ -86,13 +89,14 @@ function isSafeExternalAuthUrl(raw: string | undefined): raw is string {
  * `?a2aAuthError=`.
  */
 export function A2AAuthErrorBanner(props: {
-  message?: string;
+  message?: UiText;
   onDismiss(): void;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   if (!props.message) return null;
   return (
     <div className={cx('chat-mcp-auth-banner')} role="alert">
-      <span>{props.message}</span>
+      <span>{textOf(t, props.message)}</span>
       <Button variant="tertiary" size="small" onPress={props.onDismiss}>
         Dismiss
       </Button>
@@ -107,6 +111,7 @@ export function A2AAuthErrorBanner(props: {
  * preserved `externalTaskId`.
  */
 export function A2AAuthRequiredToolResult(props: AiChatToolResultProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const actions = useContext(A2AAuthActionsContext);
   const payload = parseAuthRequiredPayload(props.output);
   if (!payload) return null;
@@ -133,8 +138,7 @@ export function A2AAuthRequiredToolResult(props: AiChatToolResultProps) {
         <span className={cx('chat-a2a-card-badge')}>{payload.targetId}</span>
       </div>
       <p className={cx('chat-a2a-card-body')}>
-        {payload.message ??
-          'Sign in to this external agent to continue the paused task.'}
+        {payload.message ?? t('a2aAuth.signIn')}
       </p>
       {payload.externalTaskId && (
         <div className={cx('chat-a2a-card-meta')}>
@@ -179,7 +183,7 @@ export function A2AAuthRequiredToolResult(props: AiChatToolResultProps) {
       )}
       {actions?.error && (
         <div className={cx('chat-error')} role="alert">
-          {actions.error}
+          {textOf(t, actions.error)}
         </div>
       )}
     </section>

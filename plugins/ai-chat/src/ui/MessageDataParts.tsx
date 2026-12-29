@@ -17,6 +17,7 @@
 import { createContext, useContext } from 'react';
 import { useAuiState, type DataMessagePartProps } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type {
   ChatInsertedData,
   ChatPlan,
@@ -30,15 +31,13 @@ import type {
   ChatUnreadData,
   OutgoingMessage,
 } from '../domain/types';
+import { aiChatTranslationRef } from '../translation';
 import { ChatImages } from './Attachments';
 import { MessageActions } from './MessageActions';
 import { PlanList } from './PlanCard';
 import { MessageReferences } from './SendContents';
 import { cx } from './styles';
 import { SummaryBlock } from './SummaryBlock';
-
-/** The label of an inserted message that the run ended without reading. */
-export const UNREAD_TEXT = 'The agent did not read this message.';
 
 export const SendTextAgainContext = createContext<
   ((message: OutgoingMessage) => void) | undefined
@@ -79,6 +78,7 @@ function Inserted({ data }: DataMessagePartProps<ChatInsertedData>) {
 
 /** An inserted message that the run ended without reading, and its button. */
 function Unread({ data }: DataMessagePartProps<ChatUnreadData>) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const onSendTextAgain = useContext(SendTextAgainContext);
   const text = useAuiState(s => {
     const part = s.message.parts.find(p => p.type === 'text');
@@ -88,7 +88,7 @@ function Unread({ data }: DataMessagePartProps<ChatUnreadData>) {
   const references = useMessageReferences();
   return (
     <div className={cx('chat-unread')} role="status">
-      {UNREAD_TEXT}
+      {t('conversation.unread')}
       {data.sendAgain && onSendTextAgain && text !== undefined && (
         <>
           {' '}

@@ -16,11 +16,13 @@
 
 import {
   discoveryApiRef,
+  errorApiRef,
   fetchApiRef,
   type DiscoveryApi,
   type FetchApi,
 } from '@backstage/core-plugin-api';
-import { TestApiProvider } from '@backstage/test-utils';
+import { translationApiRef } from '@backstage/frontend-plugin-api';
+import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import {
   ASYNC_TASK_CONTRACT_VERSION,
   ASYNC_TASK_KIND,
@@ -416,6 +418,8 @@ describe('AsyncTaskResult', () => {
         { getBaseUrl: async () => 'http://backstage.example/api/ai-chat' },
       ],
       [fetchApiRef, { fetch: jest.fn() }],
+      [translationApiRef, mockApis.translation()],
+      [errorApiRef, { post: jest.fn() }],
     ] as const;
     const { rerender } = render(
       <TestApiProvider apis={apis as never}>

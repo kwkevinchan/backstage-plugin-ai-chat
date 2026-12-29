@@ -17,8 +17,11 @@
 import { useEffect, useState } from 'react';
 import { useApi } from '@backstage/core-plugin-api';
 import { searchApiRef } from '@backstage/plugin-search-react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type { AiChatReferenceSourceProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { describeError } from '../application/describeError';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { cx } from './styles';
 
 /** How long the picker waits after the last key before searching TechDocs. */
@@ -36,7 +39,7 @@ interface TechDocsHit {
 type Found =
   | { state: 'loading' }
   | { state: 'done'; docs: TechDocsHit[] }
-  | { state: 'error'; message: string };
+  | { state: 'error'; message: UiText };
 
 function buildReferenceText(doc: TechDocsHit): string {
   const parts: string[] = [];
@@ -53,6 +56,7 @@ function buildReferenceText(doc: TechDocsHit): string {
  * title, `/docs/...` path, and excerpt as a text reference.
  */
 export function TechDocsPicker(props: AiChatReferenceSourceProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { onAdd, onClose } = props;
   const searchApi = useApi(searchApiRef);
   const [term, setTerm] = useState('');
@@ -106,7 +110,7 @@ export function TechDocsPicker(props: AiChatReferenceSourceProps) {
         type="search"
         className={cx('chat-sidebar-search')}
         aria-label="Search TechDocs"
-        placeholder="Search documentation pages"
+        placeholder={t('techDocsPicker.searchHint')}
         value={term}
         // The picker opens on a click of the user, for them to type.
         // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -120,12 +124,12 @@ export function TechDocsPicker(props: AiChatReferenceSourceProps) {
       )}
       {found.state === 'error' && (
         <div className={cx('chat-error')} role="alert">
-          {found.message}
+          {textOf(t, found.message)}
         </div>
       )}
       {found.state === 'done' && found.docs.length === 0 && (
         <div className={cx('chat-entity-picker-note')} role="status">
-          No TechDocs page found.
+          {t('techDocsPicker.empty')}
         </div>
       )}
       {found.state === 'done' && found.docs.length > 0 && (

@@ -19,8 +19,10 @@ import type {
   ChatPlan,
   ChatPlanItemStatus,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { completedCount, planOfInput } from '../domain/plan';
 import { statusOfCall } from '../domain/toolView';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 import { ToolCall } from './ToolCallCard';
 
@@ -35,6 +37,7 @@ const STEP: Record<
 
 /** A plan as a checklist: each step with its text and its status in words. */
 export function PlanList({ plan }: { plan: ChatPlan }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const total = plan.items.length;
   return (
     <section className={cx('chat-plan')} aria-label="Plan">
@@ -42,7 +45,7 @@ export function PlanList({ plan }: { plan: ChatPlan }) {
         <span>Plan</span>
         <span className={cx('chat-plan-count')}>
           {total === 0
-            ? 'No steps'
+            ? t('plan.empty')
             : `${completedCount(plan)} of ${total} done`}
         </span>
       </div>

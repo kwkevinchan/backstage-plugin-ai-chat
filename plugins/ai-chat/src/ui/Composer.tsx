@@ -23,6 +23,7 @@ import {
 } from '@assistant-ui/react';
 import type { JsonObject } from '@backstage/types';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { RiArrowUpLine, RiStopFill } from '@remixicon/react';
 import {
   MAX_MESSAGE_LENGTH,
@@ -32,6 +33,7 @@ import type { AttachmentSource } from '../adapters/assistantUi/attachmentAdapter
 import { useSessionRuntime } from '../adapters/assistantUi/sessionRuntime';
 import type { SendContents } from '../application/sendContents';
 import type { OutgoingMessage } from '../domain/types';
+import { aiChatTranslationRef } from '../translation';
 import {
   AttachButton,
   AttachmentRejections,
@@ -79,9 +81,6 @@ export interface ComposerProps {
   };
 }
 
-const DEFAULT_PLACEHOLDER =
-  'Write a message (Enter sends, Shift+Enter starts a new line)';
-
 /**
  * The input box, on the composer of assistant-ui. With the queue of the
  * session in the runtime, Enter steers (inserts into a running run) and
@@ -89,6 +88,7 @@ const DEFAULT_PLACEHOLDER =
  * decides what that means for the state of the run.
  */
 export function Composer(props: ComposerProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const aui = useAui();
   // The primitive buttons pass `disabled` to their child, which the Button of
   // @backstage/ui (React Aria) does not read: it takes `isDisabled`.
@@ -137,7 +137,7 @@ export function Composer(props: ComposerProps) {
             className={cx('chat-composer-input')}
             aria-label="Message"
             aria-invalid={overLimit || undefined}
-            placeholder={props.placeholder ?? DEFAULT_PLACEHOLDER}
+            placeholder={props.placeholder ?? t('composer.placeholder')}
             minRows={2}
             maxRows={6}
             // Escape does not stop a run; only the Stop button does.
@@ -225,9 +225,10 @@ export function Composer(props: ComposerProps) {
             )}
             role="alert"
           >
-            Message exceeds the {MAX_MESSAGE_LENGTH.toLocaleString()}-character
-            limit ({textLength.toLocaleString()} /{' '}
-            {MAX_MESSAGE_LENGTH.toLocaleString()}). Shorten it before sending.
+            {t('composer.tooLong', {
+              max: MAX_MESSAGE_LENGTH.toLocaleString(),
+              length: textLength.toLocaleString(),
+            })}
           </div>
         )}
       </ComposerPrimitive.AttachmentDropzone>

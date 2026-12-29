@@ -31,6 +31,7 @@ import {
   useSessionRuntime,
   type SessionRuntimeOptions,
 } from './sessionRuntime';
+import { TranslationProvider } from '../../__testUtils__/translation';
 
 // The runtime with the bare primitives of assistant-ui: what each action of
 // the screen calls on the chat.
@@ -163,7 +164,9 @@ const waiting: ChatUiMessage = {
 describe('useSessionRuntime', () => {
   it('sends the text of the box when no run goes on', async () => {
     const onSend = jest.fn();
-    render(<App messages={[]} isRunning={false} onSend={onSend} />);
+    render(<App messages={[]} isRunning={false} onSend={onSend} />, {
+      wrapper: TranslationProvider,
+    });
     await userEvent.type(screen.getByLabelText('Message'), '  hello  ');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(onSend).toHaveBeenCalledWith({ text: 'hello' }));
@@ -172,7 +175,9 @@ describe('useSessionRuntime', () => {
 
   it('puts the text back when the message was not sent', async () => {
     const onSend = jest.fn().mockResolvedValue(false);
-    render(<App messages={[]} isRunning={false} onSend={onSend} />);
+    render(<App messages={[]} isRunning={false} onSend={onSend} />, {
+      wrapper: TranslationProvider,
+    });
     await userEvent.type(screen.getByLabelText('Message'), 'hello{Enter}');
     await waitFor(() =>
       expect(screen.getByLabelText('Message')).toHaveValue('hello'),
@@ -184,6 +189,7 @@ describe('useSessionRuntime', () => {
     const onSend = jest.fn();
     render(
       <App messages={[]} isRunning={false} isSendDisabled onSend={onSend} />,
+      { wrapper: TranslationProvider },
     );
     await userEvent.type(screen.getByLabelText('Message'), 'hello{Enter}');
     expect(onSend).not.toHaveBeenCalled();
@@ -196,6 +202,7 @@ describe('useSessionRuntime', () => {
     const onStop = jest.fn();
     render(
       <App messages={[question]} isRunning onSend={onSend} onStop={onStop} />,
+      { wrapper: TranslationProvider },
     );
     await userEvent.type(screen.getByLabelText('Message'), 'more{Enter}');
     expect(onSend).not.toHaveBeenCalled();
@@ -205,7 +212,9 @@ describe('useSessionRuntime', () => {
   });
 
   it('has no Stop without a handler', () => {
-    render(<App messages={[question]} isRunning onSend={jest.fn()} />);
+    render(<App messages={[question]} isRunning onSend={jest.fn()} />, {
+      wrapper: TranslationProvider,
+    });
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
   });
 
@@ -218,6 +227,7 @@ describe('useSessionRuntime', () => {
         onSend={jest.fn()}
         onDecide={onDecide}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByTestId('call')).toHaveTextContent(
       'dev-actions:restart-service',
@@ -248,6 +258,7 @@ describe('useSessionRuntime', () => {
           onSend={onSend}
           queue={createQueueAdapter(source)}
         />,
+        { wrapper: TranslationProvider },
       );
       await userEvent.type(screen.getByLabelText('Message'), 'more{Enter}');
       await waitFor(() =>
@@ -273,6 +284,7 @@ describe('useSessionRuntime', () => {
           onSend={onSend}
           queue={createQueueAdapter(source)}
         />,
+        { wrapper: TranslationProvider },
       );
       await userEvent.type(screen.getByLabelText('Message'), 'hello{Enter}');
       await waitFor(() =>
@@ -290,6 +302,7 @@ describe('useSessionRuntime', () => {
           onSend={jest.fn()}
           queue={createQueueAdapter(source)}
         />,
+        { wrapper: TranslationProvider },
       );
       await userEvent.type(screen.getByLabelText('Message'), 'keep me{Enter}');
       await waitFor(() =>
@@ -300,7 +313,9 @@ describe('useSessionRuntime', () => {
 
   describe('with images', () => {
     it('has no attachments without the uploads: the model reads no images', async () => {
-      render(<App messages={[]} isRunning={false} onSend={jest.fn()} />);
+      render(<App messages={[]} isRunning={false} onSend={jest.fn()} />, {
+        wrapper: TranslationProvider,
+      });
       expect(screen.getByLabelText('Can attach')).toHaveTextContent('false');
       await userEvent.click(screen.getByText('Add image'));
       expect(screen.getByLabelText('Images')).toHaveTextContent('');
@@ -316,6 +331,7 @@ describe('useSessionRuntime', () => {
           onSend={onSend}
           attachments={{ limits, upload }}
         />,
+        { wrapper: TranslationProvider },
       );
       expect(screen.getByLabelText('Can attach')).toHaveTextContent('true');
       await userEvent.click(screen.getByText('Add image'));
@@ -348,6 +364,7 @@ describe('useSessionRuntime', () => {
             upload: jest.fn().mockResolvedValue(uploaded),
           }}
         />,
+        { wrapper: TranslationProvider },
       );
       await userEvent.click(screen.getByText('Add image'));
       await userEvent.type(screen.getByLabelText('Message'), 'look{Enter}');
@@ -387,6 +404,7 @@ describe('useSessionRuntime', () => {
             upload: jest.fn().mockResolvedValue(uploaded),
           }}
         />,
+        { wrapper: TranslationProvider },
       );
       await userEvent.click(screen.getByText('Add image'));
       await userEvent.type(screen.getByLabelText('Message'), 'keep me{Enter}');
@@ -410,6 +428,7 @@ describe('useSessionRuntime', () => {
           onSend={onSend}
           attachments={{ limits, upload }}
         />,
+        { wrapper: TranslationProvider },
       );
       await userEvent.click(screen.getByText('Add image'));
       await waitFor(() =>

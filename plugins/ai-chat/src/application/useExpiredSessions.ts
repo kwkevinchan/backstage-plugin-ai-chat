@@ -17,13 +17,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatExpiredSessionSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
+import type { UiText } from '../domain/uiText';
 import { describeError } from './describeError';
 
 export type ExpiredSessions = {
   /** The backend keeps expired sessions; false until the list has answered. */
   enabled: boolean;
   items: ChatExpiredSessionSummary[];
-  error?: string;
+  error?: UiText;
   /** The backend has expired sessions after the ones in `items`. */
   hasMore: boolean;
   /** Reads the list again from the first page, for example after the user opened its tab. */

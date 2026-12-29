@@ -17,6 +17,7 @@
 import { useMemo } from 'react';
 import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type {
   ChatNoticeData,
   ChatRunUsage,
@@ -30,6 +31,8 @@ import {
   type RunEndNotice,
 } from '../domain/sessionState';
 import type { OutgoingMessage } from '../domain/types';
+import { aiChatTranslationRef, type Translate } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import {
   AssistantMessage,
   BusyContext,
@@ -45,13 +48,10 @@ import { ToolCallViewContext } from './ToolCallCard';
 import { UserMessage } from './UserMessage';
 
 /** The text of each notice code, for the screen. */
-export const NOTICE_TEXT: Record<ChatNoticeData['code'], string> = {
-  summarizing: 'Summarizing the earlier part of the conversation...',
-  context_trimmed: 'Earlier content was left out of what the assistant reads.',
+const NOTICE_TEXT: Record<ChatNoticeData['code'], (t: Translate) => string> = {
+  summarizing: t => t('conversation.summarizing'),
+  context_trimmed: t => t('conversation.contextTrimmed'),
 };
-
-/** The request waits for a place: a full backend refused it, and it is sent again. */
-export const BUSY_WAIT_TEXT = 'The server is busy. Trying again...';
 
 export interface MessageListProps {
   /** A response is on its way. */
@@ -70,7 +70,7 @@ export interface MessageListProps {
   toolResultsReadOnly?: boolean;
   /** True when the user is viewing the standalone AI Chat route. */
   onChatRootPath?: boolean;
-  error?: string;
+  error?: UiText;
   /** The last run stopped before it gave an answer. */
   interrupted?: boolean;
   /** Unified failure or truncation notice for the last run. */
@@ -104,6 +104,7 @@ const messageComponents = { UserMessage, AssistantMessage };
  * is at the end.
  */
 export function MessageList(props: MessageListProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const empty = useAuiState(s => s.thread.messages.length === 0);
   const forkAction = useMemo(
     () => ({ onFork: props.onForkFromSeq, forking: Boolean(props.forking) }),
@@ -144,17 +145,20 @@ export function MessageList(props: MessageListProps) {
                       />
                       {props.notice && (
                         <div className={cx('chat-notice')} role="status">
-                          {NOTICE_TEXT[props.notice]}
+                          {NOTICE_TEXT[props.notice](t)}
                         </div>
                       )}
                       {props.busyWait && (
                         <div className={cx('chat-notice')} role="status">
-                          {BUSY_WAIT_TEXT}
+                          {t('conversation.busyWait')}
                         </div>
                       )}
                       {hasBottomNotice && !props.busy && (
                         <div className={cx('chat-notice')} role="status">
-                          {props.runEndNotice?.text ?? RUN_STOPPED_TEXT}
+                          {textOf(
+                            t,
+                            props.runEndNotice?.text ?? RUN_STOPPED_TEXT,
+                          )}
                           {props.onRetry ? (
                             <>
                               {' '}
@@ -184,7 +188,7 @@ export function MessageList(props: MessageListProps) {
                       )}
                       {props.error && (
                         <div className={cx('chat-error')} role="alert">
-                          {props.error}
+                          {textOf(t, props.error)}
                         </div>
                       )}
                     </div>

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { t } from '../__testUtils__/translation';
 import { partitionWorkSteps, workStepsSummary } from './workSteps';
 
 describe('partitionWorkSteps', () => {
@@ -97,9 +98,9 @@ describe('partitionWorkSteps', () => {
 
 describe('workStepsSummary', () => {
   it('formats singular and plural labels for running and completed states', () => {
-    expect(workStepsSummary(1, true)).toBe('Working (1 tool call)');
-    expect(workStepsSummary(3, true)).toBe('Working (3 tool calls)');
-    expect(workStepsSummary(1, false)).toBe('Worked for 1 tool call');
-    expect(workStepsSummary(3, false)).toBe('Worked for 3 tool calls');
+    expect(workStepsSummary(t, 1, true)).toBe('Working (1 tool call)');
+    expect(workStepsSummary(t, 3, true)).toBe('Working (3 tool calls)');
+    expect(workStepsSummary(t, 1, false)).toBe('Worked for 1 tool call');
+    expect(workStepsSummary(t, 3, false)).toBe('Worked for 3 tool calls');
   });
 });

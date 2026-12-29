@@ -19,12 +19,14 @@ import type {
   ChatModelMessage,
   ChatStepModelInput,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   messageLabel,
   readableJson,
   stepNotes,
   stepTitle,
 } from '../domain/modelInputs';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 
 /**
@@ -45,6 +47,7 @@ type State =
  * text: the model input is shown as it was sent, not rendered.
  */
 export function ModelInputs({ runId }: { runId: string }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const load = useContext(ModelInputsLoaderContext);
   const [state, setState] = useState<State>({ status: 'closed' });
 
@@ -79,13 +82,10 @@ export function ModelInputs({ runId }: { runId: string }) {
       <div className={cx('chat-model-inputs-body')}>
         {state.status === 'loading' && <p>Loading...</p>}
         {state.status === 'failed' && (
-          <p role="alert">
-            What the model saw could not be read. Close and open this to try
-            again.
-          </p>
+          <p role="alert">{t('modelInputs.readError')}</p>
         )}
         {state.status === 'loaded' && state.steps.length === 0 && (
-          <p>Nothing was recorded for this answer.</p>
+          <p>{t('modelInputs.empty')}</p>
         )}
         {state.status === 'loaded' &&
           state.steps.map(step => <StepInput key={step.step} step={step} />)}
@@ -95,12 +95,13 @@ export function ModelInputs({ runId }: { runId: string }) {
 }
 
 function StepInput({ step }: { step: ChatStepModelInput }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   return (
     <details className={cx('chat-model-input-step')}>
       <summary>{stepTitle(step)}</summary>
       <div className={cx('chat-model-input-step-body')}>
         <ul className={cx('chat-model-input-notes')}>
-          {stepNotes(step).map(note => (
+          {stepNotes(t, step).map(note => (
             <li key={note}>{note}</li>
           ))}
         </ul>
@@ -115,7 +116,7 @@ function StepInput({ step }: { step: ChatStepModelInput }) {
         <Section title="Tools">
           {step.tools.length > 0
             ? step.tools.map(tool => tool.id).join('\n')
-            : 'No tool.'}
+            : t('modelInputs.noTools')}
         </Section>
         <ol className={cx('chat-model-input-messages')}>
           {step.messages.map((message, index) => (

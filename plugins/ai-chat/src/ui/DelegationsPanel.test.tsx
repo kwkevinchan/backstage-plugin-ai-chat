@@ -17,6 +17,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ChatDelegationSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { buildWorkflowUiUrl, DelegationsPanel } from './DelegationsPanel';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 function delegation(
   overrides: Partial<ChatDelegationSummary>,
@@ -58,6 +59,7 @@ describe('DelegationsPanel', () => {
         ]}
         onStop={jest.fn()}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(container).toBeEmptyDOMElement();
   });
@@ -102,6 +104,7 @@ describe('DelegationsPanel', () => {
         onAppendMessage={onAppendMessage}
         onStop={onStop}
       />,
+      { wrapper: TranslationProvider },
     );
 
     expect(screen.getByText('Background delegations (2)')).toBeInTheDocument();
@@ -155,6 +158,7 @@ describe('DelegationsPanel', () => {
         ]}
         onStop={jest.fn()}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Tokens: 500/unlimited')).toBeInTheDocument();
     expect(screen.getByText('Tool calls: 2/unlimited')).toBeInTheDocument();
@@ -163,6 +167,7 @@ describe('DelegationsPanel', () => {
   it('shows the usage without the maximums when the plan has workflow steps', () => {
     const { rerender } = render(
       <DelegationsPanel delegations={[delegation({})]} onStop={jest.fn()} />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Tokens: 500/10,000')).toBeInTheDocument();
     expect(screen.getByText('Tool calls: 2/20')).toBeInTheDocument();
@@ -199,6 +204,7 @@ describe('DelegationsPanel', () => {
         ]}
         onStop={jest.fn()}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText(/Step 2\/2/)).toHaveTextContent(
       'Step 2/2 · Deploy component:default/api',
@@ -244,6 +250,7 @@ describe('DelegationsPanel', () => {
           onApproveStep={jest.fn()}
           onStop={jest.fn()}
         />,
+        { wrapper: TranslationProvider },
       );
       expect(screen.getByText('Waiting for approval')).toBeInTheDocument();
       expect(
@@ -264,6 +271,7 @@ describe('DelegationsPanel', () => {
   it('shows the child workflow id when there is no workflow UI URL', () => {
     render(
       <DelegationsPanel delegations={[childWaiting]} onStop={jest.fn()} />,
+      { wrapper: TranslationProvider },
     );
     expect(
       screen.getByTestId('delegation-child-approval-del-1'),
@@ -277,6 +285,7 @@ describe('DelegationsPanel', () => {
         delegations={[delegation({ status: 'queued', queuedForQuota: true })]}
         onStop={jest.fn()}
       />,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Queued for quota')).toBeInTheDocument();
     expect(screen.queryByText('Steps 1/3')).not.toBeInTheDocument();

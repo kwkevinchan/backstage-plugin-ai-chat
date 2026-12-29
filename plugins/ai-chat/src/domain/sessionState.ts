@@ -23,9 +23,11 @@ import {
   type ChatPageContext,
   type ChatRunStatus,
   type ChatSessionDetail,
+  type ModelEndReasonMessageKey,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { referenceInputOf } from './references';
 import type { OutgoingMessage } from './types';
+import type { UiText } from './uiText';
 
 // What the stored items say about a session besides its messages: the inserted
 // messages, how the last run ended, what can be sent again, and the decisions.
@@ -157,20 +159,43 @@ function lastRetryableRunId(
 
 /** Notice shown at the bottom of the conversation when the last run failed or was truncated. */
 export interface RunEndNotice {
-  text: string;
+  text: UiText;
   kind: 'failed' | 'truncated';
 }
 
 /** The notice of a run that stopped without an answer and without a reason. */
-export const RUN_STOPPED_TEXT =
-  'The last run stopped before it gave an answer.';
+export const RUN_STOPPED_TEXT: UiText = { say: t => t('runEnd.stopped') };
+
+const MODEL_END_TEXT: Record<ModelEndReasonMessageKey, UiText> = {
+  model_unreachable: { say: t => t('runEnd.modelUnreachable') },
+  model_timeout: { say: t => t('runEnd.modelTimeout') },
+  model_rate_limited: { say: t => t('runEnd.modelRateLimited') },
+  model_server_error: { say: t => t('runEnd.modelServerError') },
+  model_rejected: { say: t => t('runEnd.modelRejected') },
+  model_invalid_response: { say: t => t('runEnd.modelInvalidResponse') },
+  model_interrupted: { say: t => t('runEnd.modelInterrupted') },
+  model_output_limit: { say: t => t('runEnd.modelOutputLimit') },
+  model_content_filter: { say: t => t('runEnd.modelContentFilter') },
+  model_empty: { say: t => t('runEnd.modelEmpty') },
+  output_limit: { say: t => t('runEnd.outputLimit') },
+  content_filter: { say: t => t('runEnd.contentFilter') },
+};
+
+/** The sentence for the reason of the model, or none for another reason. */
+function modelEndText(endReason: string): UiText | undefined {
+  const text = modelEndReasonMessage(endReason);
+  // A newer ai-chat-common may know a reason that has no translation here.
+  return (
+    text && (MODEL_END_TEXT[endReason as ModelEndReasonMessageKey] ?? text)
+  );
+}
 
 /** The notice for the reason that a run ended with, when the user needs one. */
 function noticeOfReason(
   status: ChatRunStatus,
   endReason: string | undefined,
 ): RunEndNotice | undefined {
-  const text = endReason ? modelEndReasonMessage(endReason) : undefined;
+  const text = endReason ? modelEndText(endReason) : undefined;
   if (text === undefined) return undefined;
   return { text, kind: status === 'completed' ? 'truncated' : 'failed' };
 }

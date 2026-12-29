@@ -15,8 +15,11 @@
  */
 
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { RiArrowRightSLine, RiLinkM } from '@remixicon/react';
 import type { McpOAuthServer, McpOAuthServerStatus } from '../api';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { cx } from './styles';
 
 function statusLabelOf(status: McpOAuthServerStatus): string {
@@ -34,7 +37,7 @@ function statusLabelOf(status: McpOAuthServerStatus): string {
 export interface McpAccountsPanelProps {
   servers: readonly McpOAuthServer[];
   busyServerId?: string;
-  error?: string;
+  error?: UiText;
   disabled?: boolean;
   onConnect(serverId: string): void;
   onDisconnect(serverId: string): void;
@@ -46,6 +49,7 @@ export interface McpAccountsPanelProps {
  * servers are configured on the backend.
  */
 export function McpAccountsPanel(props: McpAccountsPanelProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { servers, busyServerId, error, disabled = false } = props;
   if (servers.length === 0) return null;
 
@@ -155,7 +159,7 @@ export function McpAccountsPanel(props: McpAccountsPanelProps) {
         </ul>
         {error && (
           <div className={cx('chat-error')} role="alert">
-            {error}
+            {textOf(t, error)}
           </div>
         )}
       </div>
@@ -168,13 +172,14 @@ export function McpAccountsPanel(props: McpAccountsPanelProps) {
  * `?mcpAuthError=`. Renders nothing when no error is present.
  */
 export function McpAuthErrorBanner(props: {
-  message?: string;
+  message?: UiText;
   onDismiss(): void;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   if (!props.message) return null;
   return (
     <div className={cx('mcp-auth-error-banner')} role="alert">
-      <span>{props.message}</span>
+      <span>{textOf(t, props.message)}</span>
       <Button variant="tertiary" size="small" onPress={props.onDismiss}>
         Dismiss
       </Button>

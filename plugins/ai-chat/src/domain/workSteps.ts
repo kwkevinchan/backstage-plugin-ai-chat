@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import type { Translate } from '../translation';
+
 export interface WorkStepPart {
   readonly type: string;
   readonly name?: string;
@@ -154,11 +156,11 @@ export function partitionWorkSteps(
 
 /** Label for the collapsible work-steps toggle row. */
 export function workStepsSummary(
+  t: Translate,
   toolCallCount: number,
   running: boolean,
 ): string {
-  const noun = toolCallCount === 1 ? 'tool call' : 'tool calls';
   return running
-    ? `Working (${toolCallCount} ${noun})`
-    : `Worked for ${toolCallCount} ${noun}`;
+    ? t('workSteps.running', { count: toolCallCount })
+    : t('workSteps.done', { count: toolCallCount });
 }

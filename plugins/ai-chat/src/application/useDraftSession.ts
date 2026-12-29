@@ -26,6 +26,7 @@ import {
   reasoningEffortFor,
   resolveModelSelection,
 } from '../domain/modelSelector';
+import type { UiText } from '../domain/uiText';
 import { describeError } from './describeError';
 
 /**
@@ -39,7 +40,7 @@ export function useDraftSession(options: {
   inputConfig: ChatInputConfig | undefined;
   createSession(model: ReturnType<typeof modelOptionsOf>): Promise<ChatSession>;
   /** Shows an error; it must be stable, like the setter of a state. */
-  onError(message: string): void;
+  onError(message: UiText): void;
 }) {
   const { api, inputConfig, createSession, onError } = options;
   const [selectedModelId, setSelectedModelId] = useState<string>();

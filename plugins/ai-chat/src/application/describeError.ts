@@ -15,6 +15,8 @@
  */
 
 import { ResponseError } from '@backstage/errors';
+import type { UiText } from '../domain/uiText';
+import { BackendBusyError } from './busyRetry';
 
 /** The status code of a failed request of the chat backend, if the error is one. */
 export function statusOf(error: unknown): number | undefined {
@@ -33,7 +35,10 @@ export function errorNameOf(error: unknown): string | undefined {
  * The text to show for an error. The message of a failed request is the
  * status line; the reason that the backend gave is in its cause.
  */
-export function describeError(error: unknown): string {
+export function describeError(error: unknown): UiText {
+  if (error instanceof BackendBusyError) {
+    return { say: t => t('request.busy') };
+  }
   if (error instanceof Error) {
     const cause = (error as { cause?: unknown }).cause;
     if (cause instanceof Error && cause.message) return cause.message;

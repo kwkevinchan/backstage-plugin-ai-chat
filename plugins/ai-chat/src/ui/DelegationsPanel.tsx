@@ -16,10 +16,14 @@
 
 import { useState } from 'react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type {
   ChatDelegationStatus,
   ChatDelegationSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
+import { delegationEndText } from '../domain/delegationEnd';
 import { formatBudgetLimit } from './formatBudgetLimit';
 import { formatTime } from './formatTime';
 import { cx } from './styles';
@@ -28,7 +32,7 @@ export interface DelegationsPanelProps {
   delegations: ChatDelegationSummary[];
   workflowUiBaseUrl?: string;
   busyDelegationId?: string;
-  error?: string;
+  error?: UiText;
   onApproveStep?(
     delegationId: string,
     stepId: string,
@@ -125,6 +129,7 @@ export function ChildApprovalNotice({
   delegation: ChatDelegationSummary;
   workflowUiBaseUrl?: string;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const child = delegation.waitingForApproval
     ? undefined
     : delegation.waitingForChildApproval;
@@ -141,8 +146,9 @@ export function ChildApprovalNotice({
       data-testid={`delegation-child-approval-${delegation.id}`}
     >
       <div className={cx('delegation-approval-title')}>
-        Child workflow awaiting approval
-        {name && `: ${name}`}
+        {name
+          ? t('delegations.childWaitsNamed', { name })
+          : t('delegations.childWaits')}
       </div>
       {url ? (
         <a
@@ -194,6 +200,7 @@ function StepLine({ item }: { item: ChatDelegationSummary }) {
  * instructions, opening the external workflow UI, and stopping delegations.
  */
 export function DelegationsPanel(props: DelegationsPanelProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const {
     delegations,
     workflowUiBaseUrl,
@@ -223,7 +230,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
 
       {error && (
         <div className={cx('chat-error')} role="alert">
-          {error}
+          {textOf(t, error)}
         </div>
       )}
 
@@ -316,7 +323,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
 
               {item.endReason && !isActive && (
                 <p className={cx('delegation-chain-notice')} role="status">
-                  {item.endReason}
+                  {delegationEndText(t, item.endReason)}
                 </p>
               )}
 
@@ -326,7 +333,9 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                   data-testid={`delegation-approval-${item.id}`}
                 >
                   <div className={cx('delegation-approval-title')}>
-                    Step awaiting approval: {item.waitingForApproval.title}
+                    {t('delegations.stepWaits', {
+                      title: item.waitingForApproval.title,
+                    })}
                   </div>
                   {item.waitingForApproval.entityRef && (
                     <code className={cx('delegation-tool-chip')}>
@@ -396,7 +405,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                     type="text"
                     className={cx('delegation-message-input')}
                     aria-label={`Send follow-up to delegation ${item.id}`}
-                    placeholder="Send follow-up instruction…"
+                    placeholder={t('delegations.followUpHint')}
                     value={messageDraft}
                     disabled={isBusy}
                     onChange={e =>

@@ -15,6 +15,7 @@
  */
 
 import type { ChatRun } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { t } from '../__testUtils__/translation';
 import {
   computeContextGauge,
   DEFAULT_CONTEXT_TOKEN_BUDGET,
@@ -121,13 +122,13 @@ describe('contextGauge domain helpers', () => {
 
   describe('computeContextGauge', () => {
     it('returns undefined when inputTokens is absent or invalid', () => {
-      expect(computeContextGauge(undefined, 100_000)).toBeUndefined();
-      expect(computeContextGauge(-1, 100_000)).toBeUndefined();
-      expect(computeContextGauge(Number.NaN, 100_000)).toBeUndefined();
+      expect(computeContextGauge(t, undefined, 100_000)).toBeUndefined();
+      expect(computeContextGauge(t, -1, 100_000)).toBeUndefined();
+      expect(computeContextGauge(t, Number.NaN, 100_000)).toBeUndefined();
     });
 
     it('computes normal (<70%), warning (70%-89%), and critical (>=90%) levels', () => {
-      const normal = computeContextGauge(42_500, 100_000);
+      const normal = computeContextGauge(t, 42_500, 100_000);
       expect(normal).toEqual({
         inputTokens: 42_500,
         tokenBudget: 100_000,
@@ -136,28 +137,28 @@ describe('contextGauge domain helpers', () => {
         label: '42.5k / 100k tokens (43%)',
       });
 
-      const warning = computeContextGauge(70_000, 100_000);
+      const warning = computeContextGauge(t, 70_000, 100_000);
       expect(warning?.percent).toBe(70);
       expect(warning?.level).toBe('warning');
       expect(warning?.label).toBe('70k / 100k tokens (70%)');
 
-      const upperWarning = computeContextGauge(89_000, 100_000);
+      const upperWarning = computeContextGauge(t, 89_000, 100_000);
       expect(upperWarning?.percent).toBe(89);
       expect(upperWarning?.level).toBe('warning');
 
-      const critical = computeContextGauge(90_000, 100_000);
+      const critical = computeContextGauge(t, 90_000, 100_000);
       expect(critical?.percent).toBe(90);
       expect(critical?.level).toBe('critical');
       expect(critical?.label).toContain('Approaching context limit');
     });
 
     it('clamps percentages above 100% and defaults invalid budgets', () => {
-      const over = computeContextGauge(150_000, 100_000);
+      const over = computeContextGauge(t, 150_000, 100_000);
       expect(over?.percent).toBe(100);
       expect(over?.level).toBe('critical');
       expect(over?.label).toContain('150k / 100k tokens (100%)');
 
-      const fallback = computeContextGauge(50_000, 0);
+      const fallback = computeContextGauge(t, 50_000, 0);
       expect(fallback?.tokenBudget).toBe(DEFAULT_CONTEXT_TOKEN_BUDGET);
       expect(fallback?.percent).toBe(50);
     });

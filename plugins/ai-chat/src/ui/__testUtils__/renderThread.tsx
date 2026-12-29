@@ -23,6 +23,7 @@ import {
 } from '../../adapters/assistantUi/sessionRuntime';
 import type { ChatUiMessage } from '../../domain/types';
 import { MessageList, type MessageListProps } from '../MessageList';
+import { TranslationProvider } from '../../__testUtils__/translation';
 
 type Options = Partial<SessionRuntimeOptions> & {
   list?: Partial<MessageListProps>;
@@ -30,7 +31,18 @@ type Options = Partial<SessionRuntimeOptions> & {
 };
 
 /** The runtime and the message list, for a test that renders new messages. */
-export function ThreadHarness({
+export function ThreadHarness(props: {
+  messages: readonly ChatUiMessage[];
+  options: Options;
+}) {
+  return (
+    <TranslationProvider>
+      <Thread {...props} />
+    </TranslationProvider>
+  );
+}
+
+function Thread({
   messages,
   options,
 }: {

@@ -27,6 +27,7 @@ import type {
   CreateChatMemoryRequest,
   UpdateChatMemoryRequest,
 } from '../api';
+import type { UiText } from '../domain/uiText';
 import { describeError } from './describeError';
 
 /** The longest text that the backend takes for a memory. */
@@ -53,7 +54,7 @@ export interface PersonalMemoriesState {
   items: ChatMemory[];
   usage: PersonalMemoriesUsage;
   loading: boolean;
-  error?: string;
+  error?: UiText;
   reload(): Promise<void>;
   create(request: CreateChatMemoryRequest): Promise<ChatMemory | undefined>;
   update(
@@ -113,7 +114,7 @@ export function usePersonalMemories(
   const [items, setItems] = useState<ChatMemory[]>([]);
   const [usage, setUsage] = useState<PersonalMemoriesUsage>(EMPTY_USAGE);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<UiText>();
 
   const mounted = useRef(true);
   const supportedRef = useRef(false);

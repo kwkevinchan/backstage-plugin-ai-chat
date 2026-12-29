@@ -29,9 +29,9 @@ import {
   run,
   user,
 } from '../testData';
-import { BUSY_WAIT_TEXT } from './MessageList';
 import { BUSY_TEXT } from '../application/busyRetry';
 import { createSendContentsStore } from '../application/sendContents';
+import { t } from '../__testUtils__/translation';
 import { SessionView } from './SessionView';
 import {
   queued,
@@ -171,7 +171,9 @@ describe('a backend that runs as many runs as it may', () => {
     const box = await open(api, detail());
     await userEvent.type(box, 'hello{Enter}');
 
-    expect(await screen.findByText(BUSY_WAIT_TEXT)).toBeInTheDocument();
+    expect(
+      await screen.findByText(t('conversation.busyWait')),
+    ).toBeInTheDocument();
     expect(api.sendMessage).toHaveBeenCalledTimes(2);
     expect(api.sendMessage.mock.calls[1][1]).toEqual(
       api.sendMessage.mock.calls[0][1],
@@ -179,7 +181,9 @@ describe('a backend that runs as many runs as it may', () => {
 
     answerNow(answerStream());
     await waitFor(() =>
-      expect(screen.queryByText(BUSY_WAIT_TEXT)).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText(t('conversation.busyWait')),
+      ).not.toBeInTheDocument(),
     );
     expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
   });
@@ -192,7 +196,9 @@ describe('a backend that runs as many runs as it may', () => {
 
     expect(await screen.findByText(BUSY_TEXT)).toBeInTheDocument();
     expect(api.sendMessage).toHaveBeenCalledTimes(4);
-    expect(screen.queryByText(BUSY_WAIT_TEXT)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(t('conversation.busyWait')),
+    ).not.toBeInTheDocument();
   });
 
   it('sends a decision again while a full backend refuses it', async () => {
@@ -215,7 +221,9 @@ describe('a backend that runs as many runs as it may', () => {
       api.decide.mock.calls[0].slice(0, 3),
     );
     await waitFor(() =>
-      expect(screen.queryByText(BUSY_WAIT_TEXT)).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText(t('conversation.busyWait')),
+      ).not.toBeInTheDocument(),
     );
     expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
   });

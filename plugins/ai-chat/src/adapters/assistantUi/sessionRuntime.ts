@@ -21,11 +21,13 @@ import {
   type AssistantRuntime,
 } from '@assistant-ui/react';
 import { isToolUIPart } from 'ai';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type {
   ChatUiMessage,
   OutgoingMessage,
   ToolPart,
 } from '../../domain/types';
+import { aiChatTranslationRef } from '../../translation';
 import {
   createAttachmentAdapter,
   isEmptyMessage,
@@ -113,6 +115,7 @@ function callOfApproval(
 export function useSessionRuntime(
   options: SessionRuntimeOptions,
 ): AssistantRuntime {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const latest = useRef(options);
   latest.current = options;
   const runtimeRef = useRef<AssistantRuntime>();
@@ -135,8 +138,9 @@ export function useSessionRuntime(
         () =>
           runtimeRef.current?.thread.composer.getState().attachments.length ??
           0,
+        t,
       ),
-    [attachments],
+    [attachments, t],
   );
   const queueWithDraft = useMemo<SessionQueueAdapter | undefined>(
     () =>

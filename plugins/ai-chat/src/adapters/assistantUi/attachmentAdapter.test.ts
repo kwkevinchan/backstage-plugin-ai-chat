@@ -15,14 +15,13 @@
  */
 
 import type { AppendMessage, PendingAttachment } from '@assistant-ui/react';
+import { t } from '../../__testUtils__/translation';
 import {
-  WRONG_TYPE_TEXT,
   chatAttachmentOf,
   createAttachmentAdapter,
   outgoingOf,
   toCompleteAttachment,
   tooLargeText,
-  tooManyText,
   type AttachmentSource,
 } from './attachmentAdapter';
 
@@ -52,6 +51,7 @@ function setup(overrides: Partial<AttachmentSource> = {}, inBox = 0) {
   const adapter = createAttachmentAdapter(
     { limits, upload, onAdd, ...overrides },
     () => count.inBox,
+    t,
   );
   return { adapter, upload, onAdd, count };
 }
@@ -86,12 +86,12 @@ describe('attachment adapter: accept and the checks of add', () => {
       statesOf(
         adapter.add({ file: new File(['x'], 'a.txt', { type: 'text/plain' }) }),
       ),
-    ).rejects.toThrow(WRONG_TYPE_TEXT);
+    ).rejects.toThrow('Only PNG, JPEG, WebP and GIF images can be attached.');
     await expect(
       statesOf(adapter.add({ file: png('big.png', 101) })),
-    ).rejects.toThrow(tooLargeText(100));
+    ).rejects.toThrow(tooLargeText(t, 100));
     await expect(statesOf(adapter.add({ file: png() }))).rejects.toThrow(
-      tooManyText(2),
+      'A message can have at most 2 images.',
     );
     expect(upload).not.toHaveBeenCalled();
     expect(onAdd).toHaveBeenCalledTimes(3);
@@ -110,19 +110,21 @@ describe('attachment adapter: accept and the checks of add', () => {
       'rejected',
     ]);
     expect((settled[2] as PromiseRejectedResult).reason.message).toBe(
-      tooManyText(2),
+      'A message can have at most 2 images.',
     );
     expect(upload).toHaveBeenCalledTimes(2);
   });
 
   it('says so in the size limit in KB and MB', () => {
-    expect(tooLargeText(5 * 1024 * 1024)).toBe(
+    expect(tooLargeText(t, 5 * 1024 * 1024)).toBe(
       'This image is over the size limit of 5 MB.',
     );
-    expect(tooLargeText(2048)).toBe(
+    expect(tooLargeText(t, 2048)).toBe(
       'This image is over the size limit of 2 KB.',
     );
-    expect(tooManyText(1)).toBe('A message can have at most 1 image.');
+    expect(t('attachments.tooMany', { count: 1 })).toBe(
+      'A message can have at most 1 image.',
+    );
   });
 });
 

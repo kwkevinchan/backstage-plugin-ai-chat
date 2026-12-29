@@ -20,6 +20,7 @@ import type {
   DelegationDraft,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
+import type { UiText } from '../domain/uiText';
 import {
   finishDelegationAuthPopup,
   startDelegationAuthorization,
@@ -29,8 +30,9 @@ import { describeError } from './describeError';
 
 const POLL_MS = 5_000;
 
-function authFailedMessage(error: string): string {
-  return `Delegation authorization failed: ${error}`;
+/** The sign-in of a delegation failed. */
+export function authFailedText(error: string): UiText {
+  return { say: t => t('delegations.authorizationFailed', { error }) };
 }
 
 /** Reads the outcome a sign-in put in the address, and takes it out. */
@@ -71,8 +73,8 @@ export function useDelegations(options: {
   const [delegations, setDelegations] = useState<ChatDelegationSummary[]>([]);
   const [busyDelegationId, setBusyDelegationId] = useState<string>();
   const [busyDraftId, setBusyDraftId] = useState<string>();
-  const [error, setError] = useState<string>();
-  const [draftsError, setDraftsError] = useState<string>();
+  const [error, setError] = useState<UiText>();
+  const [draftsError, setDraftsError] = useState<UiText>();
   // Updated during render so an in-flight refresh can see a session change
   // before its effect cleanup runs.
   const sessionRef = useRef(sessionId);
@@ -90,7 +92,7 @@ export function useDelegations(options: {
     finishDelegationAuthPopup(sessionId);
     const authError = takeAuthErrorFromAddress();
     if (authError) {
-      setError(authFailedMessage(authError));
+      setError(authFailedText(authError));
     }
   }, [sessionId]);
 
@@ -175,7 +177,7 @@ export function useDelegations(options: {
         if (result.sessionId && result.sessionId !== sessionRef.current) return;
         setError(
           result.status === 'error'
-            ? authFailedMessage(result.error ?? 'unknown')
+            ? authFailedText(result.error ?? 'unknown')
             : undefined,
         );
         void refresh();

@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type { ChatSummaryData } from '../domain/types';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 
 /**
@@ -22,17 +24,15 @@ import { cx } from './styles';
  * assistant reads it in place of the messages it covers.
  */
 export function SummaryBlock({ data }: { data: ChatSummaryData }) {
-  const upTo =
-    data.userMessages === 1
-      ? 'your first message'
-      : `your message ${data.userMessages}`;
+  const { t } = useTranslationRef(aiChatTranslationRef);
   return (
     <details className={cx('chat-summary')}>
       <summary>Summary of the earlier conversation</summary>
       <div className={cx('chat-summary-body')}>
         <p className={cx('chat-summary-note')}>
-          The assistant reads this summary in place of the conversation up to{' '}
-          {upTo}.
+          {data.userMessages === 1
+            ? t('summary.noteFirst')
+            : t('summary.note', { number: String(data.userMessages) })}
         </p>
         <div className={cx('chat-summary-text')}>{data.text}</div>
       </div>

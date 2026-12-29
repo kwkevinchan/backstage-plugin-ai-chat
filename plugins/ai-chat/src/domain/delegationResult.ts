@@ -99,8 +99,10 @@ function isSuccessfulProposeDelegationPart(part: {
   return mode === 'awaiting_confirm' || mode === 'auto_approved';
 }
 
-/** Formats a failed `propose_delegation` error string for display to the user. */
-export function formatDelegationDraftFailureReason(result: unknown): string {
+/** The reason of a failed `propose_delegation`; `undefined` when it gave none. */
+export function formatDelegationDraftFailureReason(
+  result: unknown,
+): string | undefined {
   let raw = '';
   if (typeof result === 'string') {
     raw = result.trim();
@@ -112,7 +114,7 @@ export function formatDelegationDraftFailureReason(result: unknown): string {
     raw = String((result as Record<string, unknown>).message).trim();
   }
   const cleaned = raw.replace(MODEL_INSTRUCTION_SUFFIX_RE, '').trim();
-  return cleaned || 'Could not propose a delegation.';
+  return cleaned || undefined;
 }
 
 /** What the rules below read of a part of a message. */

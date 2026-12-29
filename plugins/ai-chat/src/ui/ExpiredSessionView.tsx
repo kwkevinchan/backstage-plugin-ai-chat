@@ -18,6 +18,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { useApiHolder } from '@backstage/core-plugin-api';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { aiChatToolResultsApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { useSessionRuntime } from '../adapters/assistantUi/sessionRuntime';
@@ -25,6 +26,8 @@ import { describeError } from '../application/describeError';
 import { itemsToMessages } from '../domain/itemsToMessages';
 import { decisionsOf } from '../domain/sessionState';
 import { runUsageByMessage } from '../domain/runUsage';
+import { textOf, type UiText } from '../domain/uiText';
+import { aiChatTranslationRef } from '../translation';
 import { AttachmentLoaderContext } from './Attachments';
 import { MessageList } from './MessageList';
 import { formatTime } from './formatTime';
@@ -51,6 +54,7 @@ export function ExpiredSessionView({
   expired,
   onFork,
 }: ExpiredSessionViewProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const messages = useMemo(
     () => itemsToMessages({ items: expired.items, awaitingDecision: [] }),
     [expired.items],
@@ -68,7 +72,7 @@ export function ExpiredSessionView({
   });
   const toolResults = useApiHolder().get(aiChatToolResultsApiRef);
   const [forking, setForking] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<UiText>();
 
   const fork = useCallback(async () => {
     setForking(true);
@@ -92,9 +96,9 @@ export function ExpiredSessionView({
             aria-label="Expired conversation"
           >
             <span>
-              {`Expired conversation (removed ${formatTime(
-                expired.expiredAt,
-              )}) — read-only`}
+              {t('shareBanner.expired', {
+                time: formatTime(expired.expiredAt),
+              })}
             </span>
             <Button
               variant="secondary"
@@ -107,7 +111,7 @@ export function ExpiredSessionView({
           </div>
           {error && (
             <div className={cx('chat-error')} role="alert">
-              {error}
+              {textOf(t, error)}
             </div>
           )}
           <MessageList

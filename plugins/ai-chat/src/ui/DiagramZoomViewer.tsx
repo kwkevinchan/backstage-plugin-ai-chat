@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   DEFAULT_DIAGRAM_TRANSFORM,
   formatZoomPercent,
@@ -27,6 +28,7 @@ import {
   zoomOut,
   type DiagramTransform,
 } from '../domain/diagramZoom';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 
 export interface DiagramZoomViewerProps {
@@ -141,6 +143,7 @@ interface ZoomControlsProps {
 }
 
 function ZoomControls(props: ZoomControlsProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { transform, onZoomIn, onZoomOut, onReset } = props;
   const atMin = transform.scale <= MIN_DIAGRAM_ZOOM;
   const atMax = transform.scale >= MAX_DIAGRAM_ZOOM;
@@ -181,7 +184,7 @@ function ZoomControls(props: ZoomControlsProps) {
         type="button"
         className={cx('chat-diagram-zoom-btn')}
         aria-label="Reset zoom"
-        title="Reset zoom and position (or double-click diagram)"
+        title={t('diagram.reset')}
         onClick={onReset}
       >
         Fit
@@ -196,6 +199,7 @@ function ZoomControls(props: ZoomControlsProps) {
  * avoids hijacking chat scroll by requiring Ctrl/Cmd + wheel while inline.
  */
 export function DiagramZoomViewer(props: DiagramZoomViewerProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { svgMarkup, label } = props;
   const [inlineTransform, setInlineTransform] = useState<DiagramTransform>(
     DEFAULT_DIAGRAM_TRANSFORM,
@@ -299,7 +303,7 @@ export function DiagramZoomViewer(props: DiagramZoomViewerProps) {
     <div className={cx('chat-diagram-zoom')}>
       <div className={cx('chat-diagram-zoom-bar')}>
         <span className={cx('chat-diagram-zoom-hint')}>
-          Drag to pan · Ctrl/⌘ + scroll to zoom · Double-click to reset
+          {t('diagram.hint')}
         </span>
         <div className={cx('chat-diagram-zoom-bar-right')}>
           <ZoomControls
@@ -323,7 +327,7 @@ export function DiagramZoomViewer(props: DiagramZoomViewerProps) {
 
       {fullscreen ? (
         <div className={cx('chat-diagram-zoom-placeholder')}>
-          Viewing in fullscreen…
+          {t('diagram.inFullscreen')}
         </div>
       ) : (
         <ZoomViewport

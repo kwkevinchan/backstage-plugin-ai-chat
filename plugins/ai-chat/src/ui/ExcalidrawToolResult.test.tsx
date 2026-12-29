@@ -19,6 +19,7 @@ import { TestApiProvider } from '@backstage/test-utils';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ExcalidrawToolResult } from './ExcalidrawToolResult';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 const exportToSvg = jest.fn();
 const editorCssLoaded = jest.fn();
@@ -111,6 +112,7 @@ describe('ExcalidrawToolResult', () => {
           status="complete"
         />
       </TestApiProvider>,
+      { wrapper: TranslationProvider },
     );
 
     await waitFor(() =>
@@ -148,6 +150,7 @@ describe('ExcalidrawToolResult', () => {
           status="complete"
         />
       </TestApiProvider>,
+      { wrapper: TranslationProvider },
     );
 
     await waitFor(() =>
@@ -173,6 +176,7 @@ describe('ExcalidrawToolResult', () => {
           status="complete"
         />
       </TestApiProvider>,
+      { wrapper: TranslationProvider },
     );
 
     await waitFor(() =>
@@ -214,6 +218,7 @@ describe('ExcalidrawToolResult', () => {
           status="running"
         />
       </TestApiProvider>,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Rendering diagram...')).toBeInTheDocument();
     expect(

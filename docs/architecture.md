@@ -99,7 +99,7 @@ The loop of the Agent, without Backstage and without I/O.
 | `src/adapters/`                  | The HTTP client, the stream transport, the page snapshot from the DOM, and the diagram layout                     |
 | `src/adapters/assistantUi/`      | The connection to assistant-ui. Only this folder and `ui/` import that library                                    |
 
-In the frontend, `application` may import `src/api/` and `src/routes.ts`. There is one exception to the direction: the hook of the chat creates the stream transport itself.
+In the frontend, `application` may import `src/api/` and `src/routes.ts`, and both `domain` and `application` may import `src/translation.ts`. There is one exception to the direction: the hook of the chat creates the stream transport itself.
 
 ### Contracts
 

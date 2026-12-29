@@ -22,11 +22,13 @@ import type {
   ChatInputConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
+import type { UiText } from '../domain/uiText';
 import {
   startDelegationAuthorization,
   subscribeDelegationAuthResult,
 } from './delegationAuthPopup';
 import { describeError } from './describeError';
+import { authFailedText } from './useDelegations';
 
 /** How often the badge is read while the view is closed. */
 const CLOSED_POLL_MS = 15_000;
@@ -51,7 +53,7 @@ export interface BackgroundTasksState {
   filter: BackgroundTaskFilter;
   setFilter(filter: BackgroundTaskFilter): void;
   loading: boolean;
-  error?: string;
+  error?: UiText;
   /** The row that an action runs on. */
   busyKey?: string;
   refresh(): Promise<void>;
@@ -83,7 +85,7 @@ export function useBackgroundTasks(options: {
   const [list, setList] = useState<BackgroundTaskList>();
   const [hasRecords, setHasRecords] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<UiText>();
   const [busyKey, setBusyKey] = useState<string>();
   const requestRef = useRef(0);
 
@@ -148,9 +150,7 @@ export function useBackgroundTasks(options: {
     return subscribeDelegationAuthResult(result => {
       void refresh().then(() => {
         if (result.status === 'error') {
-          setError(
-            `Delegation authorization failed: ${result.error ?? 'unknown'}`,
-          );
+          setError(authFailedText(result.error ?? 'unknown'));
         }
       });
     });

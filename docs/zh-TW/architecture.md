@@ -99,7 +99,7 @@ Agent 的迴圈，不碰 Backstage，也沒有 I/O。
 | `src/adapters/`                  | HTTP client、串流 transport、從 DOM 擷取頁面、圖表排版                      |
 | `src/adapters/assistantUi/`      | 接上 assistant-ui。只有這個資料夾和 `ui/` 會 import 它                      |
 
-前端的 `application` 可以 import `src/api/` 和 `src/routes.ts`。方向只有一個例外：聊天的 hook 自己建立串流 transport。
+前端的 `application` 可以 import `src/api/` 和 `src/routes.ts`，`domain` 和 `application` 都可以 import `src/translation.ts`。方向只有一個例外：聊天的 hook 自己建立串流 transport。
 
 ### 契約套件
 

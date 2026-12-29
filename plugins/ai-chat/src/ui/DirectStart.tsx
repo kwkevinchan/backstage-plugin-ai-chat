@@ -17,7 +17,10 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Button } from '@backstage/ui';
 import type { JsonObject } from '@backstage/types';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type { ChatDirectStart } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { cx } from './styles';
 
 type FieldKind = 'string' | 'number' | 'integer' | 'boolean' | 'enum';
@@ -169,9 +172,10 @@ export interface DirectStartProps {
 
 /** Buttons and forms for sources that can be started without the model. */
 export function DirectStart(props: DirectStartProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const [openId, setOpenId] = useState<string>();
   const [values, setValues] = useState<Record<string, string | boolean>>({});
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<UiText>();
   const [sending, setSending] = useState(false);
   const open = props.sources.find(source => source.sourceId === openId);
 
@@ -181,7 +185,8 @@ export function DirectStart(props: DirectStartProps) {
     for (const field of directStartFields(open.inputSchema)) {
       const parsed = valueOf(field, values[field.name]);
       if (!parsed.ok) {
-        setError(`${field.label} is required.`);
+        const { label } = field;
+        setError({ say: tr => tr('directStart.required', { field: label }) });
         return;
       }
       if (parsed.value !== undefined) input[field.name] = parsed.value as never;
@@ -194,7 +199,9 @@ export function DirectStart(props: DirectStartProps) {
       setValues({});
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : 'Could not start the task.',
+        cause instanceof Error
+          ? cause.message
+          : { say: tr => tr('directStart.failed') },
       );
     } finally {
       setSending(false);
@@ -249,7 +256,7 @@ export function DirectStart(props: DirectStartProps) {
           ))}
           {error ? (
             <div className={cx('chat-error')} role="alert">
-              {error}
+              {textOf(t, error)}
             </div>
           ) : null}
           <Button

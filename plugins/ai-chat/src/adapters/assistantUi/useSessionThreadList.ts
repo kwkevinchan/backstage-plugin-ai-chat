@@ -22,14 +22,16 @@ import {
 } from '@assistant-ui/react';
 import type { AiChatApi } from '../../api';
 import { describeError, errorNameOf } from '../../application/describeError';
+import type { UiText } from '../../domain/uiText';
 import { createThreadListAdapter } from './threadListAdapter';
 import { useSessionListPaging } from './useSessionListPaging';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const EMPTY_MESSAGES: readonly ThreadMessage[] = [];
 const NOOP_ON_NEW = async () => {};
-const ACTIVE_DELEGATION_ARCHIVE_OR_DELETE_ERROR =
-  'This conversation still has an active background delegation. Stop it or wait for it to finish before archiving or deleting.';
+const ACTIVE_DELEGATION_ARCHIVE_OR_DELETE_ERROR: UiText = {
+  say: t => t('conversationList.activeDelegation'),
+};
 
 /**
  * Minimal thread runtime hosted by `useRemoteThreadListRuntime`. The active
@@ -61,7 +63,7 @@ export function useSessionThreadList(options: {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
-  const [actionError, setActionError] = useState<string>();
+  const [actionError, setActionError] = useState<UiText>();
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const reloadRef = useRef<(() => void) | undefined>();

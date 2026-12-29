@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useId } from 'react';
 import { Button, ButtonIcon } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   RiAlertLine,
   RiBrainLine,
@@ -34,6 +35,8 @@ import type {
 import { useMemoryList } from '../application/useMemoryList';
 import { useMemoryOrganize } from '../application/useMemoryOrganize';
 import type { PersonalMemoriesUsage } from '../application/usePersonalMemories';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { MemoryForm, MemoryListView } from './MemoryList';
 import {
   MemoryOrganizeFooter,
@@ -46,7 +49,7 @@ export interface MemoriesDialogProps {
   items: readonly ChatMemory[];
   usage?: PersonalMemoriesUsage;
   loading: boolean;
-  error?: string;
+  error?: UiText;
   onReload(): Promise<void> | void;
   onCreate(request: CreateChatMemoryRequest): Promise<ChatMemory | undefined>;
   onUpdate(
@@ -67,6 +70,7 @@ export interface MemoriesDialogProps {
  * and organizing the signed-in user's personal memories.
  */
 export function MemoriesDialog(props: MemoriesDialogProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const {
     items,
     usage,
@@ -184,31 +188,40 @@ export function MemoriesDialog(props: MemoriesDialogProps) {
               {usage?.limit !== undefined ? (
                 <div className={cx('chat-memories-usage')}>
                   <span>
-                    {items.length} of {usage.limit} saved
+                    {t('memories.saved', {
+                      saved: String(items.length),
+                      limit: String(usage.limit),
+                    })}
                   </span>
                   {hasCoreUsage && (
                     <span>
-                      {usage.pinnedCount} pinned (
-                      {usage.coreUsedChars?.toLocaleString()} /{' '}
-                      {usage.coreMaxChars?.toLocaleString()} core chars)
+                      {t('memories.pinned', {
+                        pinned: String(usage.pinnedCount),
+                        used: usage.coreUsedChars!.toLocaleString(),
+                        max: usage.coreMaxChars!.toLocaleString(),
+                      })}
                     </span>
                   )}
                   {showCoreOverflow && (
                     <span>
-                      Core loads {usage.longTermInjectedCount} of{' '}
-                      {usage.pinnedCount} pinned; others remain searchable
+                      {t('memories.coreOverflow', {
+                        loaded: String(usage.longTermInjectedCount),
+                        pinned: String(usage.pinnedCount),
+                      })}
                     </span>
                   )}
                   {showLegacyInjectedLine && (
                     <span>
-                      The assistant reads {usage.longTermInjectedCount} of{' '}
-                      {usage.longTermCount} long-term memories
+                      {t('memories.longTermRead', {
+                        read: String(usage.longTermInjectedCount),
+                        total: String(usage.longTermCount),
+                      })}
                     </span>
                   )}
                 </div>
               ) : (
                 <p className={cx('chat-memories-subtitle')}>
-                  Preferences and context remembered across your conversations.
+                  {t('memories.description')}
                 </p>
               )}
             </div>
@@ -261,8 +274,7 @@ export function MemoriesDialog(props: MemoriesDialogProps) {
                     aria-hidden="true"
                   />
                   <span className={cx('chat-memories-full-text')}>
-                    Memory is full. New memories are not saved until you
-                    organize or delete some.
+                    {t('memories.full')}
                   </span>
                   {usage?.organizeEnabled && items.length >= 2 && (
                     <Button
@@ -279,7 +291,7 @@ export function MemoriesDialog(props: MemoriesDialogProps) {
 
               {error && (
                 <div className={cx('chat-error')} role="alert">
-                  {error}
+                  {textOf(t, error)}
                 </div>
               )}
 

@@ -17,6 +17,7 @@
 import { useCallback, useId, useMemo, useState } from 'react';
 import { ThreadListPrimitive, useAuiState } from '@assistant-ui/react';
 import { Button, ButtonIcon, SearchField } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   RiAddLine,
   RiBrainLine,
@@ -27,6 +28,8 @@ import type { BackgroundTaskCounts } from '@kwkevinchan/backstage-plugin-ai-chat
 import type { ChatExpiredSessionSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { SessionSignalActivity } from '../application/signals';
 import { describeError } from '../application/describeError';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { BackgroundTasksBadge } from './BackgroundTasksBadge';
 import { ExpiredSessionList } from './ExpiredSessionList';
 import {
@@ -58,7 +61,7 @@ export interface ThreadListSidebarProps {
   onSearchChange(value: string): void;
   showArchived: boolean;
   onShowArchivedChange(value: boolean): void;
-  actionError?: string;
+  actionError?: UiText;
   onClearError(): void;
   onUnarchive(remoteId: string): void;
   onNewChat(): void;
@@ -70,7 +73,7 @@ export interface ThreadListSidebarProps {
   expired?: {
     enabled: boolean;
     items: readonly ChatExpiredSessionSummary[];
-    error?: string;
+    error?: UiText;
     /** The backend has expired sessions after the ones listed. */
     hasMore?: boolean;
     /** Reads the next page of the expired sessions. */
@@ -105,6 +108,7 @@ export interface ThreadListSidebarProps {
 
 /** Conversation list built on assistant-ui's ThreadList primitives. */
 export function ThreadListSidebar(props: ThreadListSidebarProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const {
     openId,
     search,
@@ -222,7 +226,7 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
           <>
             {expired.error && (
               <div className={cx('chat-error')} role="alert">
-                {expired.error}
+                {textOf(t, expired.error)}
               </div>
             )}
             <ExpiredSessionList
@@ -267,7 +271,7 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
             </div>
             {errorText && (
               <div className={cx('chat-error')} role="alert">
-                {errorText}
+                {textOf(t, errorText)}
               </div>
             )}
             <ThreadListPrimitive.Root className={cx('chat-sidebar-list')}>

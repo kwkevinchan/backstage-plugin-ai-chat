@@ -22,6 +22,7 @@ import type {
   ChatMemoryOrganizePreview,
   ChatMemoryOrganizePreviewChange,
 } from '../api';
+import type { UiText } from '../domain/uiText';
 import { describeError } from './describeError';
 import { MEMORY_CONTENT_MAX_LENGTH } from './usePersonalMemories';
 
@@ -52,7 +53,7 @@ export function useMemoryOrganize(options: {
   const [preview, setPreview] = useState<ChatMemoryOrganizePreview>();
   const [items, setItems] = useState<ReviewChangeEntry[]>([]);
   const [applying, setApplying] = useState(false);
-  const [applyError, setApplyError] = useState<string>();
+  const [applyError, setApplyError] = useState<UiText>();
 
   const mountedRef = useRef(true);
   const previewAbortRef = useRef<AbortController>();
@@ -181,8 +182,7 @@ export function useMemoryOrganize(options: {
           ),
         );
         setApplyError(
-          result.message ||
-            'Some memories changed since preview. Affected items were unchecked so you can apply the remaining changes.',
+          result.message || { say: t => t('memoryOrganize.conflict') },
         );
         return;
       }

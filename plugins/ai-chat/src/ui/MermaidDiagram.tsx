@@ -17,6 +17,8 @@
 import { useEffect, useId, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { SyntaxHighlighterProps } from '@assistant-ui/react-markdown';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiChatTranslationRef } from '../translation';
 import { DiagramZoomViewer } from './DiagramZoomViewer';
 import { cx } from './styles';
 import { useThemeMode, type ThemeMode } from './useThemeMode';
@@ -24,7 +26,7 @@ import { useThemeMode, type ThemeMode } from './useThemeMode';
 type RenderState =
   | { status: 'idle' }
   | { status: 'ready'; svg: string }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message?: string };
 
 let renderQueue: Promise<unknown> = Promise.resolve();
 
@@ -54,14 +56,15 @@ function renderMermaidSvg(
   return job;
 }
 
-function shortError(error: unknown): string {
-  let raw = 'Invalid Mermaid syntax';
+function shortError(error: unknown): string | undefined {
+  let raw = '';
   if (error instanceof Error) {
     raw = error.message;
   } else if (typeof error === 'string') {
     raw = error;
   }
-  const line = raw.split(/\r?\n/)[0]?.trim() || 'Invalid Mermaid syntax';
+  const line = raw.split(/\r?\n/)[0]?.trim();
+  if (!line) return undefined;
   return line.length > 160 ? `${line.slice(0, 159)}…` : line;
 }
 
@@ -74,6 +77,7 @@ export function MermaidDiagram({
   code,
   components: { Pre, Code },
 }: SyntaxHighlighterProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const streaming = useAuiState(
     s =>
       s.part.status.type === 'running' || s.message.status?.type === 'running',
@@ -171,7 +175,9 @@ export function MermaidDiagram({
       </div>
       {state.status === 'error' && !streaming && (
         <div className={cx('chat-mermaid-error')} role="status">
-          Mermaid syntax error: {state.message}
+          {t('mermaid.error', {
+            error: state.message ?? t('mermaid.invalid'),
+          })}
         </div>
       )}
       {showingDiagram ? (
