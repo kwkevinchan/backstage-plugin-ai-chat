@@ -1219,11 +1219,21 @@ Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-know
 
 To reuse an embedding provider managed by `ai-chat-backend` (`aiChat.embedding` or `aiChat.embeddings.<id>`), set `aiChat.knowledge.embeddingId` (or `aiChat.knowledge.embedding.embeddingId`), or omit both when `aiChat.embedding` is configured. To keep an inline OpenAI-compatible endpoint instead, omit `embeddingId` and set `baseUrl`, `model`, and `dimensions` (with either `apiKey` or `auth`, never both).
 
+`aiChat.knowledge.sources` is `['techdocs']` by default, so Catalog entities are indexed only when the list includes `catalog`; `aiChat.knowledge.catalog.kinds` selects the kinds. When the list does not include a source, the next complete sync deletes the documents of that source from the index.
+
+`aiChat.knowledge.embedding: false` turns vectors off for this module only: `aiChat.embedding` is not reused and `pgvector` is not needed. It cannot be combined with `aiChat.knowledge.embeddingId`, and `true` is rejected. `aiChat.knowledge.embedding.sources` limits vectors to some of the indexed sources.
+
 ```yaml
 aiChat:
   knowledge:
-    # Interval in seconds between incremental TechDocs and Catalog sync runs. Positive integer. Default: 300.
+    # Interval in seconds between incremental sync runs. Positive integer. Default: 300.
     syncIntervalSeconds: 300
+    # Sources to index: techdocs, catalog. A non-empty list. Default: [techdocs].
+    sources: [techdocs, catalog]
+    # Entity kinds of the catalog source. Used only when sources includes catalog.
+    # A non-empty list. Default: [Component, API, System, Domain, Resource].
+    catalog:
+      kinds: [Component, API, System, Domain, Resource]
     # Ratio between rank #1 and rank #2 full-text scores above which results are marked as a strong signal. Default: 2.
     strongSignalRatio: 2
     # Candidate pool size fetched from full-text search before section deduplication. Positive integer. Default: 20.
@@ -1238,7 +1248,10 @@ aiChat:
     # Optional embedding configuration for pgvector hybrid search.
     # Either set embeddingId to reuse a managed embedding, or set inline baseUrl/model/dimensions.
     # When both aiChat.knowledge.embeddingId and aiChat.knowledge.embedding are omitted, aiChat.embedding is reused automatically if set.
+    # Set embedding: false to use full-text search only, even when aiChat.embedding is configured.
     embedding:
+      # Sources that get vectors; the others use full-text search only. Default: every source in sources.
+      sources: [techdocs]
       # Optional id of a managed embedding provider (mutually exclusive with inline fields and top-level embeddingId).
       embeddingId: multilingual
       # Base URL of an inline OpenAI-compatible embeddings endpoint (without trailing /embeddings).

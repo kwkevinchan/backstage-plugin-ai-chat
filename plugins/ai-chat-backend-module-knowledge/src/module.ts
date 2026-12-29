@@ -38,9 +38,10 @@ import type { EmbeddingClient } from './application/ports';
 import { readKnowledgeModuleConfig } from './config';
 
 /**
- * Optional Backstage backend module for `ai-chat` that indexes TechDocs and
- * Catalog entities into PostgreSQL and registers `knowledge.search`,
- * `knowledge.get_doc_outline`, and `knowledge.read_section` actions.
+ * Optional Backstage backend module for `ai-chat` that indexes TechDocs, and
+ * optionally Catalog entities, into PostgreSQL and registers
+ * `knowledge.search`, `knowledge.get_doc_outline`, and
+ * `knowledge.read_section` actions.
  *
  * @public
  */
@@ -89,7 +90,10 @@ export const aiChatKnowledgeModule = createBackendModule({
           topN,
           chunkTokenLimit,
           maxSectionChars,
+          sources,
+          catalogKinds,
           embedding,
+          embeddingSources,
         } = readKnowledgeModuleConfig(config);
 
         let embeddingClient: EmbeddingClient | undefined;
@@ -110,6 +114,7 @@ export const aiChatKnowledgeModule = createBackendModule({
           strongSignalRatio,
           topN,
           embeddingClient,
+          embeddingSources,
           logger,
         });
 
@@ -127,6 +132,8 @@ export const aiChatKnowledgeModule = createBackendModule({
           discovery,
           logger,
           chunkTokenLimit,
+          sources,
+          catalogKinds,
         });
 
         await scheduler.scheduleTask({

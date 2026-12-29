@@ -606,11 +606,19 @@ export async function loadAiChatSchema(rootDir) {
   };
 }
 
+/** The properties of a node, with those of its `anyOf`/`oneOf` branches. */
+function propertiesOf(node) {
+  return [...(node.anyOf ?? []), ...(node.oneOf ?? [])].reduce(
+    (acc, branch) => mergeObjectProps(acc, propertiesOf(branch)),
+    node.properties ?? {},
+  );
+}
+
 /** Lists every key path of the schema. Map entries use `*` as the key. */
 export function listConfigKeyPaths(aiChatSchema) {
   const out = [];
   const walk = (node, prefix) => {
-    for (const [key, child] of Object.entries(node.properties ?? {})) {
+    for (const [key, child] of Object.entries(propertiesOf(node))) {
       out.push(`${prefix}.${key}`);
       walk(child, `${prefix}.${key}`);
     }
@@ -751,8 +759,8 @@ function resolveToSchemaPath(aiChatSchema, segments) {
   let node = aiChatSchema;
   const out = ['aiChat'];
   for (const segment of segments) {
-    if (node.properties && segment in node.properties) {
-      node = node.properties[segment];
+    if (segment in propertiesOf(node)) {
+      node = propertiesOf(node)[segment];
       out.push(segment);
     } else if (
       node.additionalProperties &&
@@ -775,7 +783,7 @@ function resolveToSchemaPath(aiChatSchema, segments) {
 export function listRootConfigKeyPaths(rootSchema) {
   const out = [];
   const walk = (node, prefix) => {
-    for (const [key, child] of Object.entries(node.properties ?? {})) {
+    for (const [key, child] of Object.entries(propertiesOf(node))) {
       out.push(`${prefix}.${key}`);
       walk(child, `${prefix}.${key}`);
     }
@@ -802,8 +810,8 @@ function resolveRootPath(rootSchema, segments) {
   let node = rootSchema;
   const out = [];
   for (const segment of segments) {
-    if (node.properties && segment in node.properties) {
-      node = node.properties[segment];
+    if (segment in propertiesOf(node)) {
+      node = propertiesOf(node)[segment];
       out.push(segment);
     } else if (
       node.additionalProperties &&

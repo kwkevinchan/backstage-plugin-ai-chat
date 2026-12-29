@@ -1200,11 +1200,21 @@ aiChat:
 
 若要複用 `ai-chat-backend` 統一納管的 embedding 供應商（`aiChat.embedding` 或 `aiChat.embeddings.<id>`），請設定 `aiChat.knowledge.embeddingId`（或 `aiChat.knowledge.embedding.embeddingId`），或在已設定 `aiChat.embedding` 時省略兩者以自動複用。若維持行內 OpenAI 相容端點設定，請省略 `embeddingId` 並設定 `baseUrl`、`model` 與 `dimensions`（認證擇一使用 `apiKey` 或 `auth`，兩者互斥）。
 
+`aiChat.knowledge.sources` 預設為 `['techdocs']`，清單包含 `catalog` 時才索引 Catalog 實體；`aiChat.knowledge.catalog.kinds` 指定種類。清單沒有包含的來源，下一次完整同步會把該來源的文件從索引刪除。
+
+`aiChat.knowledge.embedding: false` 只關閉這個模組的向量：不複用 `aiChat.embedding`，也不需要 `pgvector`。不可與 `aiChat.knowledge.embeddingId` 同時設定，設成 `true` 會被拒絕。`aiChat.knowledge.embedding.sources` 可把向量限制在部分來源。
+
 ```yaml
 aiChat:
   knowledge:
-    # 增量同步 TechDocs 與 Catalog 的間隔秒數。正整數。預設：300。
+    # 增量同步的間隔秒數。正整數。預設：300。
     syncIntervalSeconds: 300
+    # 要索引的來源：techdocs、catalog。非空陣列。預設：[techdocs]。
+    sources: [techdocs, catalog]
+    # catalog 來源的實體種類。只在 sources 包含 catalog 時生效。
+    # 非空陣列。預設：[Component, API, System, Domain, Resource]。
+    catalog:
+      kinds: [Component, API, System, Domain, Resource]
     # 全文檢索第一名與第二名分數的強訊號倍數門檻。預設：2。
     strongSignalRatio: 2
     # 全文檢索取出的候選筆數上限（去重章節前）。正整數。預設：20。
@@ -1219,7 +1229,10 @@ aiChat:
     # 選填的 embedding 設定，用於啟用 pgvector 混合檢索（RRF）。
     # 可設定 embeddingId 複用託管 embedding，或提供行內 baseUrl/model/dimensions。
     # 若 aiChat.knowledge.embeddingId 與 aiChat.knowledge.embedding 皆未設定，有設定 aiChat.embedding 時會自動複用。
+    # 設為 embedding: false 時只用全文檢索，即使已設定 aiChat.embedding 也一樣。
     embedding:
+      # 要計算向量的來源；其他來源只用全文檢索。預設：sources 裡的全部來源。
+      sources: [techdocs]
       # 選填的託管 embedding 供應商 id（與行內欄位及頂層 embeddingId 互斥）。
       embeddingId: multilingual
       # 行內 OpenAI 相容 embeddings 端點的 base URL（不含結尾的 /embeddings）。

@@ -21,6 +21,11 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { DEFAULT_MAX_SECTION_CHARS } from './adapters/backstage/actions';
 import { DEFAULT_CHUNK_TOKEN_LIMIT } from './domain/chunking';
+import {
+  DEFAULT_CATALOG_KINDS,
+  DEFAULT_KNOWLEDGE_SOURCES,
+  type KnowledgeSourceType,
+} from './domain/knowledge';
 import { DEFAULT_STRONG_SIGNAL_RATIO } from './domain/ranking';
 
 const DEFAULT_SYNC_INTERVAL_SECONDS = 300;
@@ -46,9 +51,48 @@ type KnowledgeModuleConfig = {
   topN: number;
   chunkTokenLimit: number;
   maxSectionChars: number;
+  sources: readonly KnowledgeSourceType[];
+  catalogKinds: readonly string[];
   /** Omitted: full-text search only. */
   embedding?: KnowledgeEmbeddingConfig;
+  /** Omitted: every indexed source gets vectors. */
+  embeddingSources?: readonly KnowledgeSourceType[];
 };
+
+/** Reads a list of knowledge sources. Gives `undefined` when it is not set. */
+function readSourceTypes(
+  rootConfig: RootConfigService,
+  key: string,
+): KnowledgeSourceType[] | undefined {
+  const values = rootConfig.getOptionalStringArray(key);
+  if (values === undefined) return undefined;
+  if (values.length === 0) {
+    throw new Error(`Invalid config ${key}: must not be an empty array`);
+  }
+  const sources = new Set<KnowledgeSourceType>();
+  for (const value of values) {
+    if (value !== 'techdocs' && value !== 'catalog') {
+      throw new Error(
+        `Invalid config ${key}: expected "techdocs" or "catalog", got "${value}"`,
+      );
+    }
+    sources.add(value);
+  }
+  return [...sources];
+}
+
+function readCatalogKinds(rootConfig: RootConfigService): readonly string[] {
+  const key = 'aiChat.knowledge.catalog.kinds';
+  const values = rootConfig.getOptionalStringArray(key);
+  if (values === undefined) return DEFAULT_CATALOG_KINDS;
+  const kinds = values.map(value => value.trim());
+  if (kinds.length === 0 || kinds.some(kind => !kind)) {
+    throw new Error(
+      `Invalid config ${key}: expected a non-empty array of non-empty strings`,
+    );
+  }
+  return kinds;
+}
 
 function readPositiveInt(
   value: number | undefined,
@@ -117,6 +161,21 @@ function readEmbeddingConfig(
     throw new Error(
       'Invalid config aiChat.knowledge.embeddingId: must be a non-empty string',
     );
+  }
+
+  const rawEmbedding = knowledgeConfig?.getOptional('embedding');
+  if (rawEmbedding === true) {
+    throw new Error(
+      'Invalid config aiChat.knowledge.embedding: true is not supported; set an object, omit it to reuse aiChat.embedding, or set false',
+    );
+  }
+  if (rawEmbedding === false) {
+    if (topEmbeddingId !== undefined) {
+      throw new Error(
+        'Invalid config aiChat.knowledge: cannot set embeddingId when embedding is false',
+      );
+    }
+    return undefined;
   }
 
   const embeddingConfig = knowledgeConfig?.getOptionalConfig('embedding');
@@ -237,12 +296,25 @@ export function readKnowledgeModuleConfig(
     'aiChat.knowledge.maxSectionChars',
   );
 
+  const sources =
+    readSourceTypes(rootConfig, 'aiChat.knowledge.sources') ??
+    DEFAULT_KNOWLEDGE_SOURCES;
+  const catalogKinds = readCatalogKinds(rootConfig);
+  const embedding = readEmbeddingConfig(rootConfig);
+  // `embedding` may be `false`, which has no keys to read.
+  const embeddingSources = embedding
+    ? readSourceTypes(rootConfig, 'aiChat.knowledge.embedding.sources')
+    : undefined;
+
   return {
     syncIntervalSeconds,
     strongSignalRatio,
     topN,
     chunkTokenLimit,
     maxSectionChars,
-    embedding: readEmbeddingConfig(rootConfig),
+    sources,
+    catalogKinds,
+    embedding,
+    embeddingSources,
   };
 }

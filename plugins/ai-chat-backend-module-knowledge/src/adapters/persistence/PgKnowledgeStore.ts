@@ -97,6 +97,11 @@ export interface PgKnowledgeStoreOptions {
   defaultLimit?: number;
   rrfK?: number;
   embeddingClient?: EmbeddingClient;
+  /**
+   * Source types that get vectors. Other source types are indexed for full-text
+   * search only. Omitted: all source types.
+   */
+  embeddingSources?: readonly KnowledgeSourceType[];
   logger?: Pick<LoggerService, 'warn'>;
 }
 
@@ -166,6 +171,7 @@ export class PgKnowledgeStore implements KnowledgeStore {
   private readonly defaultLimit: number;
   private readonly rrfK: number;
   private readonly embeddingClient?: EmbeddingClient;
+  private readonly embeddingSources?: readonly KnowledgeSourceType[];
   private readonly logger?: Pick<LoggerService, 'warn'>;
 
   constructor(options: PgKnowledgeStoreOptions) {
@@ -177,6 +183,7 @@ export class PgKnowledgeStore implements KnowledgeStore {
     this.defaultLimit = options.defaultLimit ?? 10;
     this.rrfK = options.rrfK ?? DEFAULT_RRF_K;
     this.embeddingClient = options.embeddingClient;
+    this.embeddingSources = options.embeddingSources;
     this.logger = options.logger;
   }
 
@@ -190,7 +197,10 @@ export class PgKnowledgeStore implements KnowledgeStore {
       const missingIndices: number[] = [];
       const textsToEmbed: string[] = [];
       for (let i = 0; i < chunks.length; i++) {
-        if (!vectors[i]) {
+        if (
+          !vectors[i] &&
+          (this.embeddingSources?.includes(chunks[i].sourceType) ?? true)
+        ) {
           missingIndices.push(i);
           textsToEmbed.push(chunks[i].content);
         }
@@ -265,14 +275,20 @@ export class PgKnowledgeStore implements KnowledgeStore {
     // When embeddings are enabled, treat documents that have any NULL or
     // wrong-dimension embedding as changed (empty sentinel hash) so the next
     // sync re-indexes them while still tracking the docRef for deletion.
+    // Documents of a source without vectors are always ready.
+    const { dimensions } = this.embeddingClient;
+    const hasVector = 'embedding IS NOT NULL AND vector_dims(embedding) = ?';
+    const embeddingsReady = this.embeddingSources
+      ? this.db.raw(
+          `BOOL_AND(NOT (source_type = ANY(?::text[])) OR (${hasVector})) AS embeddings_ready`,
+          [[...this.embeddingSources], dimensions],
+        )
+      : this.db.raw(`BOOL_AND(${hasVector}) AS embeddings_ready`, [dimensions]);
     const rows = (await this.db(TABLE)
       .select(
         'doc_ref',
         this.db.raw('MAX(content_hash) AS content_hash'),
-        this.db.raw(
-          'BOOL_AND(embedding IS NOT NULL AND vector_dims(embedding) = ?) AS embeddings_ready',
-          [this.embeddingClient.dimensions],
-        ),
+        embeddingsReady,
       )
       .groupBy('doc_ref')) as Array<{
       doc_ref: string;

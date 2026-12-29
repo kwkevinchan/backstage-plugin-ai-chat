@@ -21,6 +21,7 @@ import type {
   KnowledgeSearchFilter,
   KnowledgeSearchResult,
   KnowledgeSection,
+  KnowledgeSourceType,
   ReadSectionOptions,
 } from '../../domain/knowledge';
 import { buildOutline } from '../../domain/outline';
@@ -47,6 +48,11 @@ export interface MemoryKnowledgeStoreOptions {
   defaultLimit?: number;
   rrfK?: number;
   embeddingClient?: EmbeddingClient;
+  /**
+   * Source types that get vectors. Other source types are indexed for full-text
+   * search only. Omitted: all source types.
+   */
+  embeddingSources?: readonly KnowledgeSourceType[];
 }
 
 /**
@@ -63,6 +69,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
   private readonly defaultLimit: number;
   private readonly rrfK: number;
   private readonly embeddingClient?: EmbeddingClient;
+  private readonly embeddingSources?: readonly KnowledgeSourceType[];
 
   constructor(options?: MemoryKnowledgeStoreOptions) {
     this.strongSignalRatio =
@@ -71,6 +78,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
     this.defaultLimit = options?.defaultLimit ?? 10;
     this.rrfK = options?.rrfK ?? DEFAULT_RRF_K;
     this.embeddingClient = options?.embeddingClient;
+    this.embeddingSources = options?.embeddingSources;
   }
 
   async index(chunks: readonly KnowledgeChunk[]): Promise<void> {
@@ -81,7 +89,8 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
       const missingIndices: number[] = [];
       const textsToEmbed: string[] = [];
       for (let i = 0; i < resolvedChunks.length; i++) {
-        if (!resolvedChunks[i].embedding) {
+        const { embedding, sourceType } = resolvedChunks[i];
+        if (!embedding && this.needsEmbedding(sourceType)) {
           missingIndices.push(i);
           textsToEmbed.push(resolvedChunks[i].content);
         }
@@ -109,6 +118,10 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
     }
   }
 
+  private needsEmbedding(sourceType: KnowledgeSourceType): boolean {
+    return this.embeddingSources?.includes(sourceType) ?? true;
+  }
+
   async deleteDocument(docRef: string): Promise<void> {
     this.chunksByDoc.delete(docRef);
   }
@@ -120,7 +133,9 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
       if (this.embeddingClient) {
         const expectedDim = this.embeddingClient.dimensions;
         const ready = docChunks.every(
-          c => c.embedding && c.embedding.length === expectedDim,
+          c =>
+            !this.needsEmbedding(c.sourceType) ||
+            c.embedding?.length === expectedDim,
         );
         hashes.set(docRef, ready ? docChunks[0].contentHash : '');
       } else {

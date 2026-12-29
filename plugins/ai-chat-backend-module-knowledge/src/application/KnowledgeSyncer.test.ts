@@ -15,9 +15,10 @@
  */
 
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import { CATALOG_FILTER_EXISTS } from '@backstage/catalog-client';
 import type { Entity } from '@backstage/catalog-model';
 import { MemoryKnowledgeStore } from '../adapters/inMemory/MemoryKnowledgeStore';
-import { KnowledgeSyncer } from './KnowledgeSyncer';
+import { KnowledgeSyncer, type KnowledgeSyncerDeps } from './KnowledgeSyncer';
 
 describe('KnowledgeSyncer', () => {
   it('incrementally indexes added, updated, and deleted Catalog and TechDocs documents', async () => {
@@ -67,6 +68,7 @@ describe('KnowledgeSyncer', () => {
     })) as unknown as typeof fetch;
 
     const syncer = new KnowledgeSyncer({
+      sources: ['techdocs', 'catalog'],
       store,
       catalog: {
         getEntities: async () => ({ items: entities }),
@@ -148,6 +150,7 @@ describe('KnowledgeSyncer', () => {
     }) as unknown as typeof fetch;
 
     const syncer = new KnowledgeSyncer({
+      sources: ['techdocs', 'catalog'],
       store,
       catalog: { getEntities: async () => ({ items: entities }) },
       auth: {
@@ -229,6 +232,7 @@ describe('KnowledgeSyncer', () => {
     })) as unknown as typeof fetch;
     const logger = mockServices.logger.mock();
     const syncer = new KnowledgeSyncer({
+      sources: ['techdocs', 'catalog'],
       store,
       catalog: {
         getEntities: async () => ({
@@ -294,6 +298,7 @@ describe('KnowledgeSyncer', () => {
     );
 
     const syncer = new KnowledgeSyncer({
+      sources: ['techdocs', 'catalog'],
       store: failingStore,
       catalog: { getEntities: async () => ({ items: entities }) },
       auth: {
@@ -362,6 +367,7 @@ describe('KnowledgeSyncer', () => {
     );
 
     const syncer = new KnowledgeSyncer({
+      sources: ['techdocs', 'catalog'],
       store: failingStore,
       catalog: { getEntities: async () => ({ items: entities }) },
       auth: {
@@ -415,6 +421,7 @@ describe('KnowledgeSyncer', () => {
 
     const makeSyncer = (chunkTokenLimit: number) =>
       new KnowledgeSyncer({
+        sources: ['techdocs', 'catalog'],
         store,
         catalog: { getEntities: async () => ({ items: entities }) },
         auth: {
@@ -483,6 +490,7 @@ describe('KnowledgeSyncer', () => {
 
     // Seed store first so an aborted run must NOT delete existing docs.
     const seedSyncer = new KnowledgeSyncer({
+      sources: ['techdocs', 'catalog'],
       store,
       catalog: { getEntities: async () => ({ items: entities }) },
       auth: {
@@ -508,6 +516,7 @@ describe('KnowledgeSyncer', () => {
     preAborted.abort();
     const getEntitiesSpy = jest.fn(async () => ({ items: entities }));
     const abortedSyncer = new KnowledgeSyncer({
+      sources: ['techdocs', 'catalog'],
       store,
       catalog: { getEntities: getEntitiesSpy },
       auth: {
@@ -536,6 +545,179 @@ describe('KnowledgeSyncer', () => {
     expect(preservedHashes.size).toBe(3);
     expect(preservedHashes.has('techdocs:component:default/alpha/index')).toBe(
       true,
+    );
+  });
+
+  describe('sources, batches, and rate limiting', () => {
+    const component = (name: string, techdocs = false): Entity => ({
+      apiVersion: 'backstage.io/v1alpha1',
+      kind: 'Component',
+      metadata: {
+        name,
+        namespace: 'default',
+        description: `The ${name} service.`,
+        ...(techdocs && {
+          annotations: { 'backstage.io/techdocs-ref': 'dir:.' },
+        }),
+      },
+    });
+
+    function makeSyncer(options: Partial<KnowledgeSyncerDeps>) {
+      return new KnowledgeSyncer({
+        store: new MemoryKnowledgeStore(),
+        catalog: { getEntities: async () => ({ items: [] }) },
+        auth: {
+          getOwnServiceCredentials: async () => mockCredentials.service(),
+          getPluginRequestToken: async () => ({ token: 'techdocs-token' }),
+        },
+        discovery: {
+          getBaseUrl: async () => 'http://techdocs.local/api/techdocs',
+        },
+        logger: mockServices.logger.mock(),
+        fetchImpl: jest.fn(async () => ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            docs: [{ location: 'guide/', title: 'Guide', text: 'Guide body.' }],
+          }),
+        })) as unknown as typeof fetch,
+        ...options,
+      });
+    }
+
+    it('syncs only TechDocs by default and removes indexed catalog documents', async () => {
+      const store = new MemoryKnowledgeStore();
+      const catalog = {
+        getEntities: jest.fn(async () => ({
+          items: [component('payments', true), component('billing')],
+        })),
+      };
+      await makeSyncer({
+        store,
+        catalog,
+        sources: ['techdocs', 'catalog'],
+      }).syncOnce();
+      catalog.getEntities.mockClear();
+
+      const result = await makeSyncer({ store, catalog }).syncOnce();
+
+      expect(result).toEqual({
+        indexedDocs: 0,
+        skippedDocs: 1,
+        deletedDocs: 2,
+      });
+      expect(catalog.getEntities.mock.calls).toEqual([
+        [
+          {
+            filter: {
+              'metadata.annotations.backstage.io/techdocs-ref':
+                CATALOG_FILTER_EXISTS,
+            },
+          },
+          expect.anything(),
+        ],
+      ]);
+      expect([...(await store.getDocumentHashes()).keys()]).toEqual([
+        'techdocs:component:default/payments/guide',
+      ]);
+    });
+
+    it('asks for the catalog kinds and indexes the documents in batches', async () => {
+      const store = new MemoryKnowledgeStore();
+      const index = jest.spyOn(store, 'index');
+      const entities = Array.from({ length: 100 }, (_, i) =>
+        component(`service-${i}`),
+      );
+      const getEntities = jest.fn(async () => ({ items: entities }));
+
+      const result = await makeSyncer({
+        store,
+        catalog: { getEntities },
+        sources: ['catalog'],
+        catalogKinds: ['component'],
+      }).syncOnce();
+
+      expect(result.indexedDocs).toBe(100);
+      expect(getEntities.mock.calls).toEqual([
+        [{ filter: { kind: ['component'] } }, expect.anything()],
+      ]);
+      // Each entity has 2 chunks, so 200 chunks fit in 4 batches of 64.
+      expect(index.mock.calls.length).toBeLessThanOrEqual(4);
+    });
+
+    it('writes the documents of a failed batch one by one', async () => {
+      const store = new MemoryKnowledgeStore();
+      const write = store.index.bind(store);
+      jest.spyOn(store, 'index').mockImplementation(async chunks => {
+        if (chunks.some(c => c.entityRef === 'component:default/broken')) {
+          throw new Error('embedding 400 bad request');
+        }
+        await write(chunks);
+      });
+      const logger = mockServices.logger.mock();
+
+      const result = await makeSyncer({
+        store,
+        logger,
+        catalog: {
+          getEntities: async () => ({
+            items: [component('healthy'), component('broken')],
+          }),
+        },
+        sources: ['catalog'],
+      }).syncOnce();
+
+      expect(result.indexedDocs).toBe(1);
+      expect([...(await store.getDocumentHashes()).keys()]).toEqual([
+        'catalog:component:default/healthy',
+      ]);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('component:default/broken'),
+      );
+    });
+
+    it.each<[string, Error]>([
+      [
+        'the embeddings endpoint',
+        new Error('Embedding request failed with HTTP 429 from http://x'),
+      ],
+      [
+        'a status code in the cause chain',
+        Object.assign(new Error('embed failed'), {
+          cause: Object.assign(new Error('slow down'), { statusCode: 429 }),
+        }),
+      ],
+    ])(
+      'stops on rate limiting from %s and deletes nothing',
+      async (_name, error) => {
+        const store = new MemoryKnowledgeStore();
+        let items = [component('old')];
+        const catalog = { getEntities: async () => ({ items }) };
+        await makeSyncer({ store, catalog, sources: ['catalog'] }).syncOnce();
+
+        items = Array.from({ length: 100 }, (_, i) => component(`new-${i}`));
+        const index = jest.spyOn(store, 'index').mockRejectedValue(error);
+        const deleteDocument = jest.spyOn(store, 'deleteDocument');
+        const logger = mockServices.logger.mock();
+        const result = await makeSyncer({
+          store,
+          catalog,
+          logger,
+          sources: ['catalog'],
+        }).syncOnce();
+
+        expect(result).toEqual({
+          indexedDocs: 0,
+          skippedDocs: 0,
+          deletedDocs: 0,
+        });
+        expect(index).toHaveBeenCalledTimes(1);
+        expect(deleteDocument).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('HTTP 429'),
+        );
+      },
     );
   });
 });

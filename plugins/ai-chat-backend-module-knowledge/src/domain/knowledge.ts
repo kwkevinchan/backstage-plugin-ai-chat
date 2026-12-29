@@ -21,6 +21,20 @@
  */
 export type KnowledgeSourceType = 'techdocs' | 'catalog';
 
+/** The sources that are indexed when `aiChat.knowledge.sources` is omitted. */
+export const DEFAULT_KNOWLEDGE_SOURCES: readonly KnowledgeSourceType[] = [
+  'techdocs',
+];
+
+/** The entity kinds that the `catalog` source indexes when none are set. */
+export const DEFAULT_CATALOG_KINDS: readonly string[] = [
+  'Component',
+  'API',
+  'System',
+  'Domain',
+  'Resource',
+];
+
 /**
  * One small (~256-token) searchable chunk belonging to a parent section of a
  * document.
