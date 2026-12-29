@@ -17,6 +17,7 @@
 import type { AgentDefinition } from '../agent';
 import { inCausalOrder } from '../inputs';
 import type { Item } from '../item';
+import { offersReadCurrentPage } from './pageContext';
 import {
   latestDirectUserSeq,
   replaceImages,
@@ -107,6 +108,7 @@ export function layoutOf(
     latestDirectUserSeq(items),
     extra.prompts,
     extra.boundaryNonce,
+    offersReadCurrentPage(extra.tools),
   );
   if (extra.images !== true) {
     for (const segment of segments) {

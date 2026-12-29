@@ -91,7 +91,7 @@ export function DeployWizardPage(props: {
 | `entityRef` | `string`                         | 合法的 Backstage 實體參照（`[kind:][namespace/]name`）；優先於從路由推導的實體參照                                                                              |
 | `params`    | `Record<string, string>`         | 描述目前畫面的鍵值參數；會合併蓋在相符路由參數之上（在已匹配路由上若要附加未列入 `queryParams` 白名單的自訂 `params`，須一併提供 `label`、`actions` 或 `data`） |
 | `actions`   | `readonly string[]`              | 相關工具 ID；優先於相符路由的 `actions`，後端一定會與當下對話可用工具取交集                                                                                     |
-| `data`      | `ChatPageContext['data']` (JSON) | DOM 抓不到的結構化狀態（字串或 JSON 物件／陣列）；有提供時即啟用輕量頁面卡並略過 `<main>` 掃描                                                                  |
+| `data`      | `ChatPageContext['data']` (JSON) | DOM 抓不到的結構化狀態（字串或 JSON 物件／陣列）；放進模型拿到的頁面卡；DOM 大綱只在模型呼叫 `read_current_page` 時讀取                                         |
 
 ### 優先順序與回退
 
@@ -100,7 +100,8 @@ export function DeployWizardPage(props: {
 1. **掛載中的外掛 hook**（`useAiChatPageContext`）：多個巢狀元件同時註冊時，以最內層（最後掛載）的有效註冊為主；若回傳 `undefined` 或拋出例外，會自動往外層註冊回退。
 2. **自訂路由規則**（`aiChat.pageContext.routes`）。
 3. **內建路由規則**（Catalog 與 TechDocs）。
-4. **DOM 快照備案**：當沒有提供結構化 `data` 且沒有任何可用的頁面工具時啟用。
+
+不論上述順序的結果如何，所有路由都會擷取 DOM 大綱：模型拿到頁面卡，需要時才用 `read_current_page` 讀大綱。
 
 若 `aiChat.input.pageSnapshot.enabled` 為 `false`，或使用者正在獨立聊天頁 `/ai-chat`，不會呼叫 hook，只保留基本 `path`／`entityRef`。
 

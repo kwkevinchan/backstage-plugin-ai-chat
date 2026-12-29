@@ -17,8 +17,8 @@
 import type { JsonObject } from './item';
 
 /**
- * Built-in tool id with which the model requests explicit user approval to
- * capture a fresh snapshot of the page the user is currently viewing.
+ * Built-in tool id with which the model reads the snapshot of the page the
+ * user was viewing.
  *
  * @public
  */

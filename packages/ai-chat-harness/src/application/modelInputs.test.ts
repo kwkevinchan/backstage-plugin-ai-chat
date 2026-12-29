@@ -234,7 +234,7 @@ describe('AdvanceRun: the record of each model input (D-34)', () => {
     expect(modelInputOfRecord(await t.read(), record.input)).toEqual(sent);
   });
 
-  it('records boundaryNonce so modelInputOfRecord reproduces exact page snapshot boundary tags', async () => {
+  it('records boundaryNonce so modelInputOfRecord reproduces exact page card boundary tags', async () => {
     const t = await kit({
       log: [
         {
@@ -242,7 +242,7 @@ describe('AdvanceRun: the record of each model input (D-34)', () => {
           text: 'Check this page',
           page: {
             path: '/catalog/default/component/orders',
-            snapshot: 'Orders UI',
+            label: 'Orders UI',
           },
         },
       ],
@@ -261,7 +261,7 @@ describe('AdvanceRun: the record of each model input (D-34)', () => {
     const sent = t.model.inputs[0];
     expect(record.input.boundaryNonce).toBe('deadbeef0042');
     expect(sent.messages[0].content).toContain(
-      '<current_page_snapshot nonce="deadbeef0042">',
+      '<current_page_card nonce="deadbeef0042">',
     );
     expect(modelInputOfRecord(await t.read(), record.input)).toEqual(sent);
   });

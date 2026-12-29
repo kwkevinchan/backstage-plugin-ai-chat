@@ -71,11 +71,11 @@ export interface ResolvePageContextDeps {
  *    from the matched route) against the tools currently offered to this
  *    session (respecting permissions, enabled toolsets, agent toolsets, and
  *    `policy !== 'deny'`).
- * 4. When at least one action is offered (or structured `data` is present),
- *    emits a lightweight page card and strips the full DOM `snapshot` while
- *    preserving visible `alerts` and `dialogs`.
- * 5. Otherwise falls back to the sanitized DOM `snapshot` (or basic page info
- *    + visible `alerts`/`dialogs` when no snapshot was uploaded).
+ * 4. Keeps the page card (`path`, `entityRef`, `title`, `label`, `params`,
+ *    `actions`, `alerts`, `dialogs`, `data`) together with the sanitized DOM
+ *    `snapshot`. The model gets the card with the message; the snapshot is
+ *    read on demand by `read_current_page`. Routes only add information and
+ *    never decide whether the snapshot is kept.
  */
 export async function resolvePageContextForMessage(
   deps: ResolvePageContextDeps,
@@ -143,52 +143,19 @@ export async function resolvePageContextForMessage(
     resolvedParams = sanitized.params;
   }
 
-  const hasWhitelistedQueryParams = Boolean(
-    matched?.route.queryParams?.some(
-      key =>
-        sanitized.params !== undefined &&
-        Object.prototype.hasOwnProperty.call(matched.params, key) &&
-        Object.prototype.hasOwnProperty.call(sanitized.params, key),
-    ),
-  );
-
-  const includeFallbackParams =
-    resolvedParams !== undefined &&
-    Object.keys(resolvedParams).length > 0 &&
-    (!matched || hasHookOverride || hasWhitelistedQueryParams);
-
-  const isLightweightCard =
-    allowedActions.length > 0 || sanitized.data !== undefined;
-
-  const assembled: PageContext = isLightweightCard
-    ? {
-        path: sanitized.path,
-        ...(entityRef !== undefined && { entityRef }),
-        ...(sanitized.title !== undefined && { title: sanitized.title }),
-        ...(resolvedLabel !== undefined && { label: resolvedLabel }),
-        ...(resolvedParams !== undefined &&
-          Object.keys(resolvedParams).length > 0 && {
-            params: resolvedParams,
-          }),
-        ...(allowedActions.length > 0 && { actions: allowedActions }),
-        ...(sanitized.alerts !== undefined && { alerts: sanitized.alerts }),
-        ...(sanitized.dialogs !== undefined && { dialogs: sanitized.dialogs }),
-        ...(sanitized.data !== undefined && { data: sanitized.data }),
-      }
-    : {
-        path: sanitized.path,
-        ...(entityRef !== undefined && { entityRef }),
-        ...(sanitized.title !== undefined && { title: sanitized.title }),
-        ...(resolvedLabel !== undefined && { label: resolvedLabel }),
-        ...(includeFallbackParams && { params: resolvedParams }),
-        ...(sanitized.snapshot !== undefined && {
-          snapshot: sanitized.snapshot,
-        }),
-        ...(!sanitized.snapshot &&
-          sanitized.alerts !== undefined && { alerts: sanitized.alerts }),
-        ...(!sanitized.snapshot &&
-          sanitized.dialogs !== undefined && { dialogs: sanitized.dialogs }),
-      };
+  const assembled: PageContext = {
+    path: sanitized.path,
+    ...(entityRef !== undefined && { entityRef }),
+    ...(sanitized.title !== undefined && { title: sanitized.title }),
+    ...(resolvedLabel !== undefined && { label: resolvedLabel }),
+    ...(resolvedParams !== undefined &&
+      Object.keys(resolvedParams).length > 0 && { params: resolvedParams }),
+    ...(allowedActions.length > 0 && { actions: allowedActions }),
+    ...(sanitized.alerts !== undefined && { alerts: sanitized.alerts }),
+    ...(sanitized.dialogs !== undefined && { dialogs: sanitized.dialogs }),
+    ...(sanitized.data !== undefined && { data: sanitized.data }),
+    ...(sanitized.snapshot !== undefined && { snapshot: sanitized.snapshot }),
+  };
 
   // Final pass guarantees merged hook/route label/params also undergo redaction and limits.
   return sanitizePageContext(assembled, snapshotSettings);

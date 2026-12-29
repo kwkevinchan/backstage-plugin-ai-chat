@@ -184,7 +184,7 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 - 後端用你的身分讀取實體。若你不能讀它，標籤顯示 `Not readable`。
 - 分享對象看得到訊息上的引用。
 - `aiChat.input.pageSnapshot.enabled` 預設是 `true`。在對話主頁以外送出、插入或排入佇列時，目前頁面的引用帶著頁面的可見大綱，長度不超過 `maxChars`（預設 6000）。在對話主頁不擷取這份大綱。設成 `false` 時只帶路徑和實體引用。標準 Catalog（`/catalog/<namespace>/<kind>/<name>`）與 TechDocs（`/docs/<namespace>/<kind>/<name>`）頁面會自動從路徑辨識實體引用。管理者在 [09 — 設定圖片附件與訊息輸入的上限](09-attachments-and-input.md) 設定。
-- 按 `×` 移除 **Page** 標籤僅代表送出、插入或排入佇列時不自動附帶頁面；後續若模型呼叫 `read_current_page` 且你在非對話頁明確點選 **Allow** 核准，AI Chat 仍會即時重新擷取目前頁面。
+- 按 `×` 移除 **Page** 標籤後，送出、插入或排入佇列的訊息不帶頁面，`read_current_page` 對這則訊息沒有內容可讀。設 `aiChat.policy.read_current_page: ask` 時，若你在非對話頁點選 **Allow**，AI Chat 仍會擷取目前頁面。
 - 停留在同一個頁面情境（路徑、白名單 `queryParams`、實體引用、標籤、`actions` 與 `data` 皆相同）連續發問時，不會把同一頁的資訊與大綱重複送給模型，同頁出現新的警示或對話框也不會自動觸發重送；其中任一欄位改變，或較早的訊息被摘要或依 token 預算裁掉時，視窗內該頁的第一則訊息會重新帶上頁面資訊。
 
 ### 管理對話清單

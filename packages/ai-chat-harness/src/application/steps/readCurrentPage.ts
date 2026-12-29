@@ -14,22 +14,28 @@
  * limitations under the License.
  */
 
-import type { Item, JsonObject, ToolDescriptor } from '../../domain';
+import type {
+  Item,
+  JsonObject,
+  PageContext,
+  ToolDescriptor,
+} from '../../domain';
+import { inCausalOrder } from '../../domain/inputs';
 import { READ_CURRENT_PAGE_TOOL_ID } from '../builtInToolIds';
 import type { ToolOutput, ValidationResult } from '../ports/ToolGateway';
 
 const READ_CURRENT_PAGE_SCHEMA_HASH = 'builtin:read_current_page:v1';
 const MAX_REASON_LENGTH = 300;
 
-/** Neutral message returned when the user approves while not on a target page (e.g. `/ai-chat`). */
+/** Neutral message returned when there is no page to read (e.g. on `/ai-chat`). */
 export const READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE =
   'Not currently on a target page; no new page content is available to read.';
 
 /**
  * The `ToolDescriptor` of the built-in `read_current_page` tool.
  *
- * Marked `readOnly: false` so policy always resolves to `ask` (or `deny` when
- * disabled by operator policy) and never auto-runs without user approval.
+ * Read-only, so it runs without approval unless the operator policy says `ask`
+ * (a fresh capture after the user allows it) or `deny` (not offered).
  *
  * @public
  */
@@ -38,7 +44,7 @@ export function readCurrentPageDescriptor(): ToolDescriptor {
     id: READ_CURRENT_PAGE_TOOL_ID,
     title: 'Read current page',
     description:
-      'Ask the user for permission to capture a fresh snapshot of the Backstage page they are currently viewing (including updated visible content, alerts, dialogs, or plugin hook data). Only call this when the page may have changed or you need visible page content that is not available from structured tools.',
+      'Read the sanitized snapshot of the Backstage page the user was viewing when they sent their message (visible content, alerts, dialogs, and plugin hook data). Only call this when you need visible page content that structured tools do not cover.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -46,13 +52,13 @@ export function readCurrentPageDescriptor(): ToolDescriptor {
           type: 'string',
           maxLength: MAX_REASON_LENGTH,
           description:
-            'Optional brief explanation shown on the approval card for why you need to read the current page.',
+            'Optional brief explanation shown to the user for why you need to read the current page.',
         },
       },
       additionalProperties: false,
     },
     schemaHash: READ_CURRENT_PAGE_SCHEMA_HASH,
-    readOnly: false,
+    readOnly: true,
   };
 }
 
@@ -96,8 +102,10 @@ export const PAGE_UNAVAILABLE_OUTPUT: ToolOutput = {
 };
 
 /**
- * Executes an approved `read_current_page` call by reading the sanitized page
- * snapshot bound strictly to this `callId`'s `approval` item.
+ * Executes a `read_current_page` call. A page captured when the user approved
+ * this `callId` (policy `ask`) wins. Without one, it reads the sanitized page
+ * stored with the last message of the user that the model had read when it made
+ * the call, so any replica and any later run gets the same page.
  */
 export function executeReadCurrentPage(
   items: readonly Item[],
@@ -109,7 +117,8 @@ export function executeReadCurrentPage(
       item.callId === callId &&
       item.decision === 'allow',
   );
-  const page = approval?.kind === 'approval' ? approval.page : undefined;
+  const approved = approval?.kind === 'approval' ? approval.page : undefined;
+  const page = approved ?? pageOfLastReadMessage(items, callId);
   if (!page) return PAGE_UNAVAILABLE_OUTPUT;
   if (
     page.snapshot &&
@@ -119,4 +128,28 @@ export function executeReadCurrentPage(
     return { status: 'ok', output: { captured: true, page: compact } };
   }
   return { status: 'ok', output: { captured: true, page } };
+}
+
+/**
+ * The page of the last message of the user before the call in the order the
+ * model reads the log, so an inserted message counts only once it was read.
+ * A page with no `snapshot` and no `data` has nothing more to read.
+ */
+function pageOfLastReadMessage(
+  items: readonly Item[],
+  callId: string,
+): PageContext | undefined {
+  const ordered = inCausalOrder(items);
+  const at = ordered.findIndex(
+    item => item.kind === 'tool_call' && item.callId === callId,
+  );
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const item = ordered[i];
+    if (item.kind !== 'user_message') continue;
+    const page = item.page;
+    return page && (page.snapshot || page.data !== undefined)
+      ? page
+      : undefined;
+  }
+  return undefined;
 }

@@ -15,7 +15,8 @@
  */
 
 import type { Item } from '@kwkevinchan/ai-chat-harness';
-import { toChatSessionDetail } from './session';
+import { toChatQueuedMessage, toChatSessionDetail } from './session';
+import type { QueuedMessage } from '../../../domain';
 import type { SessionView } from '../../../application';
 
 const session = {
@@ -102,5 +103,56 @@ describe('toChatSessionDetail', () => {
     ]);
     expect(JSON.stringify(detail)).not.toContain('Sensitive page snapshot');
     expect(detail.items[0]).not.toHaveProperty('page');
+  });
+
+  it('strips the snapshot of a user message page and keeps the page card', () => {
+    const item = {
+      kind: 'user_message',
+      text: 'why?',
+      page: {
+        path: '/acme/deploys/42',
+        label: 'Deploy 42',
+        alerts: ['Deploy failed'],
+        snapshot: 'Sensitive page snapshot',
+      },
+      sessionId: 's1',
+      seq: 1,
+      runId: 'r1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    } as Item;
+    const view = {
+      session,
+      items: [item],
+      insertStates: new Map(),
+      awaitingDecision: [],
+      resumable: false,
+      queue: { items: [], paused: false },
+    } as unknown as SessionView;
+    const detail = toChatSessionDetail(view);
+    expect(detail.items).toEqual([
+      {
+        ...item,
+        page: {
+          path: '/acme/deploys/42',
+          label: 'Deploy 42',
+          alerts: ['Deploy failed'],
+        },
+      },
+    ]);
+    expect(JSON.stringify(detail)).not.toContain('Sensitive page snapshot');
+  });
+
+  it('strips the snapshot of a queued message page', () => {
+    const queued = toChatQueuedMessage({
+      id: 'q1',
+      position: 1,
+      text: 'next',
+      attachments: [],
+      page: { path: '/acme/deploys/42', snapshot: 'Sensitive page snapshot' },
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    } as unknown as QueuedMessage);
+    expect(queued.page).toEqual({ path: '/acme/deploys/42' });
+    expect(JSON.stringify(queued)).not.toContain('Sensitive page snapshot');
   });
 });

@@ -36,6 +36,7 @@ import type {
   ChatModelInputList,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { toChatModelInputList } from '../presenters/modelInputs';
+import { toChatItem } from '../presenters/session';
 import { UiMessageStreamPresenter } from '../presenters/uiMessageStream';
 import { afterSeqQuery } from '../schemas/fields';
 import {
@@ -177,15 +178,17 @@ export class RunsController {
       insertMessageBody,
       body,
     );
-    return this.useCases.insertMessage.execute({
-      principal,
-      sessionId,
-      runId,
-      text,
-      ...(attachmentIds && { attachmentIds }),
-      ...(page && { page }),
-      ...(references && { references }),
-    });
+    return toChatItem(
+      await this.useCases.insertMessage.execute({
+        principal,
+        sessionId,
+        runId,
+        text,
+        ...(attachmentIds && { attachmentIds }),
+        ...(page && { page }),
+        ...(references && { references }),
+      }),
+    );
   }
 
   /** `POST /sessions/:id/queue/resume`: false when there is nothing to send. */

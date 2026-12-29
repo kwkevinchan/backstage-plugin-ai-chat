@@ -46,7 +46,6 @@ export interface BuildApprovalPageContextOptions {
 export interface BuildMessagePageContextOptions
   extends BuildApprovalPageContextOptions {
   current: ChatPageContext;
-  tools: Readonly<Record<string, unknown>>;
 }
 
 /** The page is read only when the backend asks for it, and never on the chat page. */
@@ -85,7 +84,6 @@ function describePage(
       allowedQueryParams(route, options.search),
       hook.params,
     ),
-    routeActions: route?.actions,
   };
 }
 
@@ -93,10 +91,9 @@ function describePage(
 function capturePage(
   options: BuildApprovalPageContextOptions,
   { hook, params }: ReturnType<typeof describePage>,
-  mode: 'full' | 'lightweight',
 ): Partial<ChatPageContext> {
   const captured = options.serialize({
-    mode,
+    mode: 'full',
     maxChars:
       options.inputConfig?.pageSnapshot?.maxChars ??
       DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
@@ -115,32 +112,25 @@ function capturePage(
 }
 
 /**
- * Enriches the outgoing `ChatPageContext` at send / insert / queue time.
+ * Enriches the outgoing `ChatPageContext` at send / insert / queue time. The
+ * full page is read on every route: the model gets the page card only, and the
+ * snapshot is kept with the message for `read_current_page`.
  *
  * Precedence: plugin hook (`useAiChatPageContext`) > `aiChat.pageContext.routes`
- * > built-in route rules > DOM fallback snapshot.
+ * > built-in route rules.
  */
 export function buildMessagePageContext(
   options: BuildMessagePageContextOptions,
 ): ChatPageContext {
-  const { current, tools } = options;
+  const { current } = options;
   if (!canCapture(options, current)) return current;
-  const page = describePage(options, current);
-  const candidateActions = page.hook.actions ?? page.routeActions ?? [];
-  const hasAvailableAction = candidateActions.some(actionId =>
-    Object.prototype.hasOwnProperty.call(tools, actionId),
-  );
-  const added = capturePage(
-    options,
-    page,
-    hasAvailableAction || page.hook.data !== undefined ? 'lightweight' : 'full',
-  );
+  const added = capturePage(options, describePage(options, current));
   return Object.keys(added).length > 0 ? { ...current, ...added } : current;
 }
 
 /**
  * Captures a fresh full DOM snapshot plus active plugin hook state right when
- * the user approves a `read_current_page` tool call.
+ * the user approves a `read_current_page` tool call (policy `ask`).
  *
  * Returns `undefined` when `pageSnapshot.enabled` is not true or when the user
  * is on the standalone AI Chat route (`isOnChatRootPath`), so AI Chat DOM is
@@ -155,7 +145,7 @@ export function buildApprovalPageContext(
   // The call reads the page itself, so it offers no other actions for it.
   // When a full snapshot was captured, it already includes alerts and dialogs;
   // omit the duplicate arrays so approval and tool_result payloads stay compact.
-  const { actions: _actions, ...added } = capturePage(options, page, 'full');
+  const { actions: _actions, ...added } = capturePage(options, page);
   if (added.snapshot) {
     delete added.alerts;
     delete added.dialogs;

@@ -248,7 +248,7 @@ describe('SessionView current page snapshot capture', () => {
     expect(sent.page).toBeUndefined();
   });
 
-  it('skips full DOM scan and forwards only whitelisted queryParams when a matched route action is available in session tools', async () => {
+  it('sends the full snapshot and only whitelisted queryParams when a matched route action is available in session tools', async () => {
     document.title = 'Acme Deploy 42';
     const api = mockApi({
       getInputConfig: jest.fn(async () => ({
@@ -290,9 +290,7 @@ describe('SessionView current page snapshot capture', () => {
         <main>
           <h1>Deploy 42</h1>
           <div role="alert">Rollout failed: CrashLoopBackOff</div>
-          <p>
-            Large main body content that should be skipped in lightweight mode
-          </p>
+          <p>Large main body content</p>
         </main>
         <div role="dialog">Error details dialog</div>
         <aside data-ai-chat-root="true">
@@ -327,13 +325,13 @@ describe('SessionView current page snapshot capture', () => {
       params: { env: 'prod', tab: 'logs' },
       alerts: ['Rollout failed: CrashLoopBackOff'],
       dialogs: ['Error details dialog'],
+      snapshot: expect.stringContaining('Large main body content'),
     });
-    expect(sent.page.snapshot).toBeUndefined();
     expect(sent.page.params).not.toHaveProperty('token');
     expect(sent.page.params).not.toHaveProperty('bad');
   });
 
-  it('falls back to full DOM snapshot when none of the matched route actions are available in session tools', async () => {
+  it('sends the full DOM snapshot when no route action is available in session tools', async () => {
     document.title = 'Payments — Catalog';
     const api = mockApi({
       getInputConfig: jest.fn(async () => ({
@@ -392,7 +390,7 @@ describe('SessionView current page snapshot capture', () => {
     expect(sent.page.alerts).toBeUndefined();
   });
 
-  it('evaluates lazy useAiChatPageContext callback only on Send, overrides route rules, and skips full DOM scan when data is provided', async () => {
+  it('evaluates lazy useAiChatPageContext callback only on Send, overrides route rules, and keeps the snapshot beside its data', async () => {
     document.title = 'Deploy Wizard';
     const pageContextStore = createAiChatPageContextStore();
     const evaluateHook = jest.fn();
@@ -418,7 +416,7 @@ describe('SessionView current page snapshot capture', () => {
             Update draft
           </button>
           <div role="alert">Missing canary percentage</div>
-          <p>Large main body skipped in lightweight mode</p>
+          <p>Large main body content</p>
         </main>
       );
     }
@@ -495,11 +493,11 @@ describe('SessionView current page snapshot capture', () => {
       actions: ['acme:deploy-wizard'],
       alerts: ['Missing canary percentage'],
       data: { draft: 'updated-draft', raw: 'oknul', self: '[circular]' },
+      snapshot: expect.stringContaining('Large main body content'),
     });
-    expect(sent.page.snapshot).toBeUndefined();
   });
 
-  it('falls back to full DOM snapshot when hook overrides actions with unavailable tools and provides no data', async () => {
+  it('sends the full DOM snapshot when hook overrides actions with unavailable tools and provides no data', async () => {
     document.title = 'Custom Inspector';
     const pageContextStore = createAiChatPageContextStore();
 

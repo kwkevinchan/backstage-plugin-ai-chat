@@ -107,6 +107,7 @@ export function toSegments(
   currentTurnAfterSeq?: number,
   prompts?: PromptOverrides,
   boundaryNonce?: string,
+  canReadCurrentPage?: boolean,
 ): Segment[] {
   const lookup = lookupOf(items);
   const segments: Segment[] = [];
@@ -196,6 +197,7 @@ export function toSegments(
             Boolean(item.references && item.references.length > 0),
             prompts,
             boundaryNonce,
+            canReadCurrentPage,
           );
         if (page) lastPageKey = page.key;
         segments.push({

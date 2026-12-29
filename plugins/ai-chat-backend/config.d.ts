@@ -496,9 +496,9 @@ export interface Config {
         defaultKinds?: string[];
       };
       /**
-       * Automatic visible page outline capture attached to the Current page
-       * reference when sending, inserting, or queueing a message outside AI
-       * Chat's own routes.
+       * Automatic visible page outline capture stored with a message sent,
+       * inserted, or queued outside AI Chat's own routes. The model gets the
+       * page card only and reads the outline with `read_current_page`.
        */
       pageSnapshot?: {
         /**
@@ -1874,8 +1874,9 @@ export interface Config {
       maxLoadedTools?: number;
     };
     /**
-     * Route rules for lightweight current-page context cards
-     * (`aiChat.pageContext`).
+     * Route rules that add a label, query parameters and tools to the page card
+     * of a path (`aiChat.pageContext`). They do not decide whether the page
+     * outline is captured.
      */
     pageContext?: {
       /**

@@ -21,7 +21,6 @@ import { appTreeApiRef } from '@backstage/frontend-plugin-api';
 import type {
   ChatInputConfig,
   ChatPageContext,
-  ChatTool,
   PortalSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { aiChatPageContextApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
@@ -44,10 +43,8 @@ export function usePageCapture(options: {
   page: ChatPageContext | undefined;
   chatRootPath: string;
   inputConfig: ChatInputConfig | undefined;
-  /** The tools of the session by id. */
-  tools: Record<string, ChatTool>;
 }) {
-  const { page, chatRootPath, inputConfig, tools } = options;
+  const { page, chatRootPath, inputConfig } = options;
   const location = useLocation();
   const apis = useApiHolder();
   const pageContextApi = apis.get(aiChatPageContextApiRef);
@@ -58,11 +55,10 @@ export function usePageCapture(options: {
         search: location.search,
         chatRootPath,
         inputConfig,
-        tools,
         getHookContribution: () => pageContextApi?.getCurrent(),
         serialize: serializeCurrentPage,
       }),
-    [chatRootPath, inputConfig, location.search, pageContextApi, tools],
+    [chatRootPath, inputConfig, location.search, pageContextApi],
   );
   const prepareApprovalPage = useCallback(
     (): ChatPageContext | undefined =>

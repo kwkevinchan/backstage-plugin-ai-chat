@@ -582,7 +582,6 @@ describe('ForkSession', () => {
       expect(second.page).toEqual({
         path: '/catalog/default/component/public-svc',
         entityRef: 'component:default/public-svc',
-        snapshot: 'Public service page snapshot',
       });
     });
 

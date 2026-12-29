@@ -83,7 +83,9 @@ function currentPageOutput(
   boundaryNonce?: string,
 ): unknown {
   if (isCapturedPage(output)) {
-    return pageText(output.page, prompts, boundaryNonce);
+    return pageText(output.page, prompts, boundaryNonce, {
+      includeSnapshot: true,
+    });
   }
   if (isUnavailablePage(output)) return output;
   if (output === undefined) return undefined;

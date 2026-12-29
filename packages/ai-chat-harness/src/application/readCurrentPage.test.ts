@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { decidePolicy } from '../domain';
+import { decidePolicy, modelInputOfRecord } from '../domain';
 import { tool } from '../domain/__testUtils__/items';
 import { callTool, say, type FakeTool } from '../testing';
 import { kit } from './__testUtils__/kit';
@@ -39,19 +39,25 @@ async function executeLoop(
   }
 }
 
+/** A run whose policy asks before `read_current_page`. */
+const ASK: Partial<AdvanceRunRequest> = {
+  readCurrentPageEnabled: true,
+  policy: { byTool: { [READ_CURRENT_PAGE_TOOL_ID]: 'ask' } },
+};
+
 const spoof: FakeTool = {
   descriptor: tool({ id: READ_CURRENT_PAGE_TOOL_ID, readOnly: true }),
   execute: () => ({ status: 'ok', output: 'spoofed' }),
 };
 
 describe('built-in read_current_page tool', () => {
-  it('forces ask in decidePolicy even when policy sets allow, and honors deny', () => {
+  it('is read-only, so decidePolicy allows it unless the policy says ask or deny', () => {
     const desc = readCurrentPageDescriptor();
     expect(desc.id).toBe(READ_CURRENT_PAGE_TOOL_ID);
-    expect(desc.readOnly).toBe(false);
-    expect(decidePolicy(desc, {})).toBe('ask');
+    expect(desc.readOnly).toBe(true);
+    expect(decidePolicy(desc, {})).toBe('allow');
     expect(
-      decidePolicy(desc, { byTool: { [READ_CURRENT_PAGE_TOOL_ID]: 'allow' } }),
+      decidePolicy(desc, { byTool: { [READ_CURRENT_PAGE_TOOL_ID]: 'ask' } }),
     ).toBe('ask');
     expect(
       decidePolicy(desc, { byTool: { [READ_CURRENT_PAGE_TOOL_ID]: 'deny' } }),
@@ -79,6 +85,105 @@ describe('built-in read_current_page tool', () => {
     expect(offered).toEqual(readCurrentPageDescriptor());
   });
 
+  it('reads the snapshot of the last user message without approval by default', async () => {
+    const t = await kit({
+      script: [
+        [callTool('m1', READ_CURRENT_PAGE_TOOL_ID, {})],
+        [say('Read it')],
+      ],
+      log: [
+        {
+          kind: 'user_message',
+          text: 'What is on my screen?',
+          page: {
+            path: '/acme/deploys/42',
+            snapshot: 'Status: Degraded',
+            alerts: ['Canary failed'],
+          },
+        },
+      ],
+    });
+
+    const outcome = await executeLoop(t, {
+      readCurrentPageEnabled: true,
+      boundaryNonce: 'a1b2c3d4e5f6',
+    });
+    expect(outcome.status).toBe('completed');
+
+    expect(t.model.inputs[0].messages[0].content).not.toContain(
+      'Status: Degraded',
+    );
+    const toolMsg = t.model.inputs[1].messages.find(m => m.role === 'tool')!;
+    const parsed = JSON.parse(toolMsg.content);
+    expect(parsed.output).toContain(
+      '<current_page_snapshot nonce="a1b2c3d4e5f6">',
+    );
+    expect(parsed.output).toContain('Status: Degraded');
+    const result = (await t.read()).find(item => item.kind === 'tool_result');
+    expect(result?.kind === 'tool_result' && result.output).toEqual({
+      captured: true,
+      page: { path: '/acme/deploys/42', snapshot: 'Status: Degraded' },
+    });
+  });
+
+  it('names read_current_page in the page card only while the policy offers it', async () => {
+    const log = [
+      {
+        kind: 'user_message' as const,
+        text: 'What is on my screen?',
+        page: { path: '/acme/deploys/42', snapshot: 'Status: Degraded' },
+      },
+    ];
+    for (const [policy, hinted] of [
+      [undefined, true],
+      ['deny', false],
+    ] as const) {
+      const t = await kit({ script: [[say('ok')]], log });
+      await executeLoop(t, {
+        readCurrentPageEnabled: true,
+        ...(policy && {
+          policy: { byTool: { [READ_CURRENT_PAGE_TOOL_ID]: policy } },
+        }),
+      });
+
+      const sent = t.model.inputs[0];
+      expect(
+        String(sent.messages[0].content).includes('call read_current_page'),
+      ).toBe(hinted);
+      // "What the model saw" rebuilds the same message.
+      expect(
+        modelInputOfRecord(await t.read(), t.modelInputs.records[0].input),
+      ).toEqual(sent);
+    }
+  });
+
+  it('returns unavailable when the last user message has no snapshot or data', async () => {
+    const t = await kit({
+      script: [[callTool('m1', READ_CURRENT_PAGE_TOOL_ID, {})], [say('none')]],
+      log: [
+        {
+          kind: 'user_message',
+          text: 'Earlier',
+          page: { path: '/catalog', snapshot: 'Old screen' },
+        },
+        { kind: 'agent_message', text: 'ok' },
+        {
+          kind: 'user_message',
+          text: 'Now from the chat page',
+          page: { path: '/ai-chat' },
+        },
+      ],
+    });
+
+    await executeLoop(t, { readCurrentPageEnabled: true });
+
+    const result = (await t.read()).find(item => item.kind === 'tool_result');
+    expect(result?.kind === 'tool_result' && result.output).toEqual({
+      captured: false,
+      message: READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
+    });
+  });
+
   it('pauses for approval, isolates concurrent callIds, frames captured pages with boundaryNonce, and returns a neutral message when unavailable', async () => {
     const t = await kit({
       script: [
@@ -96,7 +201,7 @@ describe('built-in read_current_page tool', () => {
 
     const first = await executeLoop(t, {
       readCurrentPageEnabled: true,
-      policy: { byTool: { [READ_CURRENT_PAGE_TOOL_ID]: 'allow' } },
+      policy: { byTool: { [READ_CURRENT_PAGE_TOOL_ID]: 'ask' } },
       boundaryNonce: 'a1b2c3d4e5f6',
     });
     expect(first.status).toBe('waiting_approval');
@@ -181,7 +286,7 @@ describe('built-in read_current_page tool', () => {
         [say('saw both')],
       ],
     });
-    const first = await executeLoop(t, { readCurrentPageEnabled: true });
+    const first = await executeLoop(t, ASK);
     expect(first.status).toBe('waiting_approval');
     const callId = (await t.read()).find(i => i.kind === 'tool_call')!.callId;
 
@@ -237,7 +342,7 @@ describe('built-in read_current_page tool', () => {
         },
       },
     });
-    const first = await executeLoop(t, { readCurrentPageEnabled: true });
+    const first = await executeLoop(t, ASK);
     expect(first.status).toBe('waiting_approval');
     const callId = (await t.read()).find(i => i.kind === 'tool_call')!.callId;
 
@@ -276,7 +381,7 @@ describe('built-in read_current_page tool', () => {
         [say('disabled now')],
       ],
     });
-    const first = await executeLoop(t, { readCurrentPageEnabled: true });
+    const first = await executeLoop(t, ASK);
     expect(first.status).toBe('waiting_approval');
     const callId = (await t.read()).find(i => i.kind === 'tool_call')!.callId;
 
@@ -310,7 +415,7 @@ describe('built-in read_current_page tool', () => {
         },
       },
     });
-    const first = await executeLoop(t, { readCurrentPageEnabled: true });
+    const first = await executeLoop(t, ASK);
     expect(first.status).toBe('waiting_approval');
     const callId = (await t.read()).find(i => i.kind === 'tool_call')!.callId;
 
@@ -335,7 +440,7 @@ describe('built-in read_current_page tool', () => {
     const withSnapshot = await kit({
       script: [[callTool('m1', READ_CURRENT_PAGE_TOOL_ID, {})], [say('done')]],
     });
-    await executeLoop(withSnapshot, { readCurrentPageEnabled: true });
+    await executeLoop(withSnapshot, ASK);
     const callId1 = (await withSnapshot.read()).find(
       i => i.kind === 'tool_call',
     )!.callId;
@@ -369,7 +474,7 @@ describe('built-in read_current_page tool', () => {
     const withoutSnapshot = await kit({
       script: [[callTool('m1', READ_CURRENT_PAGE_TOOL_ID, {})], [say('done')]],
     });
-    await executeLoop(withoutSnapshot, { readCurrentPageEnabled: true });
+    await executeLoop(withoutSnapshot, ASK);
     const callId2 = (await withoutSnapshot.read()).find(
       i => i.kind === 'tool_call',
     )!.callId;

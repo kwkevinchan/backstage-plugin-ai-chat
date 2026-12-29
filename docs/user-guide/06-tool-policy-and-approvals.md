@@ -56,6 +56,7 @@ Decide what happens when the model calls a tool: the tool runs at once, waits fo
    - If a value is not `allow`, `ask`, or `deny`, the backend stops at startup with `aiChat.policy.<key> must be allow, ask or deny`.
    - A tool that is not in the list follows the "No tool policy" column of step 1.
    - The built-in tools `load_skill`, `update_plan` and `describe_portal` also follow the tool policy. `describe_portal` is read-only and runs without approval unless you set `ask` or `deny`. With `ask`, the answer after the approval has only the default pages: see [Portal Description](../reference/security.md#portal-description).
+   - The built-in `read_current_page` tool is read-only too: it runs without approval and reads the page outline stored with the message. Set `ask` to get an approval card and a new capture, or `deny` to hide it: see [Page Context](../reference/security.md#page-context-and-read_current_page).
 
 3. To limit writes, set `aiChat.writesPerMinute`:
 

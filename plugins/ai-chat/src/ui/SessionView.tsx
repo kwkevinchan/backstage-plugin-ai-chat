@@ -201,7 +201,7 @@ export function SessionView(props: SessionViewProps) {
     `${settings.toolsKey}#mcp:${mcpServers.toolsRevision}`,
   );
   const { prepareMessagePage, prepareApprovalPage, getPortal } = usePageCapture(
-    { page, chatRootPath, inputConfig, tools },
+    { page, chatRootPath, inputConfig },
   );
   const chat = useSessionChat({
     api,

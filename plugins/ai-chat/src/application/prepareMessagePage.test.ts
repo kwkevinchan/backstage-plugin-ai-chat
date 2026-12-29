@@ -45,7 +45,6 @@ const optionsOf = (extra: object = {}) => ({
   search: '?branch=main&secret=x',
   chatRootPath: '/ai-chat',
   inputConfig,
-  tools: {},
   serialize: jest.fn(() => captured),
   ...extra,
 });
@@ -72,11 +71,14 @@ describe('the page of a message', () => {
     });
   });
 
-  it('is light when an action of the route is available', () => {
-    const options = optionsOf({ tools: { 'ci:get-build': {} } });
-    buildMessagePageContext(options);
+  it('reads the full page on a route with no rule', () => {
+    const options = optionsOf({ current: { path: '/temporal' } });
+    expect(buildMessagePageContext(options)).toEqual({
+      path: '/temporal',
+      ...captured,
+    });
     expect(options.serialize).toHaveBeenCalledWith({
-      mode: 'lightweight',
+      mode: 'full',
       maxChars: 900,
     });
   });
@@ -93,7 +95,7 @@ describe('the page of a message', () => {
       data: { attempt: 2 },
     });
     expect(options.serialize).toHaveBeenCalledWith({
-      mode: 'lightweight',
+      mode: 'full',
       maxChars: 900,
     });
   });

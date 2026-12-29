@@ -190,8 +190,13 @@ describe('the routes of the inserted messages and the queue', () => {
         JANE,
         request(b.app).post(`/sessions/${id}/runs/${runId}/messages`),
       )
-        .send({ text: 'use staging', page: { path: '/catalog/x' } })
+        .send({
+          text: 'use staging',
+          page: { path: '/catalog/x', snapshot: 'Screen of the owner' },
+        })
         .expect(201);
+      // The snapshot is stored for `read_current_page`, never answered.
+      expect(res.body.page).not.toHaveProperty('snapshot');
       expect(res.body).toMatchObject({
         kind: 'user_message',
         text: 'use staging',
