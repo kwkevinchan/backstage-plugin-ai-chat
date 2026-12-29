@@ -33,7 +33,7 @@ import {
   type BackgroundTaskFilter,
   type BackgroundTasksState,
 } from '../application/useBackgroundTasks';
-import { buildWorkflowUiUrl } from './DelegationsPanel';
+import { buildWorkflowUiUrl, ChildApprovalNotice } from './DelegationsPanel';
 import { formatDuration, formatTime } from './formatTime';
 import { isUnhandledEscape } from './overlays';
 import { cx } from './styles';
@@ -122,10 +122,12 @@ function workflowLinkOf(
 function Actions({
   item,
   tasks,
+  workflowUiBaseUrl,
   tokenExchangeEnabled,
 }: {
   item: BackgroundTaskItem;
   tasks: BackgroundTasksState;
+  workflowUiBaseUrl?: string;
   tokenExchangeEnabled?: boolean;
 }) {
   const busy = tasks.busyKey !== undefined;
@@ -191,18 +193,25 @@ function Actions({
         </div>
       );
     }
-    if (item.status !== 'running') return null;
+    const waitsForChild = Boolean(item.delegation.waitingForChildApproval);
+    if (item.status !== 'running' && !waitsForChild) return null;
     return (
-      <div className={cx('delegation-chain-actions')}>
-        <Button
-          variant="tertiary"
-          size="small"
-          isDisabled={busy}
-          onPress={() => void tasks.stop(item)}
-        >
-          Stop
-        </Button>
-      </div>
+      <>
+        <ChildApprovalNotice
+          delegation={item.delegation}
+          workflowUiBaseUrl={workflowUiBaseUrl}
+        />
+        <div className={cx('delegation-chain-actions')}>
+          <Button
+            variant="tertiary"
+            size="small"
+            isDisabled={busy}
+            onPress={() => void tasks.stop(item)}
+          >
+            Stop
+          </Button>
+        </div>
+      </>
     );
   }
   const reauth = tokenExchangeEnabled && item.asyncTask.reauthRequired === true;
@@ -406,6 +415,7 @@ export function BackgroundTasksDialog(props: BackgroundTasksDialogProps) {
                     <Actions
                       item={item}
                       tasks={tasks}
+                      workflowUiBaseUrl={workflowUiBaseUrl}
                       tokenExchangeEnabled={tokenExchangeEnabled}
                     />
                   </li>

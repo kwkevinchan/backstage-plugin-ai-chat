@@ -161,6 +161,18 @@ export interface DelegationPendingApprovalSnapshot {
 }
 
 /**
+ * Child workflow of a delegation that waits for an approval of its own.
+ *
+ * @public
+ */
+export interface DelegationChildApprovalSnapshot {
+  workflowId: string;
+  runId?: string;
+  workflowType?: string;
+  namespace?: string;
+}
+
+/**
  * Step execution outcome reported by a delegation workflow.
  *
  * @public
@@ -231,6 +243,7 @@ export interface DelegationWorkflowStatusSnapshot {
   sessionId?: string;
   queuedForQuota: boolean;
   waitingForApproval?: DelegationPendingApprovalSnapshot;
+  waitingForChildApproval?: DelegationChildApprovalSnapshot;
   currentStepIndex: number;
   totalSteps: number;
   completedSteps: number;

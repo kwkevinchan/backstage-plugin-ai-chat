@@ -161,6 +161,9 @@ export function toPublicSummary(
           },
         }
       : {}),
+    ...(live?.waitingForChildApproval
+      ? { waitingForChildApproval: { ...live.waitingForChildApproval } }
+      : {}),
     ...stepProgress(plan, live?.status ?? record.status, live, record),
     currentStepIndex: live?.currentStepIndex ?? record.currentStepIndex ?? 0,
     totalSteps,

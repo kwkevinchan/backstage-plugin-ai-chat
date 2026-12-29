@@ -303,6 +303,49 @@ describe('BackgroundTasksDialog', () => {
     open.mockRestore();
   });
 
+  it('links to the child workflow that waits for approval and can stop', async () => {
+    const api = taskApi();
+    (api.listBackgroundTasks as jest.Mock).mockResolvedValue({
+      ...list,
+      items: [
+        {
+          ...base,
+          kind: 'delegation',
+          id: 'del-child',
+          title: 'Fix the bug',
+          status: 'waiting_approval',
+          delegation: {
+            ...delegation,
+            id: 'del-child',
+            status: 'waiting_approval',
+            waitingForChildApproval: {
+              workflowId: 'child-wf',
+              runId: 'child-run',
+              workflowType: 'codeAgentWorkflow',
+            },
+          },
+        },
+      ],
+    });
+    await renderPage(api, '/ai-chat');
+    await openView();
+    await screen.findByText('Fix the bug');
+
+    expect(
+      row('del-child').getByRole('link', { name: 'Review & approve' }),
+    ).toHaveAttribute(
+      'href',
+      'https://temporal.example/namespaces/default/workflows/child-wf/child-run',
+    );
+    expect(
+      row('del-child').queryByRole('button', { name: 'Approve step' }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      row('del-child').getByRole('button', { name: 'Stop' }),
+    );
+    expect(api.stopDelegation).toHaveBeenCalledWith('s-9', 'del-child');
+  });
+
   it('closes on Escape without leaving fullscreen', async () => {
     await renderPage(taskApi(), '/ai-chat');
     await userEvent.click(

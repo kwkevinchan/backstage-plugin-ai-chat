@@ -386,6 +386,8 @@ export interface ChatDelegationSummary {
   // (undocumented)
   waitingForApproval?: DelegationPendingApproval;
   // (undocumented)
+  waitingForChildApproval?: DelegationChildApproval;
+  // (undocumented)
   workflowId: string;
   // (undocumented)
   workspaceId?: string;
@@ -1139,6 +1141,18 @@ export interface DelegationBudget {
 
 // @public
 export type DelegationBudgetLimit = number | 'unlimited';
+
+// @public
+export interface DelegationChildApproval {
+  // (undocumented)
+  namespace?: string;
+  // (undocumented)
+  runId?: string;
+  // (undocumented)
+  workflowId: string;
+  // (undocumented)
+  workflowType?: string;
+}
 
 // @public
 export interface DelegationDraft {

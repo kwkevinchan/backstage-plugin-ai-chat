@@ -125,6 +125,27 @@ describe('toPublicSummary step progress', () => {
     );
   });
 
+  it('passes on the child approval and marks the current step as waiting', () => {
+    const waitingForChildApproval = {
+      workflowId: 'child-1',
+      runId: 'child-run-1',
+      workflowType: 'codeAgentWorkflow',
+      namespace: 'default',
+    };
+    const summary = toPublicSummary(
+      record,
+      live({ status: 'waiting_approval', waitingForChildApproval }),
+      plan,
+    );
+    expect(summary.waitingForChildApproval).toEqual(waitingForChildApproval);
+    expect(summary.waitingForApproval).toBeUndefined();
+    expect(summary.steps?.map(step => step.status)).toEqual([
+      'completed',
+      'waiting_approval',
+      'pending',
+    ]);
+  });
+
   it.each(['failed', 'timed_out', 'expired'] as const)(
     'marks the current step failed when the delegation is %s',
     status => {

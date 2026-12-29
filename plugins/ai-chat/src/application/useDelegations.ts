@@ -197,6 +197,7 @@ export function useDelegations(options: {
   const hasActive = delegations.some(
     d =>
       d.status === 'running' ||
+      (d.status === 'waiting_approval' && Boolean(d.waitingForChildApproval)) ||
       (d.status === 'completed' && !d.reportDeliveredAt),
   );
 

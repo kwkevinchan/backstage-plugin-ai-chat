@@ -36,11 +36,30 @@ export interface TemporalClientLike {
       workflowId: string;
       firstExecutionRunId: string;
     }>;
-    getHandle(workflowId: string): {
+    getHandle(
+      workflowId: string,
+      runId?: string,
+    ): {
       query<T>(queryName: string): Promise<T>;
       describe?(): Promise<{
         status?: {
           name?: string;
+        };
+        raw?: {
+          pendingChildren?: Array<{
+            workflowId?: string | null;
+            runId?: string | null;
+            workflowTypeName?: string | null;
+          }> | null;
+        };
+        searchAttributes?: Record<string, unknown>;
+        typedSearchAttributes?: {
+          getAll(): Array<{
+            key: {
+              name: string;
+            };
+            value: unknown;
+          }>;
         };
       }>;
       executeUpdate<T>(
