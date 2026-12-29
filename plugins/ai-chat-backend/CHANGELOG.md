@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- 6f9de0a: The model now gets a light page card on every route. The page outline is stored with the message and read on demand by `read_current_page`, which is read-only and runs without approval by default. `aiChat.pageContext.routes` only adds information to the card. Set `aiChat.policy.read_current_page: ask` to get the approval card and a new capture back.
+
 - 0039648: Fixes to external A2A agents:
 
   - After a user authorizes, the chat sends their question again when the agent

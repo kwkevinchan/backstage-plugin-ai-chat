@@ -4,6 +4,17 @@
 
 ### Patch Changes
 
+- 0e00045: The knowledge module now indexes TechDocs only by default.
+
+  **Upgrade note:** the new `aiChat.knowledge.sources` setting defaults to `['techdocs']`. The first complete sync after the upgrade deletes previously indexed Catalog entity documents. To keep them, set `aiChat.knowledge.sources: [techdocs, catalog]`. With the `catalog` source, only `Component`, `API`, `System`, `Domain`, and `Resource` entities are indexed unless `aiChat.knowledge.catalog.kinds` says otherwise.
+
+  Also:
+
+  - `aiChat.knowledge.embedding: false` turns vectors off for this module without reusing `aiChat.embedding`.
+  - `aiChat.knowledge.embedding.sources` limits vectors to some of the indexed sources.
+  - Changed documents are written in batches, so one embeddings request carries many documents.
+  - On HTTP 429 the sync stops for that run and deletes nothing.
+
 - 0a5c180: Fix several defects:
 
   - The memory module starts with an embedding of more than 2000 dimensions. It creates no HNSW index then, and compares the vectors exactly.

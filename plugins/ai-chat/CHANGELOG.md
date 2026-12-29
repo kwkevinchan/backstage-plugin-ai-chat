@@ -4,6 +4,10 @@
 
 ### Patch Changes
 
+- 6f9de0a: The model now gets a light page card on every route. The page outline is stored with the message and read on demand by `read_current_page`, which is read-only and runs without approval by default. `aiChat.pageContext.routes` only adds information to the card. Set `aiChat.policy.read_current_page: ask` to get the approval card and a new capture back.
+
+- 785b20f: A host app can change the typography of the chat messages with five CSS custom properties: `--ai-chat-message-font-size`, `--ai-chat-message-line-height`, `--ai-chat-message-letter-spacing`, `--ai-chat-markdown-paragraph-gap`, and `--ai-chat-markdown-inline-code-font-size`. The defaults change too: the line height of the messages is `1.75`, the space around paragraphs is `0.8em`, and inline code is `0.88em` with no vertical padding.
+
 - 2a31af1: Fix four defects.
 
   - `load_tools` counts the tools loaded before a history summary, so it no longer drops them without saying so.
