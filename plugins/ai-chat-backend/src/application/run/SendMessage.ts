@@ -124,6 +124,8 @@ export class SendMessage {
     modelId?: string;
     reasoningEffort?: ReasoningEffort;
     portal?: unknown;
+    /** The language of the app that the message was sent from. */
+    language?: string;
   }): Promise<RunHandle> {
     const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
@@ -175,6 +177,11 @@ export class SendMessage {
         sessionId: session.id,
         runId: run.id,
       });
+      if (input.language !== undefined && input.language !== session.language) {
+        await this.deps.sessions.update(session.id, {
+          language: input.language,
+        });
+      }
       const bound = await this.bindToPage(session, {
         principal: input.principal,
         page,

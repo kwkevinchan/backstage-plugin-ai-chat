@@ -17,12 +17,14 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QuickPrompts } from './QuickPrompts';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 describe('QuickPrompts', () => {
   it('renders nothing when prompts are omitted or empty', () => {
     const onSelect = jest.fn();
     const { container, rerender } = render(
       <QuickPrompts onSelect={onSelect} />,
+      { wrapper: TranslationProvider },
     );
     expect(container).toBeEmptyDOMElement();
 
@@ -58,7 +60,9 @@ describe('QuickPrompts', () => {
       },
     ];
 
-    render(<QuickPrompts prompts={prompts} onSelect={onSelect} />);
+    render(<QuickPrompts prompts={prompts} onSelect={onSelect} />, {
+      wrapper: TranslationProvider,
+    });
 
     const headings = screen.getAllByRole('heading', { level: 3 });
     expect(headings.map(h => h.textContent)).toEqual(['Catalog', 'Workflows']);
@@ -101,6 +105,7 @@ describe('QuickPrompts', () => {
         ]}
         onSelect={onSelect}
       />,
+      { wrapper: TranslationProvider },
     );
 
     const card = screen.getByRole('button', { name: /Find service owner/ });

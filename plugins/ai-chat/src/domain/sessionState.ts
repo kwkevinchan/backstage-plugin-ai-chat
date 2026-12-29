@@ -211,6 +211,18 @@ export function runEndNoticeOfStream(
 }
 
 /**
+ * What a share recipient reads when the run they follow failed. They get no
+ * notice with Retry, only this error.
+ */
+export function sharedRunErrorText(endReason: string | undefined): UiText {
+  return (
+    (endReason ? modelEndText(endReason) : undefined) ?? {
+      say: t => t('runEnd.stoppedShared'),
+    }
+  );
+}
+
+/**
  * The single notice to show at the bottom of the conversation for the last
  * run's outcome (failure or truncation), or `undefined` when the last run
  * ended normally, a run is active, or the viewer is a share recipient.

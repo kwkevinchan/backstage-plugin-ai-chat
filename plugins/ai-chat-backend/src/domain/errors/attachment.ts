@@ -24,6 +24,7 @@ export class UnsupportedAttachmentType extends ChatDomainError {
       `The type ${
         mediaType || '(none)'
       } is not supported. Use PNG, JPEG, WebP or GIF.`,
+      { mediaType: mediaType || '(none)' },
     );
   }
 }
@@ -31,7 +32,9 @@ export class UnsupportedAttachmentType extends ChatDomainError {
 /** The upload is larger than `maxBytes` (IN-02). */
 export class AttachmentTooLarge extends ChatDomainError {
   constructor(maxBytes: number) {
-    super('ATTACHMENT_TOO_LARGE', `An image may be at most ${maxBytes} bytes`);
+    super('ATTACHMENT_TOO_LARGE', `An image may be at most ${maxBytes} bytes`, {
+      maxBytes,
+    });
   }
 }
 
@@ -48,6 +51,7 @@ export class TooManyPendingAttachments extends ChatDomainError {
     super(
       'TOO_MANY_PENDING_ATTACHMENTS',
       `Session ${sessionId} has ${max} images that are in no message yet`,
+      { sessionId, max },
     );
   }
 }
@@ -85,7 +89,9 @@ export class UnknownAttachment extends ChatDomainError {
 /** A message has more images than `maxPerMessage` (IN-01). */
 export class TooManyAttachments extends ChatDomainError {
   constructor(max: number) {
-    super('TOO_MANY_ATTACHMENTS', `A message may have at most ${max} images`);
+    super('TOO_MANY_ATTACHMENTS', `A message may have at most ${max} images`, {
+      max,
+    });
   }
 }
 
@@ -102,6 +108,7 @@ export class TooManyImageBytes extends ChatDomainError {
     super(
       'TOO_MANY_IMAGE_BYTES',
       `The messages of run ${runId} may have ${max} bytes of images in all`,
+      { runId, max },
     );
   }
 }

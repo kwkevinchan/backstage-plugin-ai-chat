@@ -318,11 +318,17 @@ export function limitToolResult(
       : { ...result, output: redacted };
   }
   return {
-    ...result,
+    ...withoutCode(result),
     output: limited.output,
     truncated: true,
     message: limited.message,
   };
+}
+
+/** For a result that gets another message: `code` stands for the first one. */
+function withoutCode(result: ToolOutput): ToolOutput {
+  const { code: _code, params: _params, ...rest } = result;
+  return rest;
 }
 
 /** An output that already sits inside an untrusted boundary: the nonce and the body. */
@@ -371,7 +377,7 @@ function limitWrapped(
     else high = mid - 1;
   }
   return {
-    ...result,
+    ...withoutCode(result),
     output: wrap(low),
     truncated: true,
     message: `The output was cut: the stored output is at most ${maxChars} characters of ${

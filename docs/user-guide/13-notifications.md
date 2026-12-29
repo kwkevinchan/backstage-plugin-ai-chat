@@ -75,6 +75,7 @@ A Run is marked `expired` in these three cases:
 
 - In one scheduled run or one shutdown, one Session gets only one notification.
 - All three end reasons use the same text.
+- The text is in the language of the app when the owner last sent a message in that Session. The chat page sends the language with each message, and the backend keeps it with the Session. For `zh-TW`, the title and the description are in Traditional Chinese. Any other language gets English, and so does a Session that has no language yet, such as one from before this feature. The title of the Session is not translated.
 - When the backend cannot send a notification, it logs `Could not send an expired-run notification`, and does not try again. The result of the Run does not change.
 - At backend shutdown, the notifications wait together with the other end work. When they do not finish in time, the log shows `The expired-run notifications did not finish in <ms> ms at shutdown`.
 - The metric `ai_chat.notification.sent` counts the sent notifications by `result` and `reason`. `reason` is `lease_expired`, `approval_timeout` or `shutdown`. See [Observability](../observability.md).

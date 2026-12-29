@@ -103,6 +103,7 @@ export class RunsController {
       modelId,
       reasoningEffort,
       portal,
+      language,
     } = parse(sendMessageBody, body);
     const handle = await this.useCases.sendMessage.execute({
       principal,
@@ -114,6 +115,7 @@ export class RunsController {
       ...(modelId !== undefined && { modelId }),
       ...(reasoningEffort !== undefined && { reasoningEffort }),
       ...(portal !== undefined && { portal }),
+      ...(language !== undefined && { language }),
     });
     await this.stream(res, handle);
   }

@@ -24,9 +24,9 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                                   | Role                  | API Report                                                           | Exports |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138     |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 139     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 171     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 172     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 92      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 9       |
@@ -88,6 +88,7 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 | `ToolCallItem`         | type      | Tool call record                                                  |
 | `ToolStartedBody`      | type      | Record written before a non-read-only tool runs                   |
 | `ToolResultBody`       | type      | Tool result record                                                |
+| `ToolResultParams`     | type      | Values in the message of a tool result, by name                   |
 | `ToolResultStatus`     | type      | Tool result status                                                |
 | `ToolDeniedReason`     | type      | Reason a tool call was denied                                     |
 | `ApprovalBody`         | type      | User approval or denial of one tool call                          |
@@ -309,6 +310,7 @@ Types, permissions, constants, and functions shared between frontend and backend
 | `ChatExpiredSession`         | interface | Response of `GET /expired-sessions/{id}`                                          |
 | `ChatInputConfig`            | interface | Response of `GET /input-config`                                                   |
 | `ChatQuickPrompt`            | interface | Starter prompt card returned inside `ChatInputConfig.quickPrompts`                |
+| `ChatQuickPromptTranslation` | interface | Texts of a starter prompt card in one language                                    |
 | `ChatModelInfo`              | interface | Sanitized model metadata returned inside `ChatInputConfig.models`                 |
 | `ChatAgentModels`            | interface | Per-agent default and allowed model ids inside `ChatInputConfig.agentModels`      |
 | `ChatReasoningEffort`        | type      | Reasoning effort level (`'low' \| 'medium' \| 'high'`) for reasoning models       |

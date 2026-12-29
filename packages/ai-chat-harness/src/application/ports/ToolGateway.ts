@@ -19,6 +19,7 @@ import type {
   JsonValue,
   ToolCallItem,
   ToolDescriptor,
+  ToolResultParams,
 } from '../../domain';
 
 /**
@@ -69,6 +70,10 @@ export type ToolOutput = {
   output?: JsonValue;
   truncated?: boolean;
   message?: string;
+  /** Tells apart the fixed texts of `message`, for a client with its own text. */
+  code?: string;
+  /** The values in `message` that go with `code`. */
+  params?: ToolResultParams;
 };
 
 /**

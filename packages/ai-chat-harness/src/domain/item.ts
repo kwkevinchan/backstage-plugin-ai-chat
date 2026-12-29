@@ -262,6 +262,9 @@ export type ToolDeniedReason =
   | 'user'
   | 'earlier_write_timed_out';
 
+/** The values in the message of a tool result, by name. @public */
+export type ToolResultParams = Record<string, string | number>;
+
 /** @public */
 export type ToolResultBody = {
   kind: 'tool_result';
@@ -272,6 +275,10 @@ export type ToolResultBody = {
   output?: JsonValue;
   truncated?: boolean;
   message?: string;
+  /** Tells apart the fixed texts of `message`, for a client with its own text. */
+  code?: string;
+  /** The values in `message` that go with `code`. */
+  params?: ToolResultParams;
 };
 
 /** @public */

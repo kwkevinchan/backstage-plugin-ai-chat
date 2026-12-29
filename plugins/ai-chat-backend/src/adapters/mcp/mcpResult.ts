@@ -15,7 +15,6 @@
  */
 
 import type { JsonValue, ToolOutput } from '@kwkevinchan/ai-chat-harness';
-import { toolError } from '../tools/toolGuard';
 
 /** Most characters of one result that are read from a server before it is cut. */
 export const MAX_RESULT_CHARS = 1_000_000;
@@ -26,10 +25,16 @@ type ContentPart = {
   resource?: { text?: string };
 };
 
+const REPORTED_ERROR: ToolOutput = {
+  status: 'error',
+  message: 'The tool reported an error.',
+  code: 'tool_reported_error',
+};
+
 /** The output of a tool call, from what the server answered. */
 export function outputFromCall(result: unknown): ToolOutput {
   if (typeof result !== 'object' || result === null || !('content' in result)) {
-    return toolError('The tool reported an error.');
+    return { ...REPORTED_ERROR };
   }
   const body = result as {
     content?: ContentPart[];
@@ -40,11 +45,10 @@ export function outputFromCall(result: unknown): ToolOutput {
   const output = capped.output;
   if (body.isError) {
     return output === undefined
-      ? toolError('The tool reported an error.')
+      ? { ...REPORTED_ERROR }
       : {
-          status: 'error',
+          ...REPORTED_ERROR,
           output,
-          message: 'The tool reported an error.',
         };
   }
   if (output === undefined) return { status: 'ok' };

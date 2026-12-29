@@ -52,7 +52,7 @@ describe('Temporal delegation service & action', () => {
       expect(await h.service.hasActiveDelegation(h.session.id)).toBe(false);
       const goneRec = await h.store.getRecord(delegationId!);
       expect(goneRec?.status).toBe('failed');
-      expect(goneRec?.endReason).toMatch(/not found/i);
+      expect(goneRec?.endReason).toBe('workflow_not_found');
 
       // Workflow closed as completed without finalizing result -> failed.
       await h.db('delegation_records').where({ id: delegationId }).update({
@@ -82,7 +82,7 @@ describe('Temporal delegation service & action', () => {
         principal: owner,
       });
       expect(listed[0].status).toBe('failed');
-      expect(listed[0].endReason).toMatch(/without finalizing/i);
+      expect(listed[0].endReason).toBe('workflow_closed_without_result');
     } finally {
       await h.db.destroy();
     }

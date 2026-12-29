@@ -188,9 +188,7 @@ export async function rejectDraft(
   });
   if (rejected) return;
   const existing = await requireDraftOf(deps, session, input.draftId);
-  throw new DelegationDraftConflict(
-    `Draft ${input.draftId} is no longer awaiting confirmation (${existing.status})`,
-  );
+  throw new DelegationDraftConflict(input.draftId, existing.status);
 }
 
 /** Gives the drafting model what it may know, and returns its plan. */

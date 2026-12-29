@@ -31,6 +31,7 @@ export class RunAlreadyActive extends ChatDomainError {
     super(
       'RUN_ALREADY_ACTIVE',
       `Session ${sessionId} already has a run that has not ended`,
+      { sessionId },
     );
     this.sessionId = sessionId;
   }
@@ -49,6 +50,7 @@ export class ToolCallNotWaiting extends ChatDomainError {
     super(
       'TOOL_CALL_NOT_WAITING',
       `Tool call ${callId} does not wait for a decision`,
+      { callId },
     );
   }
 }
@@ -56,7 +58,9 @@ export class ToolCallNotWaiting extends ChatDomainError {
 /** The run does not wait for an approval (any more). */
 export class RunNotWaiting extends ChatDomainError {
   constructor(runId: string) {
-    super('RUN_NOT_WAITING', `Run ${runId} does not wait for an approval`);
+    super('RUN_NOT_WAITING', `Run ${runId} does not wait for an approval`, {
+      runId,
+    });
   }
 }
 
@@ -69,6 +73,7 @@ export class TooManyActiveRuns extends ChatDomainError {
     super(
       'TOO_MANY_ACTIVE_RUNS',
       `You have ${limit} runs going on. Wait for one to end, or stop one.`,
+      { limit },
     );
   }
 }
@@ -182,6 +187,7 @@ export class TooManyReferences extends ChatDomainError {
     super(
       'TOO_MANY_REFERENCES',
       `A message may have at most ${max} references`,
+      { max },
     );
   }
 }

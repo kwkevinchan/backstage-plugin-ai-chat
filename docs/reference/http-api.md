@@ -45,6 +45,7 @@ Error bodies use the Backstage backend format:
 
 - `error.name` distinguishes causes that share the same HTTP status code. See [Error Names](#error-names).
 - `error.message` is for human readers. Do not depend on its text.
+- `error.code` is optional. It tells apart errors that share a name, such as `RUN_ALREADY_ACTIVE` and `RUN_NOT_WAITING`, for a client that shows its own text. `error.params` has the values in the message, such as `{ "limit": 3 }`.
 
 ### `Retry-After`
 
@@ -487,10 +488,11 @@ Sends a message, starts a Run, and returns a stream.
 
 - Request body: see [Message Body](#message-body). This route also takes:
 
-| Field             | Description                                                                         |
-| ----------------- | ----------------------------------------------------------------------------------- |
-| `modelId`         | Optional model id allowed for the Agent, for this Run. Default: the Session's model |
-| `reasoningEffort` | Optional `low`, `medium`, or `high`, for this Run. `null` is not accepted           |
+| Field             | Description                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelId`         | Optional model id allowed for the Agent, for this Run. Default: the Session's model                                                         |
+| `reasoningEffort` | Optional `low`, `medium`, or `high`, for this Run. `null` is not accepted                                                                   |
+| `language`        | Optional language of the app, such as `zh-TW` (at most 64 characters). The backend keeps it with the Session and writes notifications in it |
 
 - Response 200: stream. See [Streaming Responses](#streaming-responses).
 - Rejected messages are not stored.

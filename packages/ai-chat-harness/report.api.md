@@ -1098,6 +1098,8 @@ export type ToolOutput = {
   output?: JsonValue;
   truncated?: boolean;
   message?: string;
+  code?: string;
+  params?: ToolResultParams;
 };
 
 // @public
@@ -1112,7 +1114,12 @@ export type ToolResultBody = {
   output?: JsonValue;
   truncated?: boolean;
   message?: string;
+  code?: string;
+  params?: ToolResultParams;
 };
+
+// @public
+export type ToolResultParams = Record<string, string | number>;
 
 // @public
 export type ToolResultStatus =

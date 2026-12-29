@@ -24,7 +24,8 @@ import {
   parseAutoApproveDelegationResult,
   parseInformationMissingDelegationResult,
 } from '../domain/delegationResult';
-import { aiChatTranslationRef } from '../translation';
+import { toolErrorText } from '../domain/backendText';
+import { aiChatTranslationRef, type Translate } from '../translation';
 import { cx } from './styles';
 import { ToolCall, ToolCallViewContext } from './ToolCallCard';
 
@@ -137,6 +138,7 @@ export function DelegationAutoApproveCard(
 export const ProposeDelegationSupersededContext = createContext<boolean>(false);
 
 function renderProposeDelegationOutcome(
+  t: Translate,
   props: ToolCallMessagePartProps,
   readOnly?: boolean,
   superseded?: boolean,
@@ -146,7 +148,7 @@ function renderProposeDelegationOutcome(
     return (
       <DelegationDraftNotice
         kind="error"
-        reason={formatDelegationDraftFailureReason(props.result)}
+        reason={formatDelegationDraftFailureReason(toolErrorText(t, props))}
       />
     );
   }
@@ -178,12 +180,14 @@ function renderProposeDelegationOutcome(
  * collapsible work-steps group.
  */
 export function ProposeDelegationToolCall(props: ToolCallMessagePartProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const view = useContext(ToolCallViewContext);
   const superseded = useContext(ProposeDelegationSupersededContext);
   return (
     <>
       <ToolCall {...props} />
       {renderProposeDelegationOutcome(
+        t,
         props,
         view.toolResultsReadOnly,
         superseded,
@@ -197,6 +201,7 @@ export function ProposeDelegationToolCall(props: ToolCallMessagePartProps) {
  * authorization button or no-plan notice visible outside collapsed work steps.
  */
 export function PinnedProposeDelegationResult(props: ToolCallMessagePartProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const view = useContext(ToolCallViewContext);
-  return renderProposeDelegationOutcome(props, view.toolResultsReadOnly);
+  return renderProposeDelegationOutcome(t, props, view.toolResultsReadOnly);
 }

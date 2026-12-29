@@ -41,6 +41,7 @@ export {
   type ToolCallItem,
   type ToolDeniedReason,
   type ToolResultBody,
+  type ToolResultParams,
   type ToolResultStatus,
   type ToolStartedBody,
   type UserMessageBody,

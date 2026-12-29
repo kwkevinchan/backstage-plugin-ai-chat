@@ -51,6 +51,8 @@ export type Session = {
    * copy it. Defaults to false.
    */
   autoApproveDelegation?: boolean;
+  /** The language of the app when the owner last sent a message, when known. */
+  language?: string;
   /** ISO 8601; set when the session is archived. */
   archivedAt?: string;
   createdAt: string;
@@ -87,6 +89,8 @@ export type SessionPatch = {
   autoApproveTasks?: boolean;
   /** Turns auto approval of eligible delegated-run plans on or off. */
   autoApproveDelegation?: boolean;
+  /** The language of the app when the owner sent a message. */
+  language?: string;
 };
 
 /**

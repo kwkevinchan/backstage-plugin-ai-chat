@@ -26,7 +26,11 @@ import { settle } from './abortable';
 import { copyStepContext } from './stepContext';
 
 const HOOK_DENY_REASON = 'Denied by hook.';
-const AFTER_HOOK_ERROR_MESSAGE = 'A hook failed after the tool call.';
+const AFTER_HOOK_ERROR: ToolResult = {
+  status: 'error',
+  message: 'A hook failed after the tool call.',
+  code: 'tool_hook_failed',
+};
 const VALID_RESULT_STATUSES = new Set(['ok', 'error', 'timeout']);
 
 function cloneJson<T>(value: T): T {
@@ -70,17 +74,23 @@ function cloneToolResult(result: ToolResult): ToolResult {
       : {}),
     ...(result.truncated !== undefined ? { truncated: result.truncated } : {}),
     ...(result.message !== undefined ? { message: result.message } : {}),
+    ...(result.code !== undefined ? { code: result.code } : {}),
+    ...(result.params !== undefined
+      ? { params: cloneJson(result.params) }
+      : {}),
   };
 }
 
 function isValidToolResult(value: unknown): value is ToolResult {
   if (!isRecord(value)) return false;
-  const { status, truncated, message } = value;
+  const { status, truncated, message, code, params } = value;
   return (
     typeof status === 'string' &&
     VALID_RESULT_STATUSES.has(status) &&
     (truncated === undefined || typeof truncated === 'boolean') &&
-    (message === undefined || typeof message === 'string')
+    (message === undefined || typeof message === 'string') &&
+    (code === undefined || typeof code === 'string') &&
+    (params === undefined || isRecord(params))
   );
 }
 
@@ -169,7 +179,7 @@ export async function runAfterToolCall(
     current = cloneToolResult(initial);
   } catch {
     // An output that is no JSON (a BigInt, a cycle) cannot be stored.
-    return { status: 'error', message: AFTER_HOOK_ERROR_MESSAGE };
+    return { ...AFTER_HOOK_ERROR };
   }
   for (const hook of list) {
     const input = current;
@@ -178,13 +188,19 @@ export async function runAfterToolCall(
       signal,
     );
     if (settled.aborted || !settled.ok || !isValidToolResult(settled.value)) {
-      return { status: 'error', message: AFTER_HOOK_ERROR_MESSAGE };
+      return { ...AFTER_HOOK_ERROR };
     }
     try {
       current = cloneToolResult(settled.value);
+      // The code stands for the message: a hook that wrote another message and
+      // kept the code would have its message hidden by a translation.
+      if (current.message !== input.message && current.code === input.code) {
+        delete current.code;
+        delete current.params;
+      }
     } catch {
       // An output that is no JSON (a BigInt, a cycle) cannot be stored.
-      return { status: 'error', message: AFTER_HOOK_ERROR_MESSAGE };
+      return { ...AFTER_HOOK_ERROR };
     }
   }
   return current;

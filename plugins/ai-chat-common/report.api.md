@@ -562,6 +562,8 @@ export type ChatItemBody =
       output?: JsonValue;
       truncated?: boolean;
       message?: string;
+      code?: string;
+      params?: Record<string, string | number>;
     }
   | {
       kind: 'plan_update';
@@ -786,6 +788,17 @@ export interface ChatQuickPrompt {
   category?: string;
   description: string;
   prompt: string;
+  title: string;
+  translations?: Record<string, ChatQuickPromptTranslation>;
+}
+
+// @public
+export interface ChatQuickPromptTranslation {
+  category?: string;
+  // (undocumented)
+  description: string;
+  prompt: string;
+  // (undocumented)
   title: string;
 }
 
@@ -1496,6 +1509,7 @@ export interface ResumeChatRunRequest {
 // @public
 export interface SendChatMessageRequest {
   attachmentIds?: string[];
+  language?: string;
   modelId?: string;
   // (undocumented)
   page?: ChatPageContext;

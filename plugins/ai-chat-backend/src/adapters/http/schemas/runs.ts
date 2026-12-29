@@ -21,7 +21,7 @@ import type {
   SendChatMessageRequest,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { z } from 'zod';
-import { requestContract, id, reasoningEffort } from './fields';
+import { requestContract, id, noNulString, reasoningEffort } from './fields';
 import { messageBodyShape, portal, hasTextOrImage } from './message';
 import { page } from './page';
 
@@ -32,6 +32,8 @@ export const sendMessageBody = requestContract<SendChatMessageRequest>()(
       portal,
       modelId: id.optional(),
       reasoningEffort: reasoningEffort.optional(),
+      // Any language: the app may offer more than the backend has texts for.
+      language: noNulString(64).optional(),
     })
     .refine(hasTextOrImage, {
       message: 'must have text or at least one image',

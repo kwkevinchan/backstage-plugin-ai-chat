@@ -20,9 +20,12 @@ import type {
   AiChatToolResult,
   AiChatToolResultsApi,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { toolErrorText } from '../domain/backendText';
 import { EXCALIDRAW_ACTION_IDS } from '../domain/excalidrawSpec';
 import { isBuiltInTool, resultStatusOf } from '../domain/toolResults';
 import type { ToolStatus } from '../domain/toolView';
+import { aiChatTranslationRef } from '../translation';
 import { A2AAuthRequiredToolResult } from './A2AAuthRequiredToolResult';
 import { BinaryArtifactToolResult } from './BinaryArtifactToolResult';
 import { ExcalidrawToolResult } from './ExcalidrawToolResult';
@@ -129,7 +132,10 @@ export function ToolResult({
   toolResults,
   readOnly,
 }: {
-  call: Pick<ToolCallMessagePartProps, 'toolName' | 'args' | 'result'>;
+  call: Pick<
+    ToolCallMessagePartProps,
+    'toolName' | 'args' | 'result' | 'artifact'
+  >;
   /** The status of the call, as its row or card shows it. */
   status: ToolStatus;
   title: string;
@@ -137,6 +143,7 @@ export function ToolResult({
   /** The screen cannot change anything: an expired or a shared session. */
   readOnly?: boolean;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const actionId = call.toolName;
   const resolved = resolveToolResult(actionId, toolResults);
   const Result = resolved?.component;
@@ -158,7 +165,7 @@ export function ToolResult({
           output={status === 'complete' ? call.result : undefined}
           errorText={
             status === 'failed' || status === 'unknown'
-              ? String(call.result)
+              ? toolErrorText(t, call)
               : undefined
           }
         />

@@ -517,6 +517,24 @@ function approvalRequest(call: ToolCallItem): UiMessageChunk {
   };
 }
 
+/** The code of the message of a failed call, as the SDK keeps it on the part. */
+function codeOf(
+  item: Item & { kind: 'tool_result' },
+): Pick<
+  Extract<UiMessageChunk, { type: 'tool-output-error' }>,
+  'toolMetadata'
+> {
+  const code =
+    item.code ??
+    (item.status === 'error' && item.message === undefined
+      ? 'tool_failed'
+      : undefined);
+  if (code === undefined) return {};
+  return {
+    toolMetadata: { code, ...(item.params && { params: item.params }) },
+  };
+}
+
 function toolOutput(item: Item & { kind: 'tool_result' }): UiMessageChunk {
   const toolCallId = item.callId;
   switch (item.status) {
@@ -533,12 +551,14 @@ function toolOutput(item: Item & { kind: 'tool_result' }): UiMessageChunk {
         type: 'tool-output-error',
         toolCallId,
         errorText: item.message ?? 'The tool call timed out.',
+        ...codeOf(item),
       };
     case 'invalid':
       return {
         type: 'tool-output-error',
         toolCallId,
         errorText: item.message ?? 'The input of the tool call is not valid.',
+        ...codeOf(item),
       };
     case 'unknown':
       return {
@@ -551,6 +571,7 @@ function toolOutput(item: Item & { kind: 'tool_result' }): UiMessageChunk {
         type: 'tool-output-error',
         toolCallId,
         errorText: item.message ?? 'The tool call failed.',
+        ...codeOf(item),
       };
   }
 }

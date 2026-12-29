@@ -24,10 +24,41 @@ import type {
 /** The Notifications topic used for AI chat notices. */
 export const AI_CHAT_NOTIFICATION_TOPIC = 'ai-chat';
 
+type NoticeTexts = {
+  title: string;
+  description: string;
+  descriptionOf(sessionTitle: string): string;
+};
+
+const ENGLISH: NoticeTexts = {
+  title: 'AI chat reply interrupted',
+  description:
+    'The response was interrupted. Open the conversation to send your message again.',
+  descriptionOf: sessionTitle =>
+    `The response in "${sessionTitle}" was interrupted. Open the conversation to send your message again.`,
+};
+
+/**
+ * The texts in other languages. The Notifications page shows the text that it
+ * got, so the backend writes it in the language of the reader.
+ */
+const TEXTS = new Map<string, NoticeTexts>([
+  [
+    'zh-TW',
+    {
+      title: 'AI Chat 的回覆中斷了',
+      description: '回覆中斷了。請開啟對話，重新送出你的訊息。',
+      descriptionOf: sessionTitle =>
+        `「${sessionTitle}」裡的回覆中斷了。請開啟對話，重新送出你的訊息。`,
+    },
+  ],
+]);
+
 /**
  * Sends a Backstage notification to the owner of a session when a run ends
  * as `expired` (H-04a). The title and description contain only
- * the session title and link, never conversation content. A send failure is
+ * the session title and link, never conversation content, and are in the
+ * language of the session, or in English without one. A send failure is
  * logged and swallowed so expiring runs is never affected.
  */
 export class BackstageExpiredRunNotifier implements ExpiredRunNotifier {
@@ -37,16 +68,14 @@ export class BackstageExpiredRunNotifier implements ExpiredRunNotifier {
   ) {}
 
   async notifyExpired(notice: ExpiredRunNotice): Promise<boolean> {
+    const texts = TEXTS.get(notice.language ?? '') ?? ENGLISH;
     const title = notice.sessionTitle?.trim();
-    const description = title
-      ? `The response in "${title}" was interrupted. Open the conversation to send your message again.`
-      : 'The response was interrupted. Open the conversation to send your message again.';
     try {
       await this.notifications.send({
         recipients: { type: 'entity', entityRef: notice.ownerRef },
         payload: {
-          title: 'AI chat reply interrupted',
-          description,
+          title: texts.title,
+          description: title ? texts.descriptionOf(title) : texts.description,
           link: notice.link,
           topic: AI_CHAT_NOTIFICATION_TOPIC,
         },

@@ -15,6 +15,7 @@
  */
 
 import type { ChatQuickPrompt } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { useAppLanguage } from '../application/useAppLanguage';
 import { cx } from './styles';
 
 interface PromptGroup {
@@ -38,12 +39,20 @@ function groupQuickPrompts(prompts: readonly ChatQuickPrompt[]): PromptGroup[] {
   return groups;
 }
 
+/** The card with its texts in the language of the app, when it has them. */
+function inLanguage(card: ChatQuickPrompt, language: string): ChatQuickPrompt {
+  const { translations = {}, ...own } = card;
+  return Object.hasOwn(translations, language)
+    ? { ...own, ...translations[language] }
+    : own;
+}
+
 export interface QuickPromptsProps {
   /** Starter prompts configured via `aiChat.quickPrompts`. */
   prompts?: readonly ChatQuickPrompt[];
   /** Disables cards while the first message is being sent. */
   disabled?: boolean;
-  /** Called when the user selects a prompt card. */
+  /** Called with the card as it is shown, when the user selects it. */
   onSelect: (prompt: ChatQuickPrompt) => void;
 }
 
@@ -53,8 +62,11 @@ export interface QuickPromptsProps {
  */
 export function QuickPrompts(props: QuickPromptsProps): JSX.Element | null {
   const { prompts, disabled, onSelect } = props;
+  const language = useAppLanguage();
   if (!prompts || prompts.length === 0) return null;
-  const groups = groupQuickPrompts(prompts);
+  const groups = groupQuickPrompts(
+    prompts.map(card => inLanguage(card, language)),
+  );
 
   return (
     <div className={cx('quick-prompts')} aria-label="Quick prompts">

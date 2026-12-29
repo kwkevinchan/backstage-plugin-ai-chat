@@ -96,7 +96,14 @@ Define multiple Agents under `aiChat.agents`. Give each Agent its own system pro
          description: Ask who owns a component
          prompt: Who owns the component I name, and which system is it part of?
          category: Catalog
+         translations:
+           zh-TW:
+             title: 找負責人
+             description: 問某個元件是誰負責
+             prompt: 我點名的元件是誰負責，它屬於哪個系統？
    ```
+
+   `translations` is optional. Each key is a language of the app, such as `zh-TW`. A user whose app is in that language sees these texts, and selecting the card sends this `prompt`. Any other language shows the texts of the card itself. A language needs `title`, `description`, and `prompt`, with the same lengths, or the backend does not start. Without its own `category`, it keeps the one of the card.
 
    `aiChat.prompts` controls helper prompts and security notices (verbatim defaults are listed in [Built-in Prompts Reference](../reference/built-in-prompts.md)):
 

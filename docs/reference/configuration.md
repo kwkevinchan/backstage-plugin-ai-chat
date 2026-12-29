@@ -316,6 +316,13 @@ aiChat:
       description: Look up who owns a Backstage component and its links.
       prompt: Who owns the payments service and where is its runbook?
       category: Catalog
+      # Optional texts by the language of the app. Each language requires title, description, and prompt
+      # (same lengths); category is optional and defaults to the one above. Default: unset.
+      translations:
+        zh-TW:
+          title: 找服務的負責人
+          description: 查 Backstage 元件的負責人和連結。
+          prompt: payments 服務是誰負責？runbook 在哪裡？
   # Optional overrides and switches for built-in prompts and security notices (see Built-in Prompts Reference).
   # Full prompts (summary, title, delegationDraft): non-empty string, 1-4000 chars.
   # Notice switches (summaryNotice, referencesNotice, pageNotice, toolResultNotice, contextProvidersNotice, skillToolNotice):
@@ -385,7 +392,7 @@ aiChat:
 
 - Images not attached to any message are deleted 24 hours after upload. A cleanup task runs every hour.
 - The cap of 20 on inserted messages matches `RunSupervisor`, which re-checks for inserted messages at most 20 times before ending a Run.
-- `aiChat.quickPrompts` is exposed through `GET /input-config` when non-empty. When omitted or empty, the empty chat page shows no starter cards.
+- `aiChat.quickPrompts` is exposed through `GET /input-config` when non-empty. When omitted or empty, the empty chat page shows no starter cards. A card shows the entry of `translations` for the language of the app, or its own texts when there is none.
 - The seven notice switches under `aiChat.prompts` (`summaryNotice`, `referencesNotice`, `pageNotice`, `toolResultNotice`, `contextProvidersNotice`, `skillToolNotice`, `toolDirectoryNotice`) accept `true` (built-in), a custom string (1–4000 chars), or `false` (disabled). Verbatim built-in texts are listed in [Built-in Prompts Reference](built-in-prompts.md).
 - `aiChat.toolLoading` controls only when tool schemas are sent natively; it never grants permissions or bypasses toolsets, policy, or approvals. See [20 — Manage Many Tools and Bind Tools to Skills](../user-guide/20-manage-many-tools.md).
 - `aiChat.pageContext.routes` adds a label, whitelisted query parameters and page-scoped tools to the page card of a path. It does not decide whether the DOM outline is captured: with `aiChat.input.pageSnapshot.enabled`, every route captures it, the model gets the card only, and `read_current_page` reads the outline. Built-in rules cover Catalog (`/catalog/:namespace/:kind/:name` -> `catalog:get-catalog-entity`) and TechDocs (`/docs/:namespace/:kind/:name` -> `ai-chat:knowledge.search`, `ai-chat:knowledge.read_section`). Only tools permitted, enabled, and not denied for the current session appear on the card. See [09 — Set Image Attachments and Message Input Limits](../user-guide/09-attachments-and-input.md).

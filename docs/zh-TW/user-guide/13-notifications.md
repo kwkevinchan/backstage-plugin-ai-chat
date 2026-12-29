@@ -75,6 +75,7 @@ Run 在下列三種情況被標成 `expired`：
 
 - 一次排程或一次關機裡，同一個對話只收到一則通知。
 - 三種結束原因用同一段文字。
+- 文字用擁有者最後一次在這個對話送訊息時的 app 語言。聊天頁每次送訊息都帶上語言，後端存在對話上。`zh-TW` 的標題和說明是繁體中文。其他語言是英文；還沒有語言的對話也是英文，例如有這個功能之前的對話。對話標題不翻譯。
 - 送不出去時，後端記錄 `Could not send an expired-run notification`，不重試。Run 的結果不受影響。
 - 後端關機時，通知和其他結束處理一起等。沒有及時送完時，記錄 `The expired-run notifications did not finish in <ms> ms at shutdown`。
 - 指標 `ai_chat.notification.sent` 依 `result` 和 `reason` 計算送出的通知。`reason` 是 `lease_expired`、`approval_timeout` 或 `shutdown`。見[可觀測性](../observability.md)。

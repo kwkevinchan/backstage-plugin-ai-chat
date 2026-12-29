@@ -19,7 +19,9 @@ import { ChatDomainError } from './base';
 /** There is no session with this id. */
 export class SessionNotFound extends ChatDomainError {
   constructor(sessionId: string) {
-    super('SESSION_NOT_FOUND', `There is no session ${sessionId}`);
+    super('SESSION_NOT_FOUND', `There is no session ${sessionId}`, {
+      sessionId,
+    });
   }
 }
 
@@ -32,6 +34,7 @@ export class ExpiredSessionNotFound extends ChatDomainError {
     super(
       'EXPIRED_SESSION_NOT_FOUND',
       `There is no expired session ${sessionId}`,
+      { sessionId },
     );
   }
 }
@@ -80,6 +83,7 @@ export class ModelNotAllowed extends ChatDomainError {
     super(
       'MODEL_NOT_ALLOWED',
       `Model ${modelId} is not allowed for this agent`,
+      { modelId },
     );
   }
 }

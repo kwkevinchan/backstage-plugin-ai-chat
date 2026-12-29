@@ -19,6 +19,7 @@ import { InputError } from '@backstage/errors';
 import {
   MAX_MESSAGE_LENGTH,
   type ChatQuickPrompt,
+  type ChatQuickPromptTranslation,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { trimmedText } from './readers';
 
@@ -37,59 +38,56 @@ export function readQuickPrompts(config: Config): ChatQuickPrompt[] {
     );
   }
   return entries.map((entry, index) => {
-    const title = readQuickPromptText(
-      entry,
-      'title',
-      index,
-      MAX_QUICK_PROMPT_TITLE_LENGTH,
-    );
-    const description = readQuickPromptText(
-      entry,
-      'description',
-      index,
-      MAX_QUICK_PROMPT_DESCRIPTION_LENGTH,
-    );
-    const prompt = readQuickPromptText(
-      entry,
-      'prompt',
-      index,
-      MAX_MESSAGE_LENGTH,
-    );
-    const rawCategory = entry.getOptionalString('category');
-    let category: string | undefined;
-    if (rawCategory !== undefined) {
-      if (rawCategory.includes('\u0000')) {
-        throw new InputError(
-          `aiChat.quickPrompts[${index}].category must not contain NUL characters`,
-        );
-      }
-      const trimmed = rawCategory.trim();
-      if (trimmed.length > MAX_QUICK_PROMPT_CATEGORY_LENGTH) {
-        throw new InputError(
-          `aiChat.quickPrompts[${index}].category must be at most ${MAX_QUICK_PROMPT_CATEGORY_LENGTH} characters, got ${trimmed.length}`,
-        );
-      }
-      if (trimmed) category = trimmed;
-    }
+    const path = `aiChat.quickPrompts[${index}]`;
+    const translations = entry.getOptionalConfig('translations');
     return {
-      title,
-      description,
-      prompt,
-      ...(category !== undefined ? { category } : {}),
+      ...readTexts(entry, path),
+      ...(translations && {
+        translations: Object.fromEntries(
+          translations
+            .keys()
+            .map(language => [
+              language,
+              readTexts(
+                translations.getConfig(language),
+                `${path}.translations.${language}`,
+              ),
+            ]),
+        ),
+      }),
     };
   });
 }
 
-function readQuickPromptText(
-  entry: Config,
-  field: 'title' | 'description' | 'prompt',
-  index: number,
-  maxLength: number,
-): string {
-  const path = `aiChat.quickPrompts[${index}].${field}`;
-  const raw = entry.getOptionalString(field);
-  if (raw === undefined) {
-    throw new InputError(`${path} must be a non-empty string`);
+/** The texts of a card, or of one of its translations. */
+function readTexts(entry: Config, path: string): ChatQuickPromptTranslation {
+  const text = (field: 'title' | 'description' | 'prompt', max: number) => {
+    const raw = entry.getOptionalString(field);
+    if (raw === undefined) {
+      throw new InputError(`${path}.${field} must be a non-empty string`);
+    }
+    return trimmedText(raw, `${path}.${field}`, max);
+  };
+  const category = readCategory(entry, `${path}.category`);
+  return {
+    title: text('title', MAX_QUICK_PROMPT_TITLE_LENGTH),
+    description: text('description', MAX_QUICK_PROMPT_DESCRIPTION_LENGTH),
+    prompt: text('prompt', MAX_MESSAGE_LENGTH),
+    ...(category !== undefined ? { category } : {}),
+  };
+}
+
+function readCategory(entry: Config, path: string): string | undefined {
+  const raw = entry.getOptionalString('category');
+  if (raw === undefined) return undefined;
+  if (raw.includes('\u0000')) {
+    throw new InputError(`${path} must not contain NUL characters`);
   }
-  return trimmedText(raw, path, maxLength);
+  const trimmed = raw.trim();
+  if (trimmed.length > MAX_QUICK_PROMPT_CATEGORY_LENGTH) {
+    throw new InputError(
+      `${path} must be at most ${MAX_QUICK_PROMPT_CATEGORY_LENGTH} characters, got ${trimmed.length}`,
+    );
+  }
+  return trimmed || undefined;
 }

@@ -32,8 +32,15 @@ export class DelegationDraftNotFound extends ChatDomainError {
 
 /** The execution plan draft is no longer awaiting confirmation (already decided or expired). */
 export class DelegationDraftConflict extends ChatDomainError {
-  constructor(message: string) {
-    super('DELEGATION_DRAFT_CONFLICT', message);
+  /** `status` is what the draft has become, when the caller read it. */
+  constructor(draftId: string, status?: string) {
+    super(
+      'DELEGATION_DRAFT_CONFLICT',
+      `Draft ${draftId} is no longer awaiting confirmation${
+        status ? ` (${status})` : ''
+      }`,
+      { draftId, ...(status && { status }) },
+    );
   }
 }
 
@@ -140,6 +147,7 @@ export class DelegationEntityDenied extends ChatDomainError {
     super(
       'DELEGATION_ENTITY_DENIED',
       `Target entity "${entityRef}" is blocked by delegation policy`,
+      { entityRef },
     );
   }
 }

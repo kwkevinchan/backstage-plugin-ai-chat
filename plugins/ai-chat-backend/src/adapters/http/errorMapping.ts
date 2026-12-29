@@ -23,6 +23,7 @@ import {
 } from '@backstage/errors';
 import { InvalidRunTransition, LeaseLost } from '@kwkevinchan/ai-chat-harness';
 import {
+  ChatDomainError,
   AgentNotFound,
   AttachmentInUse,
   AttachmentNotFound,
@@ -220,6 +221,8 @@ const ANSWERS: readonly [(error: Error) => Error, readonly ErrorClass[]][] = [
  *   503, with `BackendBusy` in `error.name`. The route adds `Retry-After`.
  * - The run was taken over or ended by someone else in the meantime
  *   (`LeaseLost`, `InvalidRunTransition`): 409.
+ * - Each answer has the `code` of the error, and its `params` when the message
+ *   has values in it.
  * - An error of Backstage (such as the 400 of a bad body) stays as it is.
  * - Any other error is returned unchanged so Backstage's default error handler
  *   logs the original message and stack and filters internal errors such as
@@ -227,8 +230,16 @@ const ANSWERS: readonly [(error: Error) => Error, readonly ErrorClass[]][] = [
  */
 export function toHttpError(error: unknown): unknown {
   if (error instanceof NotSessionOwner) {
-    return new NotFoundError(new SessionNotFound(error.sessionId).message);
+    return toHttpError(new SessionNotFound(error.sessionId));
   }
+  const answer = answerOf(error);
+  if (answer === error) return error;
+  // A client finds its own text for the error by `code`, and puts `params` in.
+  const { code, params } = error as Pick<ChatDomainError, 'code' | 'params'>;
+  return Object.assign(answer as Error, { code, ...(params && { params }) });
+}
+
+function answerOf(error: unknown): unknown {
   if (error instanceof UnknownAttachment) {
     return new NamedHttpError('AttachmentNotFound', 400, error.message);
   }

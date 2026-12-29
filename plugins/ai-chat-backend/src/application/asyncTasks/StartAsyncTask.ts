@@ -300,6 +300,8 @@ export class StartAsyncTask {
             status: output.status,
             ...(output.output !== undefined ? { output: output.output } : {}),
             ...(output.message ? { message: output.message } : {}),
+            ...(output.code ? { code: output.code } : {}),
+            ...(output.params ? { params: output.params } : {}),
             ...(output.truncated ? { truncated: true } : {}),
           },
         ],

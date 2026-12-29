@@ -516,6 +516,7 @@ describe('UiMessageStreamPresenter', () => {
         type: 'tool-output-error',
         toolCallId: 'a',
         errorText: text,
+        ...(status === 'error' && { toolMetadata: { code: 'tool_failed' } }),
       });
       const message2 = await readMessage(await throughSdk(chunks));
       expect(
