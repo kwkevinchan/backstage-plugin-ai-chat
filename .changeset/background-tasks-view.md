@@ -11,5 +11,4 @@ refresh and sign in again. The backend serves it from
 `GET /api/ai-chat/background-tasks`.
 
 The backend adds the table `ai_chat_async_tasks`, filled from now on: an async
-task that was started before the upgrade appears once its status is read or
-changes.
+task that was started before the upgrade appears once its status is read.

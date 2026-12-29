@@ -231,6 +231,11 @@ describe('BackgroundTasksDialog', () => {
       }),
     );
 
+    // The selected tab again keeps the list.
+    expect(await screen.findByText('Restart service')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Failed' }));
+    expect(screen.getByText('Restart service')).toBeInTheDocument();
+
     await userEvent.click(
       (
         await screen.findAllByRole('button', { name: 'Outage follow-up' })

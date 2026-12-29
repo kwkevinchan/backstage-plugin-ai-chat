@@ -27,6 +27,7 @@ import {
   decodeAsyncTaskNote,
   type AsyncTaskNote,
 } from '../../application/asyncTasks/asyncTaskNotes';
+import type { TaskDispatchCheck } from '../../application/asyncTasks/taskDispatch';
 
 /** A row of `ai_chat_async_tasks`. */
 export type AsyncTaskRow = {
@@ -141,6 +142,26 @@ async function applyNote(
   });
 }
 
+/** The tool of a call, from this append or from the stored log. */
+async function toolOfCall(
+  trx: Knex.Transaction,
+  sessionId: string,
+  callId: string,
+  items: readonly Item[],
+): Promise<string | undefined> {
+  for (const item of items) {
+    if (item.kind === 'tool_call' && item.callId === callId) return item.toolId;
+  }
+  const row = await trx<{
+    session_id: string;
+    dedupe_key: string;
+    payload: string;
+  }>('items')
+    .where({ session_id: sessionId, dedupe_key: `tool_call:${callId}` })
+    .first('payload');
+  return row && (JSON.parse(row.payload) as { toolId?: string }).toolId;
+}
+
 /**
  * Keeps the index up with the items that an append wrote, in the same
  * transaction: a dispatch result adds or replaces the task, a note about a
@@ -150,6 +171,7 @@ export async function indexAsyncTaskItems(
   trx: Knex.Transaction,
   sessionId: string,
   items: readonly Item[],
+  isTaskDispatch: TaskDispatchCheck,
 ): Promise<void> {
   let ownerRef: string | undefined;
   for (const item of items) {
@@ -158,6 +180,8 @@ export async function indexAsyncTaskItems(
       item.status === 'ok' &&
       isAsyncTaskSnapshot(item.output)
     ) {
+      const toolId = await toolOfCall(trx, sessionId, item.callId, items);
+      if (!toolId || !isTaskDispatch(toolId, item.output.sourceId)) continue;
       ownerRef ??= (
         await trx<{ id: string; owner_ref: string }>('sessions')
           .where({ id: sessionId })

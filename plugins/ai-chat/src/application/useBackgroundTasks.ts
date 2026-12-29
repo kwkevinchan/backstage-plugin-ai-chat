@@ -165,11 +165,16 @@ export function useBackgroundTasks(options: {
     setOpen(true);
   }, []);
   const close = useCallback(() => setOpen(false), []);
-  const changeFilter = useCallback((next: BackgroundTaskFilter) => {
-    setLoading(true);
-    setList(current => current && { ...current, items: [] });
-    setFilter(next);
-  }, []);
+  const changeFilter = useCallback(
+    (next: BackgroundTaskFilter) => {
+      // Nothing reads again for the same filter, so the list must stay.
+      if (next === filter) return;
+      setLoading(true);
+      setList(current => current && { ...current, items: [] });
+      setFilter(next);
+    },
+    [filter],
+  );
 
   /** Runs an action on a row, then reads the list again. */
   const act = useCallback(

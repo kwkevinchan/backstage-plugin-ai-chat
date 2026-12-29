@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { TaskDispatchCheck } from './application/asyncTasks/taskDispatch';
 import type {
   Clock,
   Extensions,
@@ -170,6 +171,8 @@ export type HostPorts = {
   recipients: ShareRecipients;
   /** The long tasks of every session, for the list across sessions. */
   asyncTaskIndex?: AsyncTaskIndex;
+  /** Which tool calls dispatch a long task. Without it, a read indexes none. */
+  isTaskDispatch?: TaskDispatchCheck;
   asyncTasks?: {
     refresher?: AsyncTaskRefresher;
     limiter?: AsyncTaskPollLimiter;

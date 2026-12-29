@@ -16,6 +16,7 @@
 
 import {
   publicAsyncTask,
+  isAsyncTaskSnapshot,
   isTerminalAsyncTaskStatus,
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -26,6 +27,7 @@ import {
   type Principal,
 } from '../../domain';
 import { latestAsyncTask } from './asyncTaskNotes';
+import type { TaskDispatchCheck } from './taskDispatch';
 import type {
   AccessControl,
   AsyncTaskIndex,
@@ -58,6 +60,8 @@ export class ReadAsyncTask {
       refreshTimeoutMs?: (sourceId: string) => number | undefined;
       /** Gets what the owner read, for the list across sessions. */
       index?: Pick<AsyncTaskIndex, 'record'>;
+      /** Which tool calls dispatch a task; only those tasks are indexed. */
+      isTaskDispatch?: TaskDispatchCheck;
     },
   ) {}
 
@@ -96,11 +100,15 @@ export class ReadAsyncTask {
     ) {
       throw new AsyncTaskPollLimited();
     }
+    const dispatched = reader.isOwner
+      ? this.dispatched(visible, stored)
+      : undefined;
     if (
       !allowLiveRefresh ||
       !this.deps.refresher ||
       isTerminalAsyncTaskStatus(stored.status)
     ) {
+      if (dispatched) await this.index(reader.session, dispatched);
       return publicAsyncTask(stored);
     }
     try {
@@ -114,11 +122,57 @@ export class ReadAsyncTask {
         sessionId: input.sessionId,
         signal,
       });
-      if (next && reader.isOwner) await this.index(reader.session, next);
+      if (dispatched) await this.index(reader.session, next ?? dispatched);
       return publicAsyncTask(next ?? stored);
     } catch {
+      if (dispatched) await this.index(reader.session, dispatched);
       return publicAsyncTask(stored);
     }
+  }
+
+  /**
+   * The task as the results of dispatch calls and the notes say, or nothing
+   * when no dispatch call started it. It keeps the time of its result when it
+   * has none, so that indexing it does not replace a later status.
+   */
+  private dispatched(
+    items: readonly Item[],
+    task: AsyncTaskSnapshot,
+  ): AsyncTaskSnapshot | undefined {
+    const { isTaskDispatch } = this.deps;
+    if (!isTaskDispatch) return undefined;
+    const calls = new Map<string, string>();
+    for (const item of items) {
+      if (item.kind === 'tool_call') calls.set(item.callId, item.toolId);
+    }
+    let at: string | undefined;
+    const trusted = items.filter(item => {
+      if (item.kind !== 'tool_result') return true;
+      const toolId = calls.get(item.callId);
+      if (
+        !toolId ||
+        !isAsyncTaskSnapshot(item.output) ||
+        !isTaskDispatch(toolId, item.output.sourceId)
+      ) {
+        return false;
+      }
+      if (
+        item.output.sourceId === task.sourceId &&
+        item.output.taskId === task.taskId
+      ) {
+        at = item.createdAt;
+      }
+      return true;
+    });
+    const snapshot = latestAsyncTask(trusted, task.taskId, {
+      sourceId: task.sourceId,
+    });
+    if (!snapshot || !at) return undefined;
+    return {
+      ...snapshot,
+      createdAt: snapshot.createdAt ?? at,
+      updatedAt: snapshot.updatedAt ?? at,
+    };
   }
 
   /** A failure to index never fails the read. */

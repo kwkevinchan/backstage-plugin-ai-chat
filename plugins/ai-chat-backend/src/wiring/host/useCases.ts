@@ -433,6 +433,7 @@ function asyncTaskUseCases({ ports, loop, settings }: UseCaseDeps) {
       limiter: asyncTasks?.limiter,
       refreshTimeoutMs: asyncTasks?.refreshTimeoutMs,
       index: ports.asyncTaskIndex,
+      isTaskDispatch: ports.isTaskDispatch,
     }),
   };
 }

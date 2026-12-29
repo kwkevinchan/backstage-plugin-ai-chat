@@ -213,7 +213,7 @@ The **Background tasks** button is at the bottom of the Session list, in the top
 4. A row shows the current step or the latest summary, and the time since the task started. Select the title of the Session to open it. **View workflow**, **View in Temporal UI** or **Open details** opens the task itself.
 5. Act in the row: **Authorize & start** or **Discard** a plan, **Approve step** or **Reject step**, **Stop** a delegation, and **Refresh** or **Re-authenticate** an async task.
 
-An async task that was started before this view was installed appears after its status is read or changes, for example when you open its Session.
+An async task that was started before this view was installed appears after its status is read, for example when you open its Session while the task still runs.
 
 ### Use the floating panel
 
