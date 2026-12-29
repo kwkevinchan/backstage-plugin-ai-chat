@@ -190,6 +190,70 @@ export interface AuthorizeDelegationDraftResponse {
 }
 
 // @public
+export const BACKGROUND_TASK_STATUSES: readonly [
+  'pending_confirm',
+  'running',
+  'waiting_approval',
+  'completed',
+  'failed',
+  'stopped',
+];
+
+// @public
+export interface BackgroundTaskBase {
+  // (undocumented)
+  createdAt: string;
+  elapsedMs: number;
+  id: string;
+  sessionId: string;
+  sessionTitle?: string;
+  // (undocumented)
+  status: BackgroundTaskStatus;
+  title: string;
+  // (undocumented)
+  updatedAt: string;
+}
+
+// @public
+export interface BackgroundTaskCounts {
+  // (undocumented)
+  pendingConfirm: number;
+  // (undocumented)
+  running: number;
+  totalAttention: number;
+  // (undocumented)
+  waitingApproval: number;
+}
+
+// @public
+export type BackgroundTaskItem = BackgroundTaskBase &
+  (
+    | {
+        kind: 'delegation_draft';
+        draft: DelegationDraft;
+      }
+    | {
+        kind: 'delegation';
+        delegation: ChatDelegationSummary;
+      }
+    | {
+        kind: 'async_task';
+        asyncTask: AsyncTaskSnapshot;
+      }
+  );
+
+// @public
+export interface BackgroundTaskList {
+  // (undocumented)
+  counts: BackgroundTaskCounts;
+  // (undocumented)
+  items: BackgroundTaskItem[];
+}
+
+// @public (undocumented)
+export type BackgroundTaskStatus = (typeof BACKGROUND_TASK_STATUSES)[number];
+
+// @public
 export const BUILT_IN_PAGE_CONTEXT_ROUTES: readonly ChatPageContextRoute[];
 
 // @public
@@ -378,6 +442,9 @@ export interface ChatExpiredSessionSummary {
 export interface ChatInputConfig {
   agentModels?: Record<string, ChatAgentModels>;
   allowAutoApproveTasks?: boolean;
+  asyncTasks?: {
+    enabled: boolean;
+  };
   context?: {
     tokenBudget: number;
   };
@@ -647,6 +714,7 @@ export const chatPaths: {
   asyncTasks: (id: string) => string;
   asyncTask: (id: string, taskId: string) => string;
   reauthAsyncTask: (id: string, taskId: string) => string;
+  backgroundTasks: () => string;
   toolsets: () => string;
   expiredSessions: () => string;
   expiredSession: (id: string) => string;

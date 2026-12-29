@@ -192,6 +192,62 @@ export async function reconcileFallbackReports(
   );
 }
 
+/** Maximum concurrent Temporal status queries of a list across sessions. */
+export const OWNER_LIST_CONCURRENCY = 4;
+
+/**
+ * Asks Temporal for the state of delegations of any session and gives them as
+ * the API does, in the order given. Bounded as the reconciliation of one
+ * session is; a delegation that could not be asked, or for which the time ran
+ * out, is given as it was stored.
+ */
+export async function refreshOwnerRecords(
+  deps: DelegationServiceOptions,
+  records: readonly DelegationWorkflowRecord[],
+): Promise<ChatDelegationSummary[]> {
+  const summaries = records.map(record =>
+    toPublicSummary(record, undefined, safeParseStoredPlan(record.planJson)),
+  );
+  const queryTimeoutMs =
+    deps.statusQueryTimeoutMs ?? DEFAULT_STATUS_QUERY_TIMEOUT_MS;
+  const budgetMs = deps.reconcileBudgetMs ?? DEFAULT_RECONCILE_BUDGET_MS;
+  const deadline = Date.now() + budgetMs;
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < records.length) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) return;
+      const index = cursor;
+      cursor += 1;
+      try {
+        summaries[index] = await refreshRecordFromWorkflow(
+          deps,
+          records[index],
+          {
+            deliverFallbackReport: false,
+            timeoutMs: Math.max(1, Math.min(queryTimeoutMs, remainingMs)),
+          },
+        );
+      } catch (error) {
+        deps.logger.warn(
+          `Delegation status check failed for ${records[index].workflowId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from(
+      { length: Math.min(OWNER_LIST_CONCURRENCY, records.length) },
+      () => worker(),
+    ),
+  );
+  return summaries;
+}
+
 /** Whether a delegation of the session still runs, after asking Temporal. */
 export async function hasActiveDelegation(
   deps: DelegationServiceOptions,

@@ -38,6 +38,8 @@ import {
   writeItems,
   type ItemRow,
 } from './itemRows';
+import { indexAsyncTaskItems } from './asyncTaskRows';
+import type { TaskDispatchCheck } from '../../application/asyncTasks/taskDispatch';
 import { markAttachmentsUsed } from './attachmentRows';
 import { isUniqueViolation } from './uniqueViolation';
 
@@ -135,16 +137,23 @@ function readUpToSeqOf(drafts: ItemDraft[]): number | undefined {
 export class KnexItemLog implements ItemLog, SessionPreviewReader {
   private readonly maxInsertsPerRun: number;
   private readonly maxImageBytesPerInput: number;
+  private readonly isTaskDispatch: TaskDispatchCheck;
 
   /**
    * @param options.maxInsertsPerRun - `aiChat.input.insert.maxPerRun`. 5 by default.
    * @param options.maxImageBytesPerInput - `aiChat.input.images.maxBytesPerInput`. 20 MB by default.
+   * @param options.isTaskDispatch - Which tool calls dispatch an async task, for its index. None by default.
    */
   constructor(
     private readonly knex: Knex,
     private readonly clock: Clock,
-    options: { maxInsertsPerRun?: number; maxImageBytesPerInput?: number } = {},
+    options: {
+      maxInsertsPerRun?: number;
+      maxImageBytesPerInput?: number;
+      isTaskDispatch?: TaskDispatchCheck;
+    } = {},
   ) {
+    this.isTaskDispatch = options.isTaskDispatch ?? (() => false);
     this.maxInsertsPerRun =
       options.maxInsertsPerRun ?? DEFAULT_INSERT_MAX_PER_RUN;
     this.maxImageBytesPerInput =
@@ -281,6 +290,7 @@ export class KnexItemLog implements ItemLog, SessionPreviewReader {
           drafts,
           keys,
         });
+        await indexAsyncTaskItems(trx, sessionId, written, this.isTaskDispatch);
         for (const item of written) {
           if (item.kind === 'user_message' && item.attachments?.length) {
             await markAttachmentsUsed(

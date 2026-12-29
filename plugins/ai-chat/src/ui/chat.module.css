@@ -3891,3 +3891,79 @@
   border: 1px solid var(--bui-border-1);
   object-fit: contain;
 }
+
+/* Background tasks across conversations: the badge and the view */
+.chat-background-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 1.6em;
+  padding: 1px var(--bui-space-2);
+  border-radius: var(--bui-radius-full);
+  background: var(--bui-bg-neutral-2);
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-1);
+  line-height: 1.4;
+}
+.chat-background-badge-attention {
+  background: var(--bui-bg-warning);
+  color: var(--bui-fg-warning-on-bg);
+  font-weight: var(--bui-font-weight-bold);
+}
+.chat-background-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-1);
+}
+.chat-background-dialog {
+  width: min(880px, 100%);
+}
+.chat-background-tabs {
+  align-self: flex-start;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.chat-background-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-2);
+  min-width: 0;
+}
+.chat-background-kind {
+  flex-shrink: 0;
+  padding: 1px var(--bui-space-2);
+  border: 1px solid var(--bui-border-1);
+  border-radius: var(--bui-radius-1);
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-1);
+}
+.chat-background-status-running {
+  background: var(--bui-bg-info);
+  color: var(--bui-fg-info-on-bg);
+}
+.chat-background-status-pending_confirm,
+.chat-background-status-waiting_approval {
+  background: var(--bui-bg-warning);
+  color: var(--bui-fg-warning-on-bg);
+}
+.chat-background-status-failed {
+  background: var(--bui-bg-danger);
+  color: var(--bui-fg-danger-on-bg);
+}
+.chat-background-session {
+  max-width: 320px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--bui-fg-link);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-background-session:focus-visible {
+  outline: 2px solid var(--bui-ring);
+}

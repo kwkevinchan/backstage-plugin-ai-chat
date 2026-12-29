@@ -26,7 +26,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 165    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 171    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 92     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
@@ -368,12 +368,18 @@ const clock = new FakeClock();
 
 ### Signals
 
-| 匯出                        | 類型  | 用途                                  |
-| --------------------------- | ----- | ------------------------------------- |
-| `AI_CHAT_SIGNAL_CHANNEL`    | const | 後端通知擁有者對話變更的 Signals 頻道 |
-| `SESSION_SIGNAL_ACTIVITIES` | const | 頻道上的活動名稱                      |
-| `SessionSignalActivity`     | type  | 一個活動名稱                          |
-| `SessionActivitySignal`     | type  | 頻道上一則訊息的內容                  |
+| 匯出                        | 類型      | 用途                                  |
+| --------------------------- | --------- | ------------------------------------- |
+| `AI_CHAT_SIGNAL_CHANNEL`    | const     | 後端通知擁有者對話變更的 Signals 頻道 |
+| `SESSION_SIGNAL_ACTIVITIES` | const     | 頻道上的活動名稱                      |
+| `SessionSignalActivity`     | type      | 一個活動名稱                          |
+| `SessionActivitySignal`     | type      | 頻道上一則訊息的內容                  |
+| `BACKGROUND_TASK_STATUSES`  | const     | 背景任務的狀態清單                    |
+| `BackgroundTaskStatus`      | type      | 背景任務的狀態                        |
+| `BackgroundTaskList`        | interface | `GET /background-tasks` 的回應        |
+| `BackgroundTaskCounts`      | interface | 進行中和待處理的背景任務數            |
+| `BackgroundTaskItem`        | type      | 清單中的一個計畫、委派或長任務        |
+| `BackgroundTaskBase`        | interface | 每個背景任務都有的欄位                |
 
 ### 長任務
 
@@ -832,6 +838,7 @@ backend.add(
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | 讀一個長任務                                                   |
 | `POST`   | `/sessions/{id}/async-tasks`                             | 從直接啟動表單派出一個長任務                                   |
 | `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | 為等待授權的任務重新登入                                       |
+| `GET`    | `/background-tasks`                                      | 列出呼叫者在所有對話的背景任務                                 |
 | `GET`    | `/share-recipients`                                      | 搜尋可以把對話分享給哪些使用者和群組                           |
 | `GET`    | `/sessions/{id}/shares`                                  | 列出分享                                                       |
 | `POST`   | `/sessions/{id}/shares`                                  | 建立分享                                                       |

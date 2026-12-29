@@ -27,6 +27,7 @@ import { deleteSession } from './deleteSession';
 import { reserveSeq, writeItems } from './itemRows';
 import { purgeExpiredSessions } from './purgeExpiredSessions';
 import type { ReleasedObjects } from './sessionDeleteSupport';
+import { selectInBatches } from './batches';
 import { toSession, type SessionRow } from './sessionRows';
 import {
   type ExpiredSession,
@@ -88,6 +89,18 @@ export class KnexSessionRepository implements SessionRepository {
       .first();
     if (!row) throw new SessionNotFound(sessionId);
     return toSession(row);
+  }
+
+  async listByIds(
+    ownerRef: string,
+    ids: readonly string[],
+  ): Promise<Session[]> {
+    const rows = await selectInBatches(ids, batch =>
+      this.knex<SessionRow>('sessions')
+        .where({ owner_ref: ownerRef })
+        .whereIn('id', batch),
+    );
+    return rows.map(toSession);
   }
 
   async listByOwner(

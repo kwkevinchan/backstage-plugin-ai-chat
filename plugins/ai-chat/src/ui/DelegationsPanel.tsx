@@ -114,6 +114,52 @@ function isSafeWorkflowUiUrl(value: string): boolean {
   return !/[\s\p{Cc}\\]/u.test(value) && /^(https?:\/\/|\/(?!\/))/i.test(value);
 }
 
+/**
+ * The child workflow of a delegation that waits for an approval of its own.
+ * It is answered on that workflow, so there are no buttons to decide it here.
+ */
+export function ChildApprovalNotice({
+  delegation,
+  workflowUiBaseUrl,
+}: {
+  delegation: ChatDelegationSummary;
+  workflowUiBaseUrl?: string;
+}) {
+  const child = delegation.waitingForApproval
+    ? undefined
+    : delegation.waitingForChildApproval;
+  if (!child) return null;
+  const url = buildWorkflowUiUrl(workflowUiBaseUrl, {
+    workflowId: child.workflowId,
+    runId: child.runId,
+    namespace: child.namespace ?? delegation.namespace,
+  });
+  const name = child.workflowType ?? delegation.currentStep?.title;
+  return (
+    <div
+      className={cx('delegation-approval-box')}
+      data-testid={`delegation-child-approval-${delegation.id}`}
+    >
+      <div className={cx('delegation-approval-title')}>
+        Child workflow awaiting approval
+        {name && `: ${name}`}
+      </div>
+      {url ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className={cx('delegation-workflow-link')}
+        >
+          Review &amp; approve
+        </a>
+      ) : (
+        <code className={cx('delegation-tool-chip')}>{child.workflowId}</code>
+      )}
+    </div>
+  );
+}
+
 /** Where the delegation is: the running step, the queue, or a count. */
 function StepLine({ item }: { item: ChatDelegationSummary }) {
   if (item.status === 'queued' && item.queuedForQuota) {
@@ -186,18 +232,6 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
           const isActive = ACTIVE_STATUSES.has(item.status);
           const isBusy = busyDelegationId === item.id;
           const workflowUrl = buildWorkflowUiUrl(workflowUiBaseUrl, item);
-          const childApproval = item.waitingForApproval
-            ? undefined
-            : item.waitingForChildApproval;
-          const childUrl =
-            childApproval &&
-            buildWorkflowUiUrl(workflowUiBaseUrl, {
-              workflowId: childApproval.workflowId,
-              runId: childApproval.runId,
-              namespace: childApproval.namespace ?? item.namespace,
-            });
-          const childName =
-            childApproval?.workflowType ?? item.currentStep?.title;
           const statusLabel = item.circuitBreakerTripped
             ? 'Circuit breaker tripped'
             : STATUS_LABELS[item.status];
@@ -342,31 +376,10 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                 </div>
               )}
 
-              {childApproval && (
-                <div
-                  className={cx('delegation-approval-box')}
-                  data-testid={`delegation-child-approval-${item.id}`}
-                >
-                  <div className={cx('delegation-approval-title')}>
-                    Child workflow awaiting approval
-                    {childName && `: ${childName}`}
-                  </div>
-                  {childUrl ? (
-                    <a
-                      href={childUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={cx('delegation-workflow-link')}
-                    >
-                      Review &amp; approve
-                    </a>
-                  ) : (
-                    <code className={cx('delegation-tool-chip')}>
-                      {childApproval.workflowId}
-                    </code>
-                  )}
-                </div>
-              )}
+              <ChildApprovalNotice
+                delegation={item}
+                workflowUiBaseUrl={workflowUiBaseUrl}
+              />
 
               {isActive && onAppendMessage && (
                 <form

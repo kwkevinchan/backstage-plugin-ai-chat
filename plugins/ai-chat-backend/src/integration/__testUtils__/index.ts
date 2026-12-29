@@ -42,11 +42,13 @@ import type { WorkflowSignaler } from '../../adapters/tokenExchange/signal';
 import type { TokenExchangeConfig } from '../../config/tokenExchange';
 import { MemoryAsyncTaskPollLimit } from '../../adapters/asyncTasks/MemoryAsyncTaskPollLimit';
 import { asyncTaskContextProvider } from '../../adapters/asyncTasks/syncSessionTasks';
+import { taskDispatchCheck } from '../../application/asyncTasks/taskDispatch';
 import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
 import { ActionsToolGateway } from '../../adapters/backstage/ActionsToolGateway';
 import { ConfigAgentCatalog } from '../../adapters/backstage/ConfigAgentCatalog';
 import { KnexAttachmentStore } from '../../adapters/persistence/KnexAttachmentStore';
 import { KnexExpiredSessionRepository } from '../../adapters/persistence/KnexExpiredSessionRepository';
+import { KnexAsyncTaskIndex } from '../../adapters/persistence/KnexAsyncTaskIndex';
 import { KnexExternalThreadRepository } from '../../adapters/persistence/KnexExternalThreadRepository';
 import { KnexItemLog } from '../../adapters/persistence/KnexItemLog';
 import { KnexModelInputLog } from '../../adapters/persistence/KnexModelInputLog';
@@ -329,7 +331,14 @@ export async function createWorld(
     enabled: true,
     ...options.images,
   };
+  // Filled by `backend`, which is where the sources are given.
+  const dispatchSources: AsyncTaskSourceConfig[] = [];
+  const isTaskDispatch = taskDispatchCheck({
+    sources: dispatchSources,
+    runtimes: options.agentRuntimes ?? new Map(),
+  });
   const items = new KnexItemLog(knex, clock, {
+    isTaskDispatch,
     maxInsertsPerRun: options.insertMaxPerRun,
     maxImageBytesPerInput: images.maxBytesPerInput,
   });
@@ -489,6 +498,7 @@ export async function createWorld(
       }),
     });
     const asyncSources = extra.asyncTasks?.sources ?? [];
+    dispatchSources.push(...asyncSources);
     const asyncTools =
       asyncSources.length > 0
         ? new AsyncTaskToolGateway({
@@ -538,6 +548,8 @@ export async function createWorld(
       attachments,
       shares: new KnexShareRepository(knex, clock, ids),
       modelInputs: new KnexModelInputLog(knex, clock),
+      asyncTaskIndex: new KnexAsyncTaskIndex(knex, clock),
+      isTaskDispatch,
       access,
       entities,
       images,

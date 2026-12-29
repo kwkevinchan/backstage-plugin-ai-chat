@@ -213,6 +213,7 @@ describe('the OpenAPI spec', () => {
       chatPaths.asyncTask('{id}', '{taskId}'),
       chatPaths.reauthAsyncTask('{id}', '{taskId}'),
       chatPaths.toolsets(),
+      chatPaths.backgroundTasks(),
       chatPaths.expiredSessions(),
       chatPaths.expiredSession('{id}'),
       chatPaths.forkExpiredSession('{id}'),

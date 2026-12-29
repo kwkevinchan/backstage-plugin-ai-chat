@@ -158,6 +158,8 @@ A delegated run goes from the confirmed plan to the child workflow:
         workflowUiBaseUrl: /temporal/namespaces/{namespace}/workflows/{workflowId}/runs/{runId}
     ```
 
+11. To follow your delegations without opening each Session, select **Background tasks** (see [15 — Use the Chat](15-use-chat.md)). It lists the plans that wait for **Authorize & start**, the running delegations and the steps that wait for approval, and you can act on them there.
+
 ## Result
 
 - Delegation is off by default. It runs only when `enabled` is true, `offlineAuth.enabled` is true, DCR/CIMD are off, and the Temporal delegation module is registered. If one of those is missing, the backend still starts, logs that delegation will remain inactive, and does not start a delegation workflow.

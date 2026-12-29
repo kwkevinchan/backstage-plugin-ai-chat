@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { TaskDispatchCheck } from './application/asyncTasks/taskDispatch';
 import type {
   Clock,
   Extensions,
@@ -51,6 +52,7 @@ import {
   NoopNotifier,
   type AccessControl,
   type AgentCatalog,
+  type AsyncTaskIndex,
   type AsyncTaskPollLimiter,
   type AsyncTaskRefresher,
   type AttachmentStore,
@@ -167,6 +169,10 @@ export type HostPorts = {
    * share is refused when the catalog cannot be reached.
    */
   recipients: ShareRecipients;
+  /** The long tasks of every session, for the list across sessions. */
+  asyncTaskIndex?: AsyncTaskIndex;
+  /** Which tool calls dispatch a long task. Without it, a read indexes none. */
+  isTaskDispatch?: TaskDispatchCheck;
   asyncTasks?: {
     refresher?: AsyncTaskRefresher;
     limiter?: AsyncTaskPollLimiter;

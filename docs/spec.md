@@ -207,6 +207,7 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 - Credentials with `delegated: true` cannot draft, authorize, approve, add a message, or stop.
 - The report of a delegation is written to the Session one time. The workflow delivers it, or the backend does it when the owner opens the Session.
 - `maxChainsPerUser` limits the active delegations of one user.
+- `GET /background-tasks` lists the plans that wait for confirmation, the delegations and the long tasks of the signed-in user in all their Sessions. It never lists those of a Session shared with them, or of a Session the policy does not let them read. Its counts of what waits or runs do not depend on the status filter. The state of an active delegation is read from the workflow, at most 4 at a time; the state of a long task is the last one the backend read. Every action in that list is the route of the Session that the task belongs to.
 
 ## 13. Frontend
 

@@ -36,6 +36,7 @@ import {
   type McpCredentialsProvider as NodeMcpCredentialsProvider,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { asyncTaskContextProvider } from './adapters/asyncTasks/syncSessionTasks';
+import { taskDispatchCheck } from './application/asyncTasks/taskDispatch';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
 import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
@@ -57,6 +58,7 @@ import {
 import {
   DeferredRunItemsReader,
   isPostgres,
+  KnexAsyncTaskIndex,
   KnexExternalThreadRepository,
   KnexModelCallLimiter,
   KnexModelInputLog,
@@ -251,7 +253,12 @@ export const aiChatPlugin = createBackendPlugin({
           new BackstageMetrics(metrics),
           logger,
         );
+        const isTaskDispatch = taskDispatchCheck({
+          sources: aiChat.asyncTasks.sources,
+          runtimes: harnessExtensions.agentRuntimes(),
+        });
         const { items, attachments, sessions, shares } = wireStores({
+          isTaskDispatch,
           db,
           aiChat,
           clock,
@@ -404,6 +411,8 @@ export const aiChatPlugin = createBackendPlugin({
           shares,
           modelInputs: new KnexModelInputLog(db, clock),
           externalThreads: new KnexExternalThreadRepository(db),
+          asyncTaskIndex: new KnexAsyncTaskIndex(db, clock),
+          isTaskDispatch,
           agentRuntimes: harnessExtensions.agentRuntimes(),
           access,
           attachments,

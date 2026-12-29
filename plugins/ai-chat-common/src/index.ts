@@ -31,6 +31,7 @@ export * from './references';
 export * from './permissions';
 export * from './asyncTask';
 export * from './asyncTaskGrant';
+export * from './backgroundTasks';
 export * from './signals';
 export * from './delegation';
 export * from './modelMessages';

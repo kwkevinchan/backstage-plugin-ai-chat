@@ -73,6 +73,7 @@ export function wireInputConfig(deps: {
     ),
     memories: { enabled: extensions.hasContextProvider('personal-memory') },
     sharing: { signedInUsers: aiChat.sharing.signedInUsers.enabled },
+    ...(sources.length > 0 && { asyncTasks: { enabled: true } }),
     ...(deps.delegationActive && {
       delegation: {
         enabled: true,

@@ -158,6 +158,8 @@
         workflowUiBaseUrl: /temporal/namespaces/{namespace}/workflows/{workflowId}/runs/{runId}
     ```
 
+11. 要追蹤委派而不逐一開啟對話時，按 **Background tasks**（見 [15 — 使用對話](15-use-chat.md)）。它列出等待 **Authorize & start** 的計畫、進行中的委派和等待核准的步驟，可以直接在那裡操作。
+
 ## 結果
 
 - 委派預設關閉。它要同時滿足：`enabled` 為 true、`offlineAuth.enabled` 為 true、DCR/CIMD 關閉、已註冊 Temporal 委派模組。少一項時，後端啟動並記錄委派將保持未啟用，不會啟動委派 workflow。
