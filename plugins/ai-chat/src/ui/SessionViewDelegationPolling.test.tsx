@@ -111,6 +111,32 @@ describe('SessionView delegation polling', () => {
     expect(api.listDelegations).toHaveBeenCalledTimes(1);
   });
 
+  it('polls a delegation that waits for a child approval', async () => {
+    jest.useFakeTimers();
+    const api = mockApi({
+      listDelegationDrafts: jest.fn().mockResolvedValue([]),
+      listDelegations: jest.fn().mockResolvedValue([
+        summary('waiting_approval', {
+          waitingForChildApproval: { workflowId: 'child-wf' },
+        }),
+      ]),
+    });
+
+    await renderInTestApp(
+      <SessionView
+        api={api}
+        detail={detail({ items: items(user('hi'), answer('ok')) })}
+        toolsets={[]}
+        inputConfig={delegationConfig}
+      />,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+
+    await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(1));
+    jest.advanceTimersByTime(5_000);
+    await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(2));
+  });
+
   it('polls running delegations every 5s and pauses while hidden', async () => {
     jest.useFakeTimers();
     let visibility: DocumentVisibilityState = 'visible';
