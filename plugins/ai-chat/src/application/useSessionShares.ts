@@ -20,6 +20,7 @@ import type {
   ChatShare,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
+import type { UiText } from '../domain/uiText';
 import { describeError } from './describeError';
 
 /**
@@ -35,11 +36,11 @@ export function useSessionShares(options: {
   const { api, sessionId, readOnly, onForked } = options;
   const [shares, setShares] = useState<ChatShare[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<UiText>();
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
     'loading',
   );
-  const [loadError, setLoadError] = useState<string>();
+  const [loadError, setLoadError] = useState<UiText>();
   const [forking, setForking] = useState(false);
 
   useEffect(() => {

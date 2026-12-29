@@ -18,6 +18,7 @@ import {
   TOOL_RESULT_NOT_KNOWN,
   type ChatToolDeniedReason,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { Translate } from '../translation';
 import { parseInformationMissingDelegationResult } from './delegationResult';
 import type { ToolPart } from './types';
 
@@ -30,12 +31,15 @@ export const NOT_RUN = 'The call did not run.';
 /** System-level denial reasons (distinct from a user clicking Deny). */
 export type SystemDeniedReason = Exclude<ChatToolDeniedReason, 'user'>;
 
-const SYSTEM_DENIED_REASON_TEXT: Record<SystemDeniedReason, string> = {
-  step_limit: 'tool call limit for this step',
-  run_limit: 'call limit for this run',
-  earlier_write_timed_out: 'an earlier write in this step timed out',
-  policy: 'blocked by policy',
-  hook: 'blocked by a hook',
+const SYSTEM_DENIED_REASON_TEXT: Record<
+  SystemDeniedReason,
+  (t: Translate) => string
+> = {
+  step_limit: t => t('toolCall.reasonStepLimit'),
+  run_limit: t => t('toolCall.reasonRunLimit'),
+  earlier_write_timed_out: t => t('toolCall.reasonEarlierWrite'),
+  policy: t => t('toolCall.reasonPolicy'),
+  hook: t => t('toolCall.reasonHook'),
 };
 
 /** Whether `reason` is a known system-level denial reason (not user denial). */
@@ -49,8 +53,11 @@ export function isSystemDeniedReason(
 }
 
 /** Readable text for a system-level denial reason. */
-export function deniedReasonText(reason: SystemDeniedReason): string {
-  return SYSTEM_DENIED_REASON_TEXT[reason];
+export function deniedReasonText(
+  t: Translate,
+  reason: SystemDeniedReason,
+): string {
+  return SYSTEM_DENIED_REASON_TEXT[reason](t);
 }
 
 /** How the screen shows a tool call. */

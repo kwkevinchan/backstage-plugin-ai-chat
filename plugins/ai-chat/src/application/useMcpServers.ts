@@ -17,25 +17,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { AiChatApi, McpOAuthServer } from '../api';
+import type { UiText } from '../domain/uiText';
 import { describeError } from './describeError';
 
 const MCP_AUTH_ERROR_PARAM = 'mcpAuthError';
 const MCP_OAUTH_PENDING_KEY = 'ai-chat:mcp-oauth-pending';
 
-function describeMcpAuthError(code: string): string {
+function describeMcpAuthError(code: string): UiText {
   switch (code) {
     case 'access_denied':
-      return 'MCP authorization was denied. Connect again when you are ready to grant access.';
+      return { say: t => t('mcpAuth.denied') };
     case 'invalid_state':
-      return 'MCP authorization expired or was already completed. Please start connecting again.';
+      return { say: t => t('mcpAuth.expired') };
     case 'issuer_mismatch':
-      return 'MCP authorization failed issuer verification. Contact your administrator.';
+      return { say: t => t('mcpAuth.issuer') };
     case 'missing_code':
-      return 'MCP authorization returned without an authorization code. Please try again.';
+      return { say: t => t('mcpAuth.missingCode') };
     case 'callback_failed':
-      return 'Could not complete MCP authorization. Please try again.';
+      return { say: t => t('mcpAuth.notCompleted') };
     default:
-      return `MCP authorization failed (${code}). Please try again.`;
+      return { say: t => t('mcpAuth.failed', { code }) };
   }
 }
 
@@ -69,8 +70,8 @@ function writePendingReturn(serverId: string | undefined): void {
 export interface McpServersState {
   servers: McpOAuthServer[];
   busyServerId?: string;
-  error?: string;
-  authError?: string;
+  error?: UiText;
+  authError?: UiText;
   /**
    * Increments whenever server connection state changes (e.g. after returning
    * from OAuth authorization or disconnecting) so session tool lists refresh.
@@ -102,8 +103,8 @@ export function useMcpServers(
 
   const [servers, setServers] = useState<McpOAuthServer[]>([]);
   const [busyServerId, setBusyServerId] = useState<string>();
-  const [error, setError] = useState<string>();
-  const [authError, setAuthError] = useState<string>();
+  const [error, setError] = useState<UiText>();
+  const [authError, setAuthError] = useState<UiText>();
   const [toolsRevision, setToolsRevision] = useState(0);
 
   const signatureRef = useRef<string | undefined>(undefined);

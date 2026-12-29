@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '@backstage/core-plugin-api';
 import { Button, ButtonIcon, Menu, MenuItem, MenuTrigger } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   RiAddLine,
   RiArrowDownSLine,
@@ -35,6 +36,8 @@ import type {
 import { aiChatApiRef } from '../api';
 import { describeError } from '../application/describeError';
 import { DEFAULT_SESSION_TITLE } from '../domain/sessionDefaults';
+import { textOf, type UiText } from '../domain/uiText';
+import { aiChatTranslationRef } from '../translation';
 import { BackgroundTasksBadge } from './BackgroundTasksBadge';
 import { cx } from './styles';
 
@@ -67,10 +70,11 @@ export function PanelBar(props: {
   };
 }) {
   const { sessionId, session, pinned, onSelectSession } = props;
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const api = useApi(aiChatApiRef);
   const [recentSessions, setRecentSessions] = useState<ChatSession[]>();
   const [loadingSessions, setLoadingSessions] = useState(false);
-  const [sessionsError, setSessionsError] = useState<string>();
+  const [sessionsError, setSessionsError] = useState<UiText>();
   const listRequestId = useRef(0);
   const mounted = useRef(true);
   useEffect(() => {
@@ -125,21 +129,21 @@ export function PanelBar(props: {
     if (loadingSessions && !recentSessions) {
       return (
         <MenuItem key={MENU_LOADING} id={MENU_LOADING} isDisabled>
-          Loading conversations...
+          {t('conversationList.loading')}
         </MenuItem>
       );
     }
     if (sessionsError) {
       return (
         <MenuItem key={MENU_ERROR} id={MENU_ERROR} isDisabled>
-          {sessionsError}
+          {textOf(t, sessionsError)}
         </MenuItem>
       );
     }
     if (!recentSessions || recentSessions.length === 0) {
       return (
         <MenuItem key={MENU_EMPTY} id={MENU_EMPTY} isDisabled>
-          No recent conversations
+          {t('conversationList.recentEmpty')}
         </MenuItem>
       );
     }

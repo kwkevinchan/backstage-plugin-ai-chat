@@ -16,9 +16,12 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type { ChatShareRecipient } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import { describeError } from '../application/describeError';
+import { textOf, type UiText } from '../domain/uiText';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 
 /** How long the recipient search waits after the last key before it searches. */
@@ -40,7 +43,7 @@ function recipientName(item: ChatShareRecipient): string {
 type Search =
   | { state: 'loading' }
   | { state: 'done'; items: ChatShareRecipient[]; truncated: boolean }
-  | { state: 'error'; message: string };
+  | { state: 'error'; message: UiText };
 
 /**
  * The search menu of "Specific people or groups": a combobox whose listbox
@@ -56,6 +59,7 @@ export function RecipientSearch(props: {
   onSelect(item: ChatShareRecipient | undefined): void;
 }) {
   const { api, disabled, selected, onSelect } = props;
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const id = useId();
   const listId = `${id}-list`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -210,7 +214,7 @@ export function RecipientSearch(props: {
         autoComplete="off"
         maxLength={MAX_SEARCH_LENGTH}
         value={term}
-        placeholder="Search people or groups by name"
+        placeholder={t('recipientSearch.hint')}
         disabled={disabled}
         onClick={() => setOpen(true)}
         onChange={event => {
@@ -228,13 +232,14 @@ export function RecipientSearch(props: {
           )}
           {search.state === 'error' && (
             <div className={cx('chat-error')} role="alert">
-              Could not search the recipients: {search.message}
+              {t('recipientSearch.error', {
+                error: textOf(t, search.message),
+              })}
             </div>
           )}
           {search.state === 'done' && items.length === 0 && (
             <div className={cx('share-recipient-note')} role="status">
-              No match. You can only find entities that you can see in the
-              catalog.
+              {t('recipientSearch.empty')}
             </div>
           )}
           <ul
@@ -278,7 +283,7 @@ export function RecipientSearch(props: {
           </ul>
           {search.state === 'done' && search.truncated && (
             <div className={cx('share-recipient-note')} role="status">
-              More matches exist. Type more of the name to narrow the search.
+              {t('recipientSearch.truncated')}
             </div>
           )}
         </div>

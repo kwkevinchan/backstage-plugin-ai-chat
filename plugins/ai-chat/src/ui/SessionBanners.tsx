@@ -15,10 +15,12 @@
  */
 
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type {
   ChatSessionDetail,
   ChatShare,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { aiChatTranslationRef, type Translate } from '../translation';
 import { formatTime } from './formatTime';
 import { ShareRecipientLabel, shareRecipientText } from './ShareRecipientLabel';
 import { cx } from './styles';
@@ -31,6 +33,7 @@ export function LiveShareBanner({
   shares: readonly ChatShare[];
   onStop(shareId: string): void;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const live = shares.filter(s => s.mode === 'live' && !s.expired);
   if (live.length === 0) return null;
   return (
@@ -39,7 +42,7 @@ export function LiveShareBanner({
       role="status"
       aria-label="Live sharing"
     >
-      <span>Live sharing with:</span>
+      <span>{t('shareBanner.liveWith')}</span>
       {live.map(share => (
         <span key={share.id} className={cx('share-live-recipient')}>
           <ShareRecipientLabel share={share} />
@@ -57,6 +60,18 @@ export function LiveShareBanner({
   );
 }
 
+function snapshotText(t: Translate, snapshotAt?: string): string {
+  return snapshotAt
+    ? t('shareBanner.snapshotOf', { time: formatTime(snapshotAt) })
+    : t('shareBanner.snapshot');
+}
+
+function liveText(t: Translate, expiresAt?: string): string {
+  return expiresAt
+    ? t('shareBanner.liveUntil', { time: formatTime(expiresAt) })
+    : t('shareBanner.live');
+}
+
 /** Tells a recipient what they see, with a button to copy it. */
 export function SharedConversationBanner({
   shared,
@@ -67,6 +82,7 @@ export function SharedConversationBanner({
   forking: boolean;
   onFork(): void;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   return (
     <div
       className={cx('share-readonly-banner')}
@@ -75,14 +91,8 @@ export function SharedConversationBanner({
     >
       <span>
         {shared.mode === 'snapshot'
-          ? `Shared snapshot${
-              shared.snapshotAt ? ` (${formatTime(shared.snapshotAt)})` : ''
-            } — read-only`
-          : `Shared live conversation${
-              shared.expiresAt
-                ? ` (expires ${formatTime(shared.expiresAt)})`
-                : ''
-            } — read-only`}
+          ? snapshotText(t, shared.snapshotAt)
+          : liveText(t, shared.expiresAt)}
       </span>
       <Button
         variant="secondary"

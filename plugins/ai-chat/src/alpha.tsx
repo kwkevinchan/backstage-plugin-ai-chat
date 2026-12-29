@@ -65,6 +65,8 @@ import { rootRouteRef } from './routes';
 import { AiChatPanel } from './ui/AiChatPanel';
 import { ExcalidrawToolResult } from './ui/ExcalidrawToolResult';
 
+export { aiChatTranslationRef } from './translation';
+
 const aiChatApi = ApiBlueprint.make({
   params: defineParams =>
     defineParams({

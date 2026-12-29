@@ -20,6 +20,8 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { AiChatApi, McpOAuthServer } from '../api';
 import { mockApi } from '../testData';
 import { useMcpServers } from './useMcpServers';
+import { textOf } from '../domain/uiText';
+import { t } from '../__testUtils__/translation';
 
 function createWrapper(initialEntries: string[]) {
   let latestSearch = '';
@@ -110,7 +112,9 @@ describe('useMcpServers', () => {
     const { result } = renderHook(() => useMcpServers(api), { wrapper });
 
     await waitFor(() =>
-      expect(result.current.authError).toContain('authorization was denied'),
+      expect(textOf(t, result.current.authError!)).toContain(
+        'authorization was denied',
+      ),
     );
     expect(getSearch()).toBe('?foo=1');
 

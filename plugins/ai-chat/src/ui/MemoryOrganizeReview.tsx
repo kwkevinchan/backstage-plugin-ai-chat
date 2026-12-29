@@ -15,6 +15,7 @@
  */
 
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { RiArrowLeftLine, RiCheckLine, RiRefreshLine } from '@remixicon/react';
 import type { ChatMemoryOrganizePreviewChange } from '../api';
 import type {
@@ -22,11 +23,10 @@ import type {
   ReviewChangeEntry,
 } from '../application/useMemoryOrganize';
 import { MEMORY_CONTENT_MAX_LENGTH } from '../application/usePersonalMemories';
+import { textOf } from '../domain/uiText';
+import { aiChatTranslationRef } from '../translation';
 import { MemoryBadges } from './MemoryBadges';
 import { cx } from './styles';
-
-const ORGANIZE_UNAVAILABLE_MESSAGE =
-  'The model could not organize your memories. Nothing was changed.';
 
 function changeTypeLabel(
   type: ChatMemoryOrganizePreviewChange['type'],
@@ -151,16 +151,16 @@ export function MemoryOrganizeReview({
   organize: MemoryOrganize;
   onStart(): void;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { mode, preview, items, applying, applyError } = organize;
   if (mode === 'organizing') {
     return (
       <div className={cx('chat-memories-organize-state')} role="status">
         <p className={cx('chat-memories-organize-state-title')}>
-          Organizing your memories...
+          {t('memoryOrganize.running')}
         </p>
         <p className={cx('chat-memories-organize-state-desc')}>
-          Reviewing your saved memories for duplicates and wording improvements.
-          Nothing is changed until you apply.
+          {t('memoryOrganize.runningDescription')}
         </p>
         <div className={cx('chat-memories-organize-state-actions')}>
           <Button variant="secondary" size="small" onPress={organize.cancel}>
@@ -174,7 +174,7 @@ export function MemoryOrganizeReview({
     return (
       <div className={cx('chat-memories-organize-state')}>
         <div className={cx('chat-error')} role="alert">
-          {ORGANIZE_UNAVAILABLE_MESSAGE}
+          {t('memoryOrganize.failed')}
         </div>
         <div className={cx('chat-memories-organize-state-actions')}>
           <Button variant="secondary" size="small" onPress={organize.cancel}>
@@ -216,18 +216,23 @@ export function MemoryOrganizeReview({
 
       {preview.considered < preview.total && (
         <p className={cx('chat-memories-organize-notice')}>
-          Looked at {preview.considered} of {preview.total} memories.
+          {t('memoryOrganize.considered', {
+            considered: String(preview.considered),
+            total: String(preview.total),
+          })}
         </p>
       )}
 
       {applyError && (
         <div className={cx('chat-error')} role="alert">
-          {applyError}
+          {textOf(t, applyError)}
         </div>
       )}
 
       {items.length === 0 ? (
-        <div className={cx('chat-memories-empty')}>Nothing to organize.</div>
+        <div className={cx('chat-memories-empty')}>
+          {t('memoryOrganize.empty')}
+        </div>
       ) : (
         <ul
           className={cx('chat-memories-organize-list')}

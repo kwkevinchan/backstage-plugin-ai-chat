@@ -15,12 +15,11 @@
  */
 
 import type { ChatExpiredSessionSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiChatTranslationRef } from '../translation';
 import { formatDate } from './formatTime';
 import { cx } from './styles';
 import { DEFAULT_TITLE } from './ThreadListItemRow';
-
-export const EXPIRED_EMPTY_TEXT =
-  'No expired conversations. A conversation that the retention removes is kept here, read-only.';
 
 /** The expired sessions of the user (SE-07); a row opens one, read-only. */
 export function ExpiredSessionList({
@@ -32,8 +31,13 @@ export function ExpiredSessionList({
   openId: string;
   onOpen(id: string): void;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   if (items.length === 0) {
-    return <div className={cx('chat-sidebar-empty')}>{EXPIRED_EMPTY_TEXT}</div>;
+    return (
+      <div className={cx('chat-sidebar-empty')}>
+        {t('conversationList.expiredEmpty')}
+      </div>
+    );
   }
   return (
     <ul className={cx('chat-expired-list')} aria-label="Expired conversations">

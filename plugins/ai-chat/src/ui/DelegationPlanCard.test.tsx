@@ -17,6 +17,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { DelegationDraft } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DelegationPlanCard } from './DelegationPlanCard';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 const sampleDraft: DelegationDraft = {
   id: 'draft-1',
@@ -75,6 +76,7 @@ describe('DelegationPlanCard', () => {
         onConfirm={onConfirm}
         onReject={onReject}
       />,
+      { wrapper: TranslationProvider },
     );
 
     expect(
@@ -130,6 +132,7 @@ describe('DelegationPlanCard', () => {
         onConfirm={jest.fn()}
         onReject={jest.fn()}
       />,
+      { wrapper: TranslationProvider },
     );
 
     expect(screen.getByText('ws-42')).toBeInTheDocument();
@@ -183,6 +186,7 @@ describe('DelegationPlanCard', () => {
         onConfirm={jest.fn()}
         onReject={jest.fn()}
       />,
+      { wrapper: TranslationProvider },
     );
 
     const agent = screen.getByLabelText('Agent instructions');

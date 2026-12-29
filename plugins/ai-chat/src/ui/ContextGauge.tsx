@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { computeContextGauge } from '../domain/contextGauge';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 
 export interface ContextGaugeProps {
@@ -32,7 +34,8 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
  * context token budget the latest model call used. Hidden until usage exists.
  */
 export function ContextGauge(props: ContextGaugeProps) {
-  const state = computeContextGauge(props.inputTokens, props.tokenBudget);
+  const { t } = useTranslationRef(aiChatTranslationRef);
+  const state = computeContextGauge(t, props.inputTokens, props.tokenBudget);
   if (!state) return null;
 
   const dashOffset = RING_CIRCUMFERENCE * (1 - state.percent / 100);

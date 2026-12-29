@@ -15,6 +15,7 @@
  */
 
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   RiAlertLine,
   RiArrowRightSLine,
@@ -32,6 +33,7 @@ import {
   whyAsks,
 } from '../domain/toolCallText';
 import { statusOfCall, titleOfTool, type ToolStatus } from '../domain/toolView';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 import {
   InvisibleWarning,
@@ -51,9 +53,6 @@ export interface ApprovalCardProps {
   /** True when the user is viewing the standalone AI Chat route rather than a target page panel. */
   onChatRootPath?: boolean;
 }
-
-const STANDALONE_READ_PAGE_GUIDANCE =
-  'You are on the standalone AI Chat page, which cannot capture another page. To share a target page, return to that page and click Allow in the sidebar panel, or click Deny here so the assistant can continue without page content.';
 
 function ApprovalIcon({ status }: { status: ToolStatus }) {
   if (status === 'done' || status === 'allowed' || status === 'running') {
@@ -84,17 +83,18 @@ function approvalToneClass(status: ToolStatus): string {
  * the decision it shows what was decided.
  */
 export function ApprovalCard(props: ApprovalCardProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { call, disabled, onChatRootPath } = props;
   const status = statusOfCall(call);
   const toolId = call.toolName;
   const title = props.tool?.title ?? titleOfTool(toolId);
   const waiting = status === 'waiting';
-  const decision = decisionText(call, status, props.decision);
+  const decision = decisionText(t, call, status, props.decision);
   const reasonText =
     toolId === 'read_current_page'
       ? readCurrentPageReason(call.args)
       : undefined;
-  const asksText = whyAsks(toolId, props.tool);
+  const asksText = whyAsks(t, toolId, props.tool);
   const showStandaloneReadPageHint =
     waiting && toolId === 'read_current_page' && onChatRootPath === true;
   // A decision that the runtime refuses (the call is decided already) leaves
@@ -135,14 +135,12 @@ export function ApprovalCard(props: ApprovalCardProps) {
       )}
       {showStandaloneReadPageHint && (
         <p className={cx('chat-approval-note')} role="note">
-          {STANDALONE_READ_PAGE_GUIDANCE}
+          {t('approvalCard.standalonePage')}
         </p>
       )}
       {waiting ? (
         <div className={cx('chat-approval-payload')}>
-          <div className={cx('chat-tool-label')}>
-            Input that will run, exactly as shown
-          </div>
+          <div className={cx('chat-tool-label')}>{t('approvalCard.input')}</div>
           <InvisibleWarning input={call.args} />
           <pre className={cx('chat-code', 'chat-approval-input')}>
             {formatJson(call.args)}

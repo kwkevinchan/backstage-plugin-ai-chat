@@ -19,6 +19,7 @@ import { useLocation } from 'react-router-dom';
 import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { useApiHolder } from '@backstage/core-plugin-api';
 import type { JsonObject } from '@backstage/types';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   aiChatToolResultsApiRef,
   AsyncTaskActionsProvider,
@@ -72,6 +73,8 @@ import {
 import { latestContextInputTokens } from '../domain/contextGauge';
 import { draftBeforeAuth } from '../domain/sessionState';
 import type { OutgoingMessage } from '../domain/types';
+import { aiChatTranslationRef, type Translate } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
@@ -91,26 +94,24 @@ const DEFAULT_QUEUE_MAX = 5;
  * and Ctrl or Cmd with Enter queues; a run that waits for a decision only
  * queues.
  */
-function composerTexts(state: {
-  waiting: boolean;
-  running: boolean;
-  queuePaused: boolean;
-}): { hint?: string; placeholder?: string } {
+function composerTexts(
+  t: Translate,
+  state: {
+    waiting: boolean;
+    running: boolean;
+    queuePaused: boolean;
+  },
+): { hint?: string; placeholder?: string } {
   if (state.waiting) {
     return {
-      hint: 'An action waits for your decision. New messages can only be queued; they are sent when the run ends.',
-      placeholder: 'Write a message to queue (Enter or Ctrl/Cmd+Enter queues)',
+      hint: t('composer.hintWaiting'),
+      placeholder: t('composer.placeholderWaiting'),
     };
   }
   if (state.running) {
-    return {
-      placeholder:
-        'Write a message (Enter adds it to the run, Ctrl/Cmd+Enter queues it, Shift+Enter starts a new line)',
-    };
+    return { placeholder: t('composer.placeholderRunning') };
   }
-  return state.queuePaused
-    ? { hint: 'After you send, the queue continues when this run ends.' }
-    : {};
+  return state.queuePaused ? { hint: t('composer.hintAfterSend') } : {};
 }
 
 export interface SessionViewProps {
@@ -161,6 +162,7 @@ export interface SessionViewProps {
 
 /** One session: its messages, the toolsets, the input box. Keyed by the session. */
 export function SessionView(props: SessionViewProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { api, detail, toolsets } = props;
   const location = useLocation();
   const routePage = usePageContext();
@@ -346,7 +348,7 @@ export function SessionView(props: SessionViewProps) {
     [fork],
   );
 
-  const [recoveredNotice, setRecoveredNotice] = useState<string>();
+  const [recoveredNotice, setRecoveredNotice] = useState<UiText>();
   const recoverQueueDraft = useCallback(
     (draft: string) => {
       const existing = runtime.thread.composer.getState().text;
@@ -418,6 +420,8 @@ export function SessionView(props: SessionViewProps) {
     }),
     [a2aAuth, api.startA2AOAuth, connectedA2ATargetId, resumeAfterA2AAuth],
   );
+
+  const topError = settings.error ?? sharing.error ?? directStartError;
 
   const taskActions = {
     tokenExchangeEnabled: inputConfig?.tokenExchange?.enabled === true,
@@ -499,15 +503,14 @@ export function SessionView(props: SessionViewProps) {
                   onClose={sharing.closeDialog}
                 />
               )}
-              {(settings.error ||
-                sharing.error ||
-                directStartError ||
-                (sharing.loadError && !sharing.dialogOpen)) && (
+              {(topError || (sharing.loadError && !sharing.dialogOpen)) && (
                 <div className={cx('chat-error')} role="alert">
-                  {settings.error ??
-                    sharing.error ??
-                    directStartError ??
-                    `Could not load the shares: ${sharing.loadError}`}
+                  {topError
+                    ? textOf(t, topError)
+                    : sharing.loadError &&
+                      t('shares.readError', {
+                        error: textOf(t, sharing.loadError),
+                      })}
                 </div>
               )}
               <MessageList
@@ -575,7 +578,7 @@ export function SessionView(props: SessionViewProps) {
                     onRecoverDraft={recoverQueueDraft}
                   />
                   <Composer
-                    {...composerTexts({
+                    {...composerTexts(t, {
                       waiting,
                       running,
                       queuePaused: chat.queuePaused,

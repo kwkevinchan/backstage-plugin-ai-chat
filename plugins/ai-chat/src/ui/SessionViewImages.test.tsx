@@ -25,12 +25,8 @@ import {
   mockApi,
   user,
 } from '../testData';
-import {
-  WRONG_TYPE_TEXT,
-  tooLargeText,
-  tooManyText,
-} from '../adapters/assistantUi/attachmentAdapter';
-import { IMAGE_GONE_TEXT } from './Attachments';
+import { tooLargeText } from '../adapters/assistantUi/attachmentAdapter';
+import { t } from '../__testUtils__/translation';
 import {
   running,
   open,
@@ -152,9 +148,9 @@ describe('images', () => {
     ]);
     await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(3));
     expect(screen.getAllByRole('alert').map(a => a.textContent)).toEqual([
-      WRONG_TYPE_TEXT,
-      tooLargeText(1024),
-      tooManyText(1),
+      t('attachments.wrongType'),
+      tooLargeText(t, 1024),
+      t('attachments.tooMany', { count: 1 }),
     ]);
     expect(api.uploadAttachment).toHaveBeenCalledTimes(1);
     expect(api.uploadAttachment.mock.calls[0][2]).toBe('a.png');
@@ -307,7 +303,7 @@ describe('images', () => {
     const shown = await screen.findByRole('img', { name: 'a.png' });
     expect(shown).toHaveAttribute('src', expect.stringMatching(/^blob:/));
     expect(
-      await screen.findByText(`b.png. ${IMAGE_GONE_TEXT}`),
+      await screen.findByText(t('attachments.gone', { name: 'b.png' })),
     ).toBeInTheDocument();
     expect(api.readAttachment).toHaveBeenCalledWith('s-1', 'att-1');
     expect(api.readAttachment).toHaveBeenCalledWith('s-1', 'gone');

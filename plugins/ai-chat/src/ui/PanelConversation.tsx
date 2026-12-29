@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type {
   ChatAttachment,
   ChatReferenceInput,
@@ -38,6 +39,8 @@ import { panelMessagePage } from '../domain/launch';
 import type { PanelState } from '../domain/panel';
 import { defaultToolsetsRequest } from '../domain/sessionDefaults';
 import type { OutgoingMessage } from '../domain/types';
+import { textOf, type UiText } from '../domain/uiText';
+import { aiChatTranslationRef } from '../translation';
 import { BackgroundTasksDialog } from './BackgroundTasksDialog';
 import { DraftComposer } from './Composer';
 import {
@@ -81,6 +84,7 @@ export function PanelConversation(props: {
     onStartingChange,
     onActivityChange,
   } = props;
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const navigate = useNavigate();
   const api = useApi(aiChatApiRef);
   const toolsets = useToolsets(api);
@@ -106,7 +110,7 @@ export function PanelConversation(props: {
   }, []);
   const [opening, setOpening] = useState(false);
   const [loadingSession, setLoadingSession] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<UiText>();
   const [draftKey, setDraftKey] = useState(0);
   const {
     creating,
@@ -368,7 +372,7 @@ export function PanelConversation(props: {
             <EmptyChat />
             {error && (
               <div className={cx('chat-error')} role="alert">
-                {error}
+                {textOf(t, error)}
               </div>
             )}
           </div>

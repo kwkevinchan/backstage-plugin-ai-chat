@@ -24,6 +24,8 @@ import type {
 import type { ChatAttachment } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { OutgoingMessage } from '../../domain/types';
 import { describeError } from '../../application/describeError';
+import { textOf } from '../../domain/uiText';
+import type { Translate } from '../../translation';
 
 /** What the screen checks before it uploads an image (from `GET /input-config`). */
 export interface ImageLimits {
@@ -46,9 +48,6 @@ export interface AttachmentSource {
 /** The name of the data part that carries our attachment in an attachment of assistant-ui. */
 export const ATTACHMENT_PART = 'chat-attachment';
 
-export const WRONG_TYPE_TEXT =
-  'Only PNG, JPEG, WebP and GIF images can be attached.';
-
 function formatBytes(bytes: number): string {
   const mb = 1024 * 1024;
   const kb = 1024;
@@ -57,11 +56,8 @@ function formatBytes(bytes: number): string {
   return `${bytes} bytes`;
 }
 
-export const tooLargeText = (maxBytes: number) =>
-  `This image is over the size limit of ${formatBytes(maxBytes)}.`;
-
-export const tooManyText = (max: number) =>
-  `A message can have at most ${max} ${max === 1 ? 'image' : 'images'}.`;
+export const tooLargeText = (t: Translate, maxBytes: number) =>
+  t('attachments.tooLarge', { size: formatBytes(maxBytes) });
 
 /** An attachment of a message as assistant-ui shows it; its content is our attachment, no URL. */
 export function toCompleteAttachment(
@@ -145,6 +141,7 @@ let nextId = 0;
 export function createAttachmentAdapter(
   source: AttachmentSource,
   draftCount: () => number,
+  t: Translate,
 ): AttachmentAdapter {
   const { limits } = source;
   const failures = new Map<string, string>();
@@ -158,13 +155,15 @@ export function createAttachmentAdapter(
   }): AsyncGenerator<PendingAttachment, void> {
     source.onAdd?.();
     if (!limits.mediaTypes.includes(file.type)) {
-      throw new Error(WRONG_TYPE_TEXT);
+      throw new Error(t('attachments.wrongType'));
     }
     if (file.size > limits.maxBytes) {
-      throw new Error(tooLargeText(limits.maxBytes));
+      throw new Error(tooLargeText(t, limits.maxBytes));
     }
     if (draftCount() + starting >= limits.maxPerMessage) {
-      throw new Error(tooManyText(limits.maxPerMessage));
+      throw new Error(
+        t('attachments.tooMany', { count: limits.maxPerMessage }),
+      );
     }
     nextId += 1;
     const base = {
@@ -203,7 +202,7 @@ export function createAttachmentAdapter(
         } as unknown as PendingAttachment;
       } catch (error) {
         if (removed.has(base.id)) return;
-        const message = describeError(error);
+        const message = textOf(t, describeError(error));
         failures.set(base.id, message);
         yield {
           ...base,
@@ -220,7 +219,8 @@ export function createAttachmentAdapter(
     add,
     async send(attachment) {
       throw new Error(
-        failures.get(attachment.id) ?? `${attachment.name} is not uploaded.`,
+        failures.get(attachment.id) ??
+          t('attachments.notUploaded', { name: attachment.name }),
       );
     },
     async remove(attachment) {

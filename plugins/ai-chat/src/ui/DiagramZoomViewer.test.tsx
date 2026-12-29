@@ -23,13 +23,16 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DiagramZoomViewer } from './DiagramZoomViewer';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 const SAMPLE_SVG =
   '<svg data-testid="sample-svg" viewBox="0 0 100 60"><rect width="100" height="60" /></svg>';
 
 describe('DiagramZoomViewer', () => {
   it('supports zoom in, zoom out, bounds clamping, and reset via Fit button', async () => {
-    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Architecture" />);
+    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Architecture" />, {
+      wrapper: TranslationProvider,
+    });
 
     const pct = screen.getByTestId('diagram-zoom-percent');
     const zoomInBtn = screen.getByRole('button', { name: 'Zoom in' });
@@ -69,7 +72,9 @@ describe('DiagramZoomViewer', () => {
   });
 
   it('pans by dragging and resets on double-click', () => {
-    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Flow" />);
+    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Flow" />, {
+      wrapper: TranslationProvider,
+    });
 
     const viewport = screen.getByTestId('diagram-inline-viewport');
     const stage = screen.getByRole('img', { name: 'Flow' });
@@ -85,7 +90,9 @@ describe('DiagramZoomViewer', () => {
   });
 
   it('ignores plain wheel scroll in inline mode and zooms only on Ctrl/Meta + wheel', () => {
-    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Inline Scroll" />);
+    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Inline Scroll" />, {
+      wrapper: TranslationProvider,
+    });
 
     const viewport = screen.getByTestId('diagram-inline-viewport');
     const pct = screen.getByTestId('diagram-zoom-percent');
@@ -111,7 +118,9 @@ describe('DiagramZoomViewer', () => {
   });
 
   it('opens fullscreen dialog with direct wheel zoom, closes on Escape, and restores focus', async () => {
-    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Deploy Map" />);
+    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Deploy Map" />, {
+      wrapper: TranslationProvider,
+    });
 
     const fullscreenBtn = screen.getByRole('button', { name: 'Fullscreen' });
     await userEvent.click(fullscreenBtn);
@@ -152,6 +161,7 @@ describe('DiagramZoomViewer', () => {
       <aside data-testid="host-panel">
         <DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Panel Diagram" />
       </aside>,
+      { wrapper: TranslationProvider },
     );
     const aside = screen.getByTestId('host-panel');
     const asideKeyDown = (e: KeyboardEvent) => {

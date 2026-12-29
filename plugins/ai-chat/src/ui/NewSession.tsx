@@ -16,6 +16,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { describeError } from '../application/describeError';
 import { useSendContents } from '../application/sendContents';
 import { useDraftSession } from '../application/useDraftSession';
@@ -29,6 +30,8 @@ import {
   defaultToolsetsRequest,
 } from '../domain/sessionDefaults';
 import type { OutgoingMessage } from '../domain/types';
+import { textOf, type UiText } from '../domain/uiText';
+import { aiChatTranslationRef } from '../translation';
 import { chatPageKey, type ChatPageBasics } from './chatPageBasics';
 import { DraftComposer } from './Composer';
 import { ConversationLoading, EmptyChat } from './ConversationPlaceholders';
@@ -54,6 +57,7 @@ export function NewSession({
   getActiveSessionId,
   onActiveSessionChange,
 }: ChatPageBasics) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const location = useLocation();
   const navigate = useNavigate();
   const page = usePageContext();
@@ -89,7 +93,7 @@ export function NewSession({
     contentsStore.add([{ kind: 'entity', entityRef: routeEntityRef }]);
   }, [contentsStore, routeEntityRef]);
   const [enabled, setEnabled] = useState<string[]>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<UiText>();
   const [sending, setSending] = useState(false);
   const chosen = enabled ?? defaultToolsetIds(toolsets);
   const latest = useRef({
@@ -242,7 +246,7 @@ export function NewSession({
           )}
           {error && (
             <div className={cx('chat-error')} role="alert">
-              {error}
+              {textOf(t, error)}
             </div>
           )}
         </div>

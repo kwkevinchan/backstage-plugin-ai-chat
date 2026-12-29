@@ -58,6 +58,7 @@ import type {
   ChatUiMessage,
   OutgoingMessage,
 } from '../domain/types';
+import type { UiText } from '../domain/uiText';
 import {
   draftMetadata,
   draftOf,
@@ -219,7 +220,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
   /** The run that ended had messages that were not read: read the session again. */
   const reloadAfterEnd = useRef(false);
   const [notice, setNotice] = useState<ChatNoticeData['code']>();
-  const [failure, setFailure] = useState<string>();
+  const [failure, setFailure] = useState<UiText>();
   const [decisions, setDecisions] = useState(() =>
     decisionsOf(initial.detail.items),
   );

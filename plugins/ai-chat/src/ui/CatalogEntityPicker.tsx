@@ -18,8 +18,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { stringifyEntityRef, type Entity } from '@backstage/catalog-model';
 import { configApiRef, useApi, useApiHolder } from '@backstage/core-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type { AiChatReferenceSourceProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { describeError } from '../application/describeError';
+import { aiChatTranslationRef } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { cx } from './styles';
 
 /** How long the picker waits after the last key before it searches. */
@@ -67,7 +70,7 @@ const FIELDS = [
 type Found =
   | { state: 'loading' }
   | { state: 'done'; entities: Entity[] }
-  | { state: 'error'; message: string };
+  | { state: 'error'; message: UiText };
 
 function readConfiguredDefaultKinds(
   apis: ReturnType<typeof useApiHolder>,
@@ -90,6 +93,7 @@ function readConfiguredDefaultKinds(
  * switch kinds or show all.
  */
 export function CatalogEntityPicker(props: AiChatReferenceSourceProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { onAdd, onClose } = props;
   const catalogApi = useApi(catalogApiRef);
   const apis = useApiHolder();
@@ -150,7 +154,7 @@ export function CatalogEntityPicker(props: AiChatReferenceSourceProps) {
         type="search"
         className={cx('chat-sidebar-search')}
         aria-label="Search the catalog"
-        placeholder="Search by name or title"
+        placeholder={t('catalogPicker.searchHint')}
         value={term}
         // The picker opens on a click of the user, for them to type.
         // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -187,12 +191,12 @@ export function CatalogEntityPicker(props: AiChatReferenceSourceProps) {
       )}
       {found.state === 'error' && (
         <div className={cx('chat-error')} role="alert">
-          {found.message}
+          {textOf(t, found.message)}
         </div>
       )}
       {found.state === 'done' && found.entities.length === 0 && (
         <div className={cx('chat-entity-picker-note')} role="status">
-          No entity found.
+          {t('catalogPicker.empty')}
         </div>
       )}
       {found.state === 'done' && found.entities.length > 0 && (

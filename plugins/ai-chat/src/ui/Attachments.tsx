@@ -22,17 +22,13 @@ import {
   useAuiState,
 } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { RiAttachment2 } from '@remixicon/react';
 import type { ChatAttachment } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import {
-  WRONG_TYPE_TEXT,
-  chatAttachmentOf,
-} from '../adapters/assistantUi/attachmentAdapter';
+import { chatAttachmentOf } from '../adapters/assistantUi/attachmentAdapter';
 import { useAttachmentUrl, useFileUrl } from '../application/useAttachmentUrl';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
-
-/** Shown with the file name when the bytes of an image can no longer be read. */
-export const IMAGE_GONE_TEXT = 'The image no longer exists.';
 
 /** Reads the bytes of one image of the session, with the signed-in request. */
 export const AttachmentLoaderContext = createContext<
@@ -53,11 +49,12 @@ function LoadedImage({
   attachment: ChatAttachment;
   load: (attachmentId: string) => Promise<Blob>;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { url, failed } = useAttachmentUrl(attachment.id, load);
   if (failed) {
     return (
       <span className={cx('chat-image-missing')}>
-        {attachment.name}. {IMAGE_GONE_TEXT}
+        {t('attachments.gone', { name: attachment.name })}
       </span>
     );
   }
@@ -114,6 +111,7 @@ const RemoveAttachmentContext = createContext<RemoveAttachment | undefined>(
 
 /** An image of the draft: the file of the user, how its upload goes, and Remove. */
 function DraftImage() {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const name = useAuiState(s => s.attachment.name);
   const file = useAuiState(s => s.attachment.file);
   const status = useAuiState(s => s.attachment.status);
@@ -138,7 +136,7 @@ function DraftImage() {
           className={cx('chat-draft-meta', 'chat-draft-failed')}
           role="alert"
         >
-          {status.message ?? 'The image could not be uploaded.'}
+          {status.message ?? t('attachments.uploadFailed')}
         </span>
       )}
       <AttachmentPrimitive.Remove asChild>
@@ -245,11 +243,14 @@ export class RejectionNotes {
 
 /** The reasons of `notes`, fed by the errors of the composer. */
 export function AttachmentRejections({ notes }: { notes: RejectionNotes }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   useAuiEvent('composer.attachmentAddError', event => {
     // A failed upload is shown on its image in the draft.
     if (event.attachmentId !== undefined) return;
     notes.add(
-      event.reason === 'not-accepted' ? WRONG_TYPE_TEXT : event.message,
+      event.reason === 'not-accepted'
+        ? t('attachments.wrongType')
+        : event.message,
     );
   });
   useAuiEvent('composer.send', () => notes.clear());

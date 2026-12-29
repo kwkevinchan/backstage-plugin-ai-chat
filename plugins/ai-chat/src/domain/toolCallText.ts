@@ -15,6 +15,7 @@
  */
 
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { Translate } from '../translation';
 import type { DecisionInfo } from './sessionState';
 import {
   deniedReasonText,
@@ -83,6 +84,7 @@ export function isCutOutput(
 
 /** The title of a `load_tools` call: what it loaded or listed. */
 function loadToolsTitle(
+  t: Translate,
   call: NamedToolCall,
   tools?: Record<string, ChatTool>,
   fallbackTitle?: string,
@@ -121,9 +123,7 @@ function loadToolsTitle(
       names.length <= 4
         ? names.join(', ')
         : `${names.slice(0, 3).join(', ')}, +${names.length - 3} more`;
-    return `Loaded ${activated.length} ${
-      activated.length === 1 ? 'tool' : 'tools'
-    }: ${shown}`;
+    return t('toolCall.loaded', { count: activated.length, names: shown });
   }
   if (
     out.listed &&
@@ -132,27 +132,27 @@ function loadToolsTitle(
   ) {
     const sources = Object.keys(out.listed as Record<string, unknown>);
     if (sources.length > 0) {
-      return `Listed tools of ${sources.join(', ')}`;
+      return t('toolCall.listedTools', { sources: sources.join(', ') });
     }
   }
   if (Array.isArray(out.sources) && out.sources.length > 0) {
-    return 'Listed available tool sources';
+    return t('toolCall.listedSources');
   }
   if (Array.isArray(out.matches)) {
-    const count = out.matches.length;
-    return `Searched tools (${count} ${count === 1 ? 'match' : 'matches'})`;
+    return t('toolCall.searched', { count: out.matches.length });
   }
   return fallbackTitle ?? titleOfTool(call.toolName);
 }
 
 /** The title of a call in its row. */
 export function titleOfCall(
+  t: Translate,
   call: NamedToolCall,
   tools?: Record<string, ChatTool>,
 ): string {
   const tool = tools?.[call.toolName];
   return call.toolName === 'load_tools'
-    ? loadToolsTitle(call, tools, tool?.title)
+    ? loadToolsTitle(t, call, tools, tool?.title)
     : tool?.title ?? titleOfTool(call.toolName);
 }
 
@@ -172,13 +172,14 @@ export function loadSkillActivatedCount(call: NamedToolCall): number {
   return Array.isArray(activatedTools) ? activatedTools.length : 0;
 }
 
-const EXPLANATION: Partial<Record<ToolStatus, string>> = {
-  unknown: 'The call may have run, but its result was not stored.',
-  not_run: 'The run ended before the call ran.',
+const EXPLANATION: Partial<Record<ToolStatus, (t: Translate) => string>> = {
+  unknown: t => t('toolCall.resultUnknown'),
+  not_run: t => t('toolCall.notRun'),
 };
 
 /** Who decided the call, and why it did not run or has no result. */
 export function decisionText(
+  t: Translate,
   call: ToolCallState,
   status: ToolStatus,
   info?: DecisionInfo,
@@ -187,45 +188,50 @@ export function decisionText(
   const approved = call.approval?.approved;
   const reason = call.approval?.reason;
   const auto = info?.by.startsWith('auto:') === true;
+  const who = info && {
+    user: info.by,
+    time: new Date(info.at).toLocaleString(),
+  };
   if (status === 'blocked' && isSystemDeniedReason(reason)) {
-    const why = deniedReasonText(reason);
+    const why = { reason: deniedReasonText(t, reason) };
     if (approved) {
-      if (auto) return `Auto-approved, but blocked: ${why}.`;
-      return info
-        ? `Allowed by ${info.by} at ${new Date(
-            info.at,
-          ).toLocaleString()}, but blocked: ${why}.`
-        : `Allowed, but blocked: ${why}.`;
+      if (auto) return t('toolCall.autoApprovedBlocked', why);
+      return who
+        ? t('toolCall.allowedByBlocked', { ...who, ...why })
+        : t('toolCall.allowedBlocked', why);
     }
-    return `Blocked: ${why}.`;
+    return t('toolCall.blocked', why);
   }
   let decision: string | undefined;
   if (approved !== undefined) {
     if (approved && auto) {
-      decision = 'Auto-approved.';
+      decision = t('toolCall.autoApproved');
+    } else if (approved) {
+      decision = who ? t('toolCall.allowedBy', who) : t('toolCall.allowed');
     } else {
-      const word = approved ? 'Allowed' : 'Denied';
-      decision = info
-        ? `${word} by ${info.by} at ${new Date(info.at).toLocaleString()}.`
-        : `${word}.`;
+      decision = who ? t('toolCall.deniedBy', who) : t('toolCall.denied');
     }
   }
   const explanation =
     status === 'not_run' && reason === 'approval_timeout'
-      ? 'Approval expired before the call ran.'
-      : EXPLANATION[status];
+      ? t('toolCall.approvalExpired')
+      : EXPLANATION[status]?.(t);
   return [decision, explanation].filter(Boolean).join(' ') || undefined;
 }
 
 /** Why the call asks, when the tool is known. */
-export function whyAsks(toolId: string, tool?: ChatTool): string | undefined {
+export function whyAsks(
+  t: Translate,
+  toolId: string,
+  tool?: ChatTool,
+): string | undefined {
   if (toolId === 'read_current_page') {
-    return 'Allow AI to read the content of the page you are currently viewing.';
+    return t('approvalCard.asksForPage');
   }
   if (!tool) return undefined;
   return tool.readOnly
-    ? 'The policy of your administrator asks for your approval before this action runs.'
-    : 'This action changes something. It runs only after you approve it.';
+    ? t('approvalCard.asksForPolicy')
+    : t('approvalCard.asksForChange');
 }
 
 /** The reason that the model gave for reading the page. */

@@ -17,12 +17,14 @@
 import { createContext, useContext } from 'react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { startDelegationAuthorization } from '../application/delegationAuthPopup';
 import {
   formatDelegationDraftFailureReason,
   parseAutoApproveDelegationResult,
   parseInformationMissingDelegationResult,
 } from '../domain/delegationResult';
+import { aiChatTranslationRef } from '../translation';
 import { cx } from './styles';
 import { ToolCall, ToolCallViewContext } from './ToolCallCard';
 
@@ -37,6 +39,7 @@ export interface DelegationDraftNoticeProps {
  * did not create a plan, so the user sees why no confirmation card appeared.
  */
 export function DelegationDraftNotice(props: DelegationDraftNoticeProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { kind, reason, missing = [] } = props;
   const isError = kind === 'error';
   return (
@@ -51,17 +54,17 @@ export function DelegationDraftNotice(props: DelegationDraftNoticeProps) {
     >
       <div className={cx('delegation-notice-title')}>
         {isError
-          ? 'No delegation plan was created'
-          : 'No delegation plan was created — more information needed'}
+          ? t('delegationProposal.noPlan')
+          : t('delegationProposal.noPlanMissing')}
       </div>
       {isError ? (
         <p className={cx('delegation-notice-body')}>
-          {reason || 'Could not propose a delegation.'}
+          {reason || t('delegationProposal.failed')}
         </p>
       ) : (
         <>
           <p className={cx('delegation-notice-body')}>
-            Provide the missing details below so a plan can be drafted:
+            {t('delegationProposal.missing')}
           </p>
           {missing.length > 0 && (
             <ul className={cx('delegation-notice-list')}>

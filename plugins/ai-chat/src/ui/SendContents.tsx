@@ -25,6 +25,7 @@ import { useApiHolder } from '@backstage/core-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { searchApiRef } from '@backstage/plugin-search-react';
 import { Button, Menu, MenuItem, MenuTrigger } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { RiAddLine } from '@remixicon/react';
 import {
   aiChatReferenceSourcesApiRef,
@@ -36,6 +37,7 @@ import {
   referenceTag,
   type ShownReference,
 } from '../domain/references';
+import { aiChatTranslationRef } from '../translation';
 import { CatalogEntityPicker } from './CatalogEntityPicker';
 import { cx } from './styles';
 import { TechDocsPicker } from './TechDocsPicker';
@@ -60,7 +62,7 @@ interface MenuSource {
  * and the conversation stay.
  */
 class SourceBoundary extends Component<
-  { title: string; children: ReactNode },
+  { title: string; failedText: string; children: ReactNode },
   { failed: boolean }
 > {
   static getDerivedStateFromError() {
@@ -81,7 +83,7 @@ class SourceBoundary extends Component<
   render() {
     return this.state.failed ? (
       <div className={cx('chat-error')} role="alert">
-        This source does not work now.
+        {this.props.failedText}
       </div>
     ) : (
       this.props.children
@@ -145,6 +147,7 @@ export function MessageReferences(props: {
  * they add from "Add reference" and can remove (B-04).
  */
 export function SendContentsBar(props: { contents: SendContents }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { contents } = props;
   const apis = useApiHolder();
   const hasCatalog = Boolean(apis.get(catalogApiRef));
@@ -268,7 +271,7 @@ export function SendContentsBar(props: { contents: SendContents }) {
       </ul>
       {(full || contents.overflowed) && (
         <div className={cx('chat-ref-note')} role="status">
-          A message carries at most {contents.maxReferences} references.
+          {t('references.limit', { max: String(contents.maxReferences) })}
         </div>
       )}
       {open && (
@@ -287,7 +290,11 @@ export function SendContentsBar(props: { contents: SendContents }) {
               Close
             </Button>
           </div>
-          <SourceBoundary key={open.key} title={open.title}>
+          <SourceBoundary
+            key={open.key}
+            title={open.title}
+            failedText={t('references.sourceFailed')}
+          >
             <open.component
               onAdd={references => contents.add(references)}
               onClose={() => setOpenKey(undefined)}

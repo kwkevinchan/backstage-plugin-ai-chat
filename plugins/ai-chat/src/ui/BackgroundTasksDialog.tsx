@@ -16,6 +16,7 @@
 
 import { useEffect, useId } from 'react';
 import { Button, ButtonIcon } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   RiCloseLine,
   RiRefreshLine,
@@ -33,6 +34,8 @@ import {
   type BackgroundTaskFilter,
   type BackgroundTasksState,
 } from '../application/useBackgroundTasks';
+import { aiChatTranslationRef } from '../translation';
+import { textOf } from '../domain/uiText';
 import { buildWorkflowUiUrl, ChildApprovalNotice } from './DelegationsPanel';
 import { formatDuration, formatTime } from './formatTime';
 import { isUnhandledEscape } from './overlays';
@@ -130,6 +133,7 @@ function Actions({
   workflowUiBaseUrl?: string;
   tokenExchangeEnabled?: boolean;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const busy = tasks.busyKey !== undefined;
   if (item.kind === 'delegation_draft') {
     return (
@@ -159,7 +163,7 @@ function Actions({
       return (
         <div className={cx('delegation-approval-box')}>
           <div className={cx('delegation-approval-title')}>
-            Step awaiting approval: {approval.title}
+            {t('backgroundTasks.stepWaits', { title: approval.title })}
           </div>
           {approval.entityRef && (
             <code className={cx('delegation-tool-chip')}>
@@ -248,6 +252,7 @@ function Actions({
 
 /** Modal panel of the background tasks of the user in all conversations. */
 export function BackgroundTasksDialog(props: BackgroundTasksDialogProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { tasks, workflowUiBaseUrl, tokenExchangeEnabled, onOpenSession } =
     props;
   const { close, filter, list, loading, error } = tasks;
@@ -295,7 +300,7 @@ export function BackgroundTasksDialog(props: BackgroundTasksDialogProps) {
                 Background tasks
               </h2>
               <p className={cx('chat-memories-subtitle')}>
-                Delegations and async tasks from all your conversations.
+                {t('backgroundTasks.description')}
               </p>
             </div>
           </div>
@@ -342,13 +347,13 @@ export function BackgroundTasksDialog(props: BackgroundTasksDialogProps) {
 
           {error && (
             <div className={cx('chat-error')} role="alert">
-              {error}
+              {textOf(t, error)}
             </div>
           )}
 
           {items.length === 0 ? (
             <p className={cx('chat-memories-empty')}>
-              {loading ? 'Loading…' : 'No background tasks.'}
+              {loading ? 'Loading…' : t('backgroundTasks.empty')}
             </p>
           ) : (
             <ul className={cx('delegation-chain-list')}>

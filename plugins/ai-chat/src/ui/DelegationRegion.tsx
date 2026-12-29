@@ -15,7 +15,10 @@
  */
 
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type { Delegations } from '../application/useDelegations';
+import { textOf } from '../domain/uiText';
+import { aiChatTranslationRef } from '../translation';
 import { DelegationPlanCard } from './DelegationPlanCard';
 import { DelegationsPanel } from './DelegationsPanel';
 import { cx } from './styles';
@@ -28,6 +31,7 @@ export function DelegationRegion({
   delegation: Delegations;
   workflowUiBaseUrl?: string;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const {
     delegations,
     drafts,
@@ -63,7 +67,11 @@ export function DelegationRegion({
           role="alert"
           data-testid="delegation-drafts-error"
         >
-          <span>Could not load delegation drafts: {draftsError}</span>
+          <span>
+            {t('delegations.draftsReadError', {
+              error: textOf(t, draftsError),
+            })}
+          </span>
           <Button
             variant="secondary"
             size="small"
@@ -85,7 +93,7 @@ export function DelegationRegion({
       ))}
       {delegations.length === 0 && drafts.length === 0 && error && (
         <div className={cx('chat-error')} role="alert">
-          {error}
+          {textOf(t, error)}
         </div>
       )}
     </div>

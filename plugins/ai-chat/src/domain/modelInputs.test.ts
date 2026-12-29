@@ -15,6 +15,7 @@
  */
 
 import { messageIdOfRun } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { t } from '../__testUtils__/translation';
 import { readableJson, runIdOfMessage, stepNotes } from './modelInputs';
 
 describe('the model input of a step on the screen', () => {
@@ -26,7 +27,7 @@ describe('the model input of a step on the screen', () => {
 
   it('says only the system prompt is hidden when the budget did nothing', () => {
     expect(
-      stepNotes({
+      stepNotes(t, {
         step: 1,
         createdAt: '2026-01-01T10:00:00.000Z',
         systemPromptChars: 1,

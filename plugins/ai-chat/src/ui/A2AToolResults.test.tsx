@@ -26,6 +26,7 @@ import { BinaryArtifactToolResult } from './BinaryArtifactToolResult';
 import { call, detail, items, mockApi, streamResponse } from '../testData';
 import { renderPage, where } from './__testUtils__/chatPage';
 import { ACTIVE_SESSION_STORAGE_KEY } from '../application/panelStore';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 describe('A2AAuthRequiredToolResult', () => {
   it('renders authorization card with externalTaskId and triggers startOAuth', async () => {
@@ -50,6 +51,7 @@ describe('A2AAuthRequiredToolResult', () => {
           }}
         />
       </A2AAuthActionsContext.Provider>,
+      { wrapper: TranslationProvider },
     );
 
     expect(
@@ -87,6 +89,7 @@ describe('A2AAuthRequiredToolResult', () => {
           }}
         />
       </A2AAuthActionsContext.Provider>,
+      { wrapper: TranslationProvider },
     );
     expect(screen.getByText('Sign in at the agent first.')).toBeInTheDocument();
     expect(
@@ -115,6 +118,7 @@ describe('A2AAuthRequiredToolResult', () => {
           }}
         />
       </A2AAuthActionsContext.Provider>,
+      { wrapper: TranslationProvider },
     );
     expect(
       screen.queryByRole('button', { name: 'Authorize & continue' }),
@@ -180,6 +184,7 @@ describe('BinaryArtifactToolResult', () => {
           />
         </AttachmentLoaderContext.Provider>
       </MemoryRouter>,
+      { wrapper: TranslationProvider },
     );
 
     const img = await screen.findByRole('img', { name: 'chart.png' });
@@ -216,6 +221,7 @@ describe('BinaryArtifactToolResult', () => {
           />
         </AttachmentLoaderContext.Provider>
       </MemoryRouter>,
+      { wrapper: TranslationProvider },
     );
 
     expect(screen.queryByRole('img')).toBeNull();

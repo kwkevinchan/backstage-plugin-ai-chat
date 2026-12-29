@@ -19,6 +19,7 @@ import {
   type ChatModelMessage,
   type ChatStepModelInput,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { Translate } from '../translation';
 
 /** The id of the run of an assistant message, or none for a message of no run. */
 export function runIdOfMessage(messageId: string): string | undefined {
@@ -44,41 +45,24 @@ export function stepTitle(step: ChatStepModelInput): string {
  * What the screen says about the input of a step besides its messages: the
  * system prompt that is not shown, and what the budget did.
  */
-export function stepNotes(step: ChatStepModelInput): string[] {
+export function stepNotes(t: Translate, step: ChatStepModelInput): string[] {
+  // The plural form and the number as text.
+  const amount = (value: number) => ({
+    count: value,
+    number: value.toLocaleString('en-US'),
+  });
   return [
-    `The system prompt of the agent (${count(
-      step.systemPromptChars,
-      'character',
-      'characters',
-    )}) is not shown.`,
-    ...(step.summarized
-      ? ['A summary stands for the earlier part of the conversation.']
-      : []),
-    ...(step.trimmed.earlier
-      ? ['Earlier parts of the conversation were left out.']
-      : []),
-    ...(step.trimmed.steps
-      ? ['Some earlier steps of this answer were left out.']
-      : []),
+    t('modelInputs.systemPrompt', amount(step.systemPromptChars)),
+    ...(step.summarized ? [t('modelInputs.summarized')] : []),
+    ...(step.trimmed.earlier ? [t('modelInputs.earlierOmitted')] : []),
+    ...(step.trimmed.steps ? [t('modelInputs.stepsOmitted')] : []),
     ...(step.shortenedOutputs > 0
-      ? [
-          `${count(
-            step.shortenedOutputs,
-            'tool output was',
-            'tool outputs were',
-          )} shortened to one line.`,
-        ]
+      ? [t('modelInputs.outputsShortened', amount(step.shortenedOutputs))]
       : []),
     ...(step.imagesLeftOut > 0
-      ? [
-          `The images of ${count(
-            step.imagesLeftOut,
-            'message were',
-            'messages were',
-          )} left out.`,
-        ]
+      ? [t('modelInputs.imagesOmitted', amount(step.imagesLeftOut))]
       : []),
-    ...(step.images ? [] : ['The model does not read images.']),
+    ...(step.images ? [] : [t('modelInputs.noImages')]),
   ];
 }
 

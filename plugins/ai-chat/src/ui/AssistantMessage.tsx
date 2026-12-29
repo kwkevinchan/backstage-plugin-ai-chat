@@ -23,6 +23,7 @@ import {
 } from '@assistant-ui/react';
 import { RiArrowRightSLine } from '@remixicon/react';
 import type { ChatRunUsage } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   hasLaterDelegationPlan,
   PROPOSE_DELEGATION_TOOL,
@@ -36,6 +37,7 @@ import {
   workStepsSummary,
   type WorkStepPart,
 } from '../domain/workSteps';
+import { aiChatTranslationRef } from '../translation';
 import {
   PinnedProposeDelegationResult,
   ProposeDelegationSupersededContext,
@@ -144,13 +146,14 @@ function AssistantWorkSteps({
   hasFinalText: boolean;
   isRunning: boolean;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const [userExpanded, setUserExpanded] = useState<boolean | undefined>(
     undefined,
   );
   const bodyId = useId();
   const autoExpanded = isRunning || !hasFinalText;
   const expanded = hasPendingApproval ? true : userExpanded ?? autoExpanded;
-  const label = workStepsSummary(toolCallCount, isRunning);
+  const label = workStepsSummary(t, toolCallCount, isRunning);
 
   return (
     <div className={cx('chat-work-steps')}>

@@ -22,6 +22,7 @@ import {
   useAuiState,
 } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   MAX_MESSAGE_LENGTH,
   type ChatMessageReference,
@@ -30,26 +31,26 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { SessionQueueAdapter } from '../adapters/assistantUi/queueAdapter';
 import { pageLabel, referenceTag } from '../domain/references';
+import { aiChatTranslationRef, type Translate } from '../translation';
+import { textOf, type UiText } from '../domain/uiText';
 import { ChatImages } from './Attachments';
 import { ReferenceTagContent } from './SendContents';
 import { cx } from './styles';
 
 /** Why the queue is paused, for the screen. The reason is not known after a reload. */
-export const PAUSED_TEXT: Record<ChatQueuePausedReason | 'unknown', string> = {
-  run_not_completed: 'Queue paused. The last run did not end normally.',
-  credentials:
-    'Queue paused. Your sign-in is about to expire; Continue uses your new sign-in.',
-  shutting_down: 'Queue paused. The server was shutting down.',
-  unknown: 'Queue paused. Nothing is sent until you continue.',
+const PAUSED_TEXT: Record<
+  ChatQueuePausedReason | 'unknown',
+  (t: Translate) => string
+> = {
+  run_not_completed: t => t('queue.pausedRunNotCompleted'),
+  credentials: t => t('queue.pausedCredentials'),
+  shutting_down: t => t('queue.pausedShuttingDown'),
+  unknown: t => t('queue.paused'),
 };
 
-export const QUEUE_FIRST_NOTE = 'New messages go first, the queue follows';
-export const WAITING_TEXT =
-  'The agent has not read this yet. It will at the next step.';
-export const DRAFT_RECOVERED_TEXT =
-  'That message was sent or removed already. Your draft was moved to the message box.';
-export const queueFullText = (max: number) =>
-  `The queue is full: it holds at most ${max} messages.`;
+export const DRAFT_RECOVERED_TEXT: UiText = {
+  say: t => t('queue.draftRecovered'),
+};
 
 export interface ComposerQueueProps {
   /** The two lanes and their actions; both come from the backend. */
@@ -57,7 +58,7 @@ export interface ComposerQueueProps {
   paused: boolean;
   pausedReason?: ChatQueuePausedReason;
   /** One line about what the last action found (a message that was sent already, say). */
-  notice?: string;
+  notice?: UiText;
   onContinue(): void;
   /** A move is on its way: the arrows wait for it. */
   moving?: boolean;
@@ -120,6 +121,7 @@ function QueueContextChips(props: {
 
 /** A message inserted into the run: no Delete and no Send now, it is in the run already. */
 function InsertedRow({ queue }: { queue: SessionQueueAdapter }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const id = useAuiState(s => s.queueItem.id);
   return (
     <li className={cx('chat-pending-item')}>
@@ -132,7 +134,7 @@ function InsertedRow({ queue }: { queue: SessionQueueAdapter }) {
         attachments={queue.attachmentsOf(id)}
         className="chat-queue-images"
       />
-      <span className={cx('chat-pending-label')}>{WAITING_TEXT}</span>
+      <span className={cx('chat-pending-label')}>{t('queue.waiting')}</span>
     </li>
   );
 }
@@ -144,6 +146,7 @@ function QueuedRow(props: {
   onRecoverDraft?: (draft: string) => void;
 }) {
   const { queue, onRecoverDraft } = props;
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const aui = useAui();
   const id = useAuiState(s => s.queueItem.id);
   const text = useAuiState(s =>
@@ -242,9 +245,10 @@ function QueuedRow(props: {
               )}
               role="alert"
             >
-              Message exceeds the {MAX_MESSAGE_LENGTH.toLocaleString()}
-              -character limit ({draft.length.toLocaleString()} /{' '}
-              {MAX_MESSAGE_LENGTH.toLocaleString()}).
+              {t('queue.tooLong', {
+                max: MAX_MESSAGE_LENGTH.toLocaleString(),
+                length: draft.length.toLocaleString(),
+              })}
             </div>
           )}
         </div>
@@ -312,7 +316,7 @@ function QueuedRow(props: {
         </QueueItemPrimitive.Remove>
         <QueueItemPrimitive.Steer
           aria-label="Send now"
-          title="Add this message to the run that goes on"
+          title={t('queue.sendNowHint')}
           disabled={!props.canSendNow}
         >
           Send now
@@ -328,6 +332,7 @@ function QueuedRow(props: {
  * The pause, the limit and the notices are not in its model: drawn here.
  */
 export function ComposerQueue(props: ComposerQueueProps) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const { queue, paused } = props;
   const queued = queue.items.length;
   const inserted = queue.steerItems.length;
@@ -338,12 +343,12 @@ export function ComposerQueue(props: ComposerQueueProps) {
           {queued > 0 && (
             <div className={cx('chat-queue-title')}>
               <strong>Queued ({queued})</strong>
-              {paused && <span>{QUEUE_FIRST_NOTE}</span>}
+              {paused && <span>{t('queue.newFirst')}</span>}
             </div>
           )}
           {paused && queued > 0 && (
             <div className={cx('chat-queue-paused')} role="status">
-              {PAUSED_TEXT[props.pausedReason ?? 'unknown']}{' '}
+              {PAUSED_TEXT[props.pausedReason ?? 'unknown'](t)}{' '}
               <Button variant="primary" size="small" onPress={props.onContinue}>
                 Continue
               </Button>
@@ -351,12 +356,12 @@ export function ComposerQueue(props: ComposerQueueProps) {
           )}
           {queued >= props.maxMessages && (
             <div className={cx('chat-queue-notice')}>
-              {queueFullText(props.maxMessages)}
+              {t('queue.limit', { max: String(props.maxMessages) })}
             </div>
           )}
           {props.notice && (
             <div className={cx('chat-queue-notice')} role="status">
-              {props.notice}
+              {textOf(t, props.notice)}
             </div>
           )}
           {queued > 0 && (

@@ -1,7 +1,8 @@
 // The dependency rules of the frontend plugin. `import/no-restricted-paths` is
-// an allow list: `src/domain` imports only `src/domain`; `src/application`
-// imports only `src/domain`, `src/application`, the API contract in `src/api`
-// and the route references. Test files may also use `src/testData.ts`.
+// an allow list: `src/domain` imports only `src/domain` and the translation;
+// `src/application` imports only `src/domain`, `src/application`, the API
+// contract in `src/api`, the route references and the translation. Test files may also use `src/testData.ts`
+// and `src/__testUtils__`.
 // `src/application/useSessionChat.ts` disables the rule on the single line that
 // imports `AiChatTransport`.
 
@@ -14,8 +15,9 @@ const pathsRule = (testSupport = []) => [
       {
         target: './src/domain',
         from: './src',
-        except: ['./domain', ...testSupport],
-        message: 'domain imports only domain (inner circle only)',
+        except: ['./domain', './translation.ts', ...testSupport],
+        message:
+          'domain imports only domain (inner circle only) and the translation',
       },
       {
         target: './src/application',
@@ -25,9 +27,11 @@ const pathsRule = (testSupport = []) => [
           './application',
           './api',
           './routes.ts',
+          './translation.ts',
           ...testSupport,
         ],
-        message: 'application imports only domain, application, api and routes',
+        message:
+          'application imports only domain, application, api, routes and the translation',
       },
     ],
   },
@@ -49,7 +53,10 @@ module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
     {
       files: ['**/*.test.*'],
       rules: {
-        'import/no-restricted-paths': pathsRule(['./testData.ts']),
+        'import/no-restricted-paths': pathsRule([
+          './testData.ts',
+          './__testUtils__',
+        ]),
       },
     },
   ],

@@ -16,15 +16,20 @@
 
 import { render, screen } from '@testing-library/react';
 import { ContextGauge } from './ContextGauge';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 describe('ContextGauge', () => {
   it('renders nothing when inputTokens is absent', () => {
-    const { container } = render(<ContextGauge tokenBudget={100_000} />);
+    const { container } = render(<ContextGauge tokenBudget={100_000} />, {
+      wrapper: TranslationProvider,
+    });
     expect(container.firstChild).toBeNull();
   });
 
   it('renders neutral percentage pill and formatted tooltip below 70%', () => {
-    render(<ContextGauge inputTokens={42_500} tokenBudget={100_000} />);
+    render(<ContextGauge inputTokens={42_500} tokenBudget={100_000} />, {
+      wrapper: TranslationProvider,
+    });
     const gauge = screen.getByRole('status', {
       name: 'Context usage: 42.5k / 100k tokens (43%)',
     });
@@ -34,14 +39,18 @@ describe('ContextGauge', () => {
   });
 
   it('switches to warning style between 70% and 89%', () => {
-    render(<ContextGauge inputTokens={78_000} tokenBudget={100_000} />);
+    render(<ContextGauge inputTokens={78_000} tokenBudget={100_000} />, {
+      wrapper: TranslationProvider,
+    });
     const gauge = screen.getByRole('status');
     expect(gauge).toHaveTextContent('78%');
     expect(gauge).toHaveAttribute('data-level', 'warning');
   });
 
   it('switches to critical style at >= 90%, clamps at 100%, and includes summarization notice', () => {
-    render(<ContextGauge inputTokens={120_000} tokenBudget={100_000} />);
+    render(<ContextGauge inputTokens={120_000} tokenBudget={100_000} />, {
+      wrapper: TranslationProvider,
+    });
     const gauge = screen.getByRole('status');
     expect(gauge).toHaveTextContent('100%');
     expect(gauge).toHaveAttribute('data-level', 'critical');

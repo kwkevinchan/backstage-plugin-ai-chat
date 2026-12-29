@@ -67,6 +67,7 @@ export interface ExcalidrawExportOptions {
 
 export interface ExcalidrawComponentProps {
   theme?: 'light' | 'dark';
+  langCode?: string;
   initialData?: Record<string, unknown>;
   onChange?: (elements: readonly Record<string, unknown>[]) => void;
 }

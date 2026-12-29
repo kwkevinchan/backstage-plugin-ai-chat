@@ -17,28 +17,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { AiChatApi } from '../api';
+import type { UiText } from '../domain/uiText';
 import { describeError } from './describeError';
 
 export const A2A_AUTH_CONNECTED_PARAM = 'a2aAuthConnected';
 export const A2A_AUTH_ERROR_PARAM = 'a2aAuthError';
 const A2A_TASK_ID_PARAM = 'a2aTaskId';
 
-function describeA2AAuthError(code: string): string {
+function describeA2AAuthError(code: string): UiText {
   switch (code) {
     case 'access_denied':
-      return 'A2A authorization was denied. Authorize again when you are ready to continue the task.';
+      return { say: t => t('a2aAuth.denied') };
     case 'invalid_state':
-      return 'A2A authorization expired or was already completed. Please start authorizing again.';
+      return { say: t => t('a2aAuth.expired') };
     case 'issuer_mismatch':
     case 'issuer_missing':
-      return 'A2A authorization failed issuer verification. Contact your administrator.';
+      return { say: t => t('a2aAuth.issuer') };
     case 'missing_code':
-      return 'A2A authorization returned without an authorization code. Please try again.';
+      return { say: t => t('a2aAuth.missingCode') };
     case 'token_exchange_failed':
     case 'callback_failed':
-      return 'Could not complete A2A authorization. Please try again.';
+      return { say: t => t('a2aAuth.notCompleted') };
     default:
-      return `A2A authorization failed (${code}). Please try again.`;
+      return { say: t => t('a2aAuth.failed', { code }) };
   }
 }
 
@@ -49,8 +50,8 @@ export interface A2AAuthConnectedNotice {
 
 export interface A2AAuthState {
   busyTargetId?: string;
-  error?: string;
-  authError?: string;
+  error?: UiText;
+  authError?: UiText;
   connectedNotice?: A2AAuthConnectedNotice;
   startOAuth(targetId: string, externalTaskId?: string): Promise<void>;
   dismissAuthError(): void;
@@ -76,8 +77,8 @@ export function useA2AAuth(
   const navigate = useNavigate();
 
   const [busyTargetId, setBusyTargetId] = useState<string>();
-  const [error, setError] = useState<string>();
-  const [authError, setAuthError] = useState<string>();
+  const [error, setError] = useState<UiText>();
+  const [authError, setAuthError] = useState<UiText>();
   const [connectedNotice, setConnectedNotice] =
     useState<A2AAuthConnectedNotice>();
 

@@ -16,6 +16,7 @@
 
 import { useId } from 'react';
 import { Button, ButtonIcon, SearchField } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   RiAddLine,
   RiArrowUpCircleLine,
@@ -28,6 +29,7 @@ import {
 import type { ChatMemory, ChatMemoryKind } from '../api';
 import type { MemoryList } from '../application/useMemoryList';
 import { MEMORY_CONTENT_MAX_LENGTH } from '../application/usePersonalMemories';
+import { aiChatTranslationRef } from '../translation';
 import { formatTime } from './formatTime';
 import { MemoryBadges } from './MemoryBadges';
 import { cx } from './styles';
@@ -40,6 +42,7 @@ export function MemoryForm({
   list: MemoryList;
   onTyping(): void;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const {
     draftContent,
     setDraftContent,
@@ -72,7 +75,7 @@ export function MemoryForm({
         className={cx('chat-memories-textarea')}
         rows={2}
         maxLength={MEMORY_CONTENT_MAX_LENGTH}
-        placeholder="For example: Always reply concisely in bullet points, or I maintain service-billing."
+        placeholder={t('memories.newHint')}
         value={draftContent}
         disabled={creating}
         onChange={event => {
@@ -320,6 +323,7 @@ export function MemoryListView({
   loading: boolean;
   list: MemoryList;
 }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const {
     filterKind,
     setFilterKind,
@@ -371,16 +375,12 @@ export function MemoryListView({
       </div>
 
       {loading && items.length === 0 && (
-        <div className={cx('chat-memories-empty')}>
-          Loading personal memories...
-        </div>
+        <div className={cx('chat-memories-empty')}>{t('memories.loading')}</div>
       )}
 
       {!(loading && items.length === 0) && filteredItems.length === 0 && (
         <div className={cx('chat-memories-empty')}>
-          {items.length === 0
-            ? 'No personal memories yet. Add one above or ask the assistant to remember something for you.'
-            : 'No memories match the current filter.'}
+          {items.length === 0 ? t('memories.empty') : t('memories.emptyFilter')}
         </div>
       )}
 

@@ -35,6 +35,7 @@ import type {
   ChatUiMessage,
   OutgoingMessage,
 } from '../domain/types';
+import type { UiText } from '../domain/uiText';
 import {
   INSERT_LIMIT_TEXT,
   messageBody,
@@ -60,7 +61,7 @@ export interface UseQueueActionsOptions {
   reloadAfterEnd: MutableRefObject<boolean>;
   setActiveRun: Dispatch<SetStateAction<ChatRun | undefined>>;
   setPending: Dispatch<SetStateAction<PendingInsert[]>>;
-  setFailure: Dispatch<SetStateAction<string | undefined>>;
+  setFailure: Dispatch<SetStateAction<UiText | undefined>>;
   sendDirectRef: MutableRefObject<(draft: OutgoingMessage) => Promise<boolean>>;
   reloadRef: MutableRefObject<() => Promise<void>>;
   waitUntilIdle: () => Promise<void>;
@@ -99,7 +100,7 @@ export function useQueueActions(options: UseQueueActionsOptions) {
   queueRef.current = queue;
   const movingRef = useRef(false);
   const [moving, setMoving] = useState(false);
-  const [queueNotice, setQueueNotice] = useState<string>();
+  const [queueNotice, setQueueNotice] = useState<UiText>();
   /** A "send now" is on its way: one at a time. */
   const sendingNowRef = useRef(false);
   const [sendingNow, setSendingNow] = useState(false);

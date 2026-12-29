@@ -30,6 +30,7 @@ import {
 } from '../testData';
 import { itemsToMessages } from '../domain/itemsToMessages';
 import { SessionView } from './SessionView';
+import { TranslationProvider } from '../__testUtils__/translation';
 
 function open(
   api: ReturnType<typeof mockApi>,
@@ -45,6 +46,7 @@ function open(
         inputConfig={inputConfig}
       />
     </MemoryRouter>,
+    { wrapper: TranslationProvider },
   );
 }
 

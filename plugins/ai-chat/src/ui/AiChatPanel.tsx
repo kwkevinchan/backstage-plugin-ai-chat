@@ -15,6 +15,7 @@
  */
 
 import {
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -84,7 +85,13 @@ export function AiChatPanel(): JSX.Element | null {
   }, [identityApi]);
 
   if (!signedIn) return null;
-  return <AiChatPanelInner />;
+  // The first use of a language loads its texts. The panel sits beside the pages
+  // of the app: without a boundary of its own, the whole app would wait.
+  return (
+    <Suspense fallback={null}>
+      <AiChatPanelInner />
+    </Suspense>
+  );
 }
 
 function isEditableElement(element: Element | null): boolean {
