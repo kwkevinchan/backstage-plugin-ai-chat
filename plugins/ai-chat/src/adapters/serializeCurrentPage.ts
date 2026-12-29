@@ -124,8 +124,8 @@ export function serializeCurrentPage(
     visibleTextOf(el).replace(/\n+/g, ' ').trim(),
   );
 
-  // Sent in both modes: the backend may replace the snapshot with a page card,
-  // which carries the alerts and the dialogs on their own.
+  // Sent in both modes: the model gets a page card, which carries the alerts and
+  // the dialogs on their own.
   const dialogs = dedupeAndCap(
     dialogTexts,
     MAX_PAGE_DIALOGS,

@@ -119,7 +119,7 @@ export type AdvanceRunRequest = {
    */
   boundaryNonce?: string;
   /**
-   * Whether the built-in `read_current_page` approval-gated tool is enabled
+   * Whether the built-in `read_current_page` tool is enabled
    * for this run (mirrors `aiChat.input.pageSnapshot.enabled`).
    */
   readCurrentPageEnabled?: boolean;

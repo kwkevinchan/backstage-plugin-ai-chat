@@ -380,7 +380,7 @@ aiChat:
 - `aiChat.quickPrompts` 有設定時透過 `GET /input-config` 提供給前端。未設定或為空時，空白對話頁不顯示快捷卡片。
 - `aiChat.prompts` 底下的七個安全提醒（`summaryNotice`、`referencesNotice`、`pageNotice`、`toolResultNotice`、`contextProvidersNotice`、`skillToolNotice`、`toolDirectoryNotice`）皆接受 `true`（內建文字）、自訂字串（1 到 4000 字）或 `false`（關閉）。內建原文見[內建 Prompt 原文參考](built-in-prompts.md)。
 - `aiChat.toolLoading` 只決定工具 schema 何時送出，絕不開放權限或略過工具集、工具政策與核准規則。見[20 — 接很多工具與 Skill 綁定工具](../user-guide/20-manage-many-tools.md)。
-- `aiChat.pageContext.routes` 將頁面路徑對應至輕量頁面卡與頁面工具。內建規則涵蓋 Catalog（`/catalog/:namespace/:kind/:name` → `catalog:get-catalog-entity`）與 TechDocs（`/docs/:namespace/:kind/:name` → `ai-chat:knowledge.search`、`ai-chat:knowledge.read_section`）。只有當下對話具權限、已啟用且未被政策拒絕的工具會出現在卡片上；無可用工具時自動回退至頁面可見大綱（`aiChat.input.pageSnapshot`）。見[09 — 設定圖片附件與訊息輸入的上限](../user-guide/09-attachments-and-input.md)。
+- `aiChat.pageContext.routes` 替某個路徑的頁面卡片加上標籤、白名單查詢參數和頁面工具。它不決定要不要擷取 DOM 大綱：`aiChat.input.pageSnapshot.enabled` 開啟時所有路由都擷取，模型只拿到卡片，大綱由 `read_current_page` 讀取。內建規則涵蓋 Catalog（`/catalog/:namespace/:kind/:name` → `catalog:get-catalog-entity`）與 TechDocs（`/docs/:namespace/:kind/:name` → `ai-chat:knowledge.search`、`ai-chat:knowledge.read_section`）。只有當下對話具權限、已啟用且未被政策拒絕的工具會出現在卡片上。見[09 — 設定圖片附件與訊息輸入的上限](../user-guide/09-attachments-and-input.md)。
 - 自訂的 `aiChat.prompts.delegationDraft` 必須讓模型只回覆一個 JSON 物件，欄位和內建提示詞的相同。回覆裡沒有 `goal` 或 `steps` 時，AI Chat 不會提出計畫。內建提示詞另外說明了選填欄位 `taskInstructions` 和 `missing`，以及選填資料 `conversation` 和 `workflows`。不論用哪一份提示詞，拒絕清單和 `upperBound` 都會套用到計畫上。
 
 ## 工具集與工具政策
@@ -434,7 +434,7 @@ aiChat:
 - 不在任何開著的工具集裡的工具，不會給模型。
 - action 只有自己標 `readOnly: true` 時才是唯讀。MCP 工具只有符合 `aiChat.mcpServers.<id>.readOnlyTools` 時才是唯讀。
 - 使用者在自己的對話裡開關工具集，只能在設定解析後的工具集範圍內，而且只能開權限 `ai-chat.toolset.use` 允許的工具集。見[權限參考](permissions.md)。
-- 內建的 `read_current_page` 工具一律先徵詢使用者同意才會重新擷取目前頁面：設成 `aiChat.policy.read_current_page: allow` 會記錄警告並忽略；設成 `deny`（或 `aiChat.input.pageSnapshot.enabled: false`）則不會提供給模型。
+- 內建的 `read_current_page` 工具是唯讀，預設 `allow`：讀取隨訊息儲存的頁面大綱。設 `aiChat.policy.read_current_page: ask` 會顯示核准卡並重新擷取；設 `deny` 不提供這個工具（模型只拿得到頁面卡片）。`aiChat.input.pageSnapshot.enabled: false` 也不提供。
 - 判斷規則見 `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`。
 
 ## 工具輸出

@@ -15,7 +15,12 @@
  */
 
 import type { JsonValue, PageContext } from '../item';
-import { noticeOf, PAGE_CARD_GUIDANCE, PAGE_SNAPSHOT_NOTICE } from './notices';
+import {
+  noticeOf,
+  PAGE_CARD_GUIDANCE,
+  PAGE_SNAPSHOT_NOTICE,
+  PAGE_SNAPSHOT_ON_DEMAND_HINT,
+} from './notices';
 import { compareStrings } from './tools';
 import type { ModelMessage, PromptOverrides } from './types';
 
@@ -126,11 +131,16 @@ function sortedParamEntries(
   return Object.entries(params ?? {}).sort(([a], [b]) => compareStrings(a, b));
 }
 
-/** Where the user is, and what the page shows, as the model reads it. */
+/**
+ * Where the user is, and what the page shows, as the model reads it. The
+ * snapshot is left out unless `includeSnapshot` is set (the result of
+ * `read_current_page`): a message carries the page card only.
+ */
 export function pageText(
   page: PageContext,
   prompts?: PromptOverrides,
   boundaryNonce?: string,
+  options: { includeSnapshot?: boolean } = {},
 ): string {
   const path = JSON.stringify(page.path);
   const where = page.entityRef
@@ -141,7 +151,7 @@ export function pageText(
     lines.push(`Page title: ${JSON.stringify(page.title)}`);
   }
 
-  if (page.snapshot) {
+  if (page.snapshot && options.includeSnapshot) {
     const snapshot = [
       ...labelAndParamLines(page),
       page.snapshot,
@@ -178,6 +188,7 @@ export function pageText(
     lines.push(`Available tools for this page: ${page.actions.join(', ')}`);
     lines.push(PAGE_CARD_GUIDANCE);
   }
+  if (page.snapshot) lines.push(PAGE_SNAPSHOT_ON_DEMAND_HINT);
   return lines.join('\n');
 }
 

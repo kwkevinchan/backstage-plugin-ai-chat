@@ -94,7 +94,7 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 ### Policy
 
 - `deny` always wins. A tool that is not read-only, and a tool in an `egress` toolset, always has the policy `ask`. Other tools follow the configuration, and the default is `allow`.
-- `read_current_page` always asks, even when the configuration says `allow`.
+- `read_current_page` is read-only, so the default is `allow`: it reads the page stored with the message, without a new capture. With `ask`, the user approves first and the browser captures the page again. With `deny`, the model gets only the page card.
 - The built-in tools `update_plan`, `load_skill`, `load_tools`, `describe_portal`, and `read_current_page` are not in a toolset. A policy of `deny` turns each of them off. With `planning: required`, the first Step offers only `update_plan`.
 - The policy is stored on the call when the model makes it.
 - A hook can only make a policy stricter.
@@ -165,7 +165,7 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 - An image is uploaded before it is sent. An image that no message uses is deleted after 24 hours.
 - Whether a message can have images depends on the path: an upload looks at the model that the Session chose, or the default model; a sent message looks at the model that will answer it; and a queued or inserted message at the default model. An external runtime must declare the `images` capability to take an upload or a sent message with images.
 - The backend reads a referenced entity as the user. If it cannot, the message is still sent, and the reference is stored as not readable.
-- Outside the chat pages, a message carries the current page unless the user removes it. When `pageSnapshot.enabled` is true, the page is a light card if it matches a route rule with an offered action, if a plugin gives `actions` of which at least one is offered, or if a plugin supplies `data`; otherwise, it has an outline of the visible content, and in both cases the alerts and open dialogs of the page reach the model. When `pageSnapshot.enabled` is off, the outline, alerts, and open dialogs are not read at all.
+- Outside the chat pages, a message carries the current page unless the user removes it. When `pageSnapshot.enabled` is true, the browser reads an outline of the visible content on every route and the backend stores it with the message. The model gets only the light page card (path, entity, title, label, parameters, alerts, open dialogs, plugin `data` and offered `actions`); it reads the outline with `read_current_page` when it needs it. `pageContext.routes` only adds information to the card. The session items in API responses do not carry the stored outline, and a fork by someone other than the owner does not copy it. When `pageSnapshot.enabled` is off, the outline, alerts, and open dialogs are not read at all.
 - The backend cleans all page fields from the browser before it stores them: known credential patterns and sensitive field names are removed, and each field has a length limit.
 - Consecutive messages from the same page send the page text to the model one time.
 - `portal` is not stored. Only `describe_portal` gives it to the model.

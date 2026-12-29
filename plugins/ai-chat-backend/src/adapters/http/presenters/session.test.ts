@@ -103,4 +103,41 @@ describe('toChatSessionDetail', () => {
     expect(JSON.stringify(detail)).not.toContain('Sensitive page snapshot');
     expect(detail.items[0]).not.toHaveProperty('page');
   });
+
+  it('strips the snapshot of a user message page and keeps the page card', () => {
+    const item = {
+      kind: 'user_message',
+      text: 'why?',
+      page: {
+        path: '/acme/deploys/42',
+        label: 'Deploy 42',
+        alerts: ['Deploy failed'],
+        snapshot: 'Sensitive page snapshot',
+      },
+      sessionId: 's1',
+      seq: 1,
+      runId: 'r1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    } as Item;
+    const view = {
+      session,
+      items: [item],
+      insertStates: new Map(),
+      awaitingDecision: [],
+      resumable: false,
+      queue: { items: [], paused: false },
+    } as unknown as SessionView;
+    const detail = toChatSessionDetail(view);
+    expect(detail.items).toEqual([
+      {
+        ...item,
+        page: {
+          path: '/acme/deploys/42',
+          label: 'Deploy 42',
+          alerts: ['Deploy failed'],
+        },
+      },
+    ]);
+    expect(JSON.stringify(detail)).not.toContain('Sensitive page snapshot');
+  });
 });

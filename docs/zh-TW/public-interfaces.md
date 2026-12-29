@@ -159,7 +159,7 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 | `LOAD_SKILL_TOOL_ID`        | const    | 內建唯讀工具 `load_skill` 的 id                                           |
 | `DESCRIBE_PORTAL_TOOL_ID`   | const    | 內建唯讀工具 `describe_portal` 的 id                                      |
 | `describePortalDescriptor`  | function | `describe_portal` 的 `ToolDescriptor`                                     |
-| `READ_CURRENT_PAGE_TOOL_ID` | const    | 內建需核准工具 `read_current_page` 的 id                                  |
+| `READ_CURRENT_PAGE_TOOL_ID` | const    | 內建唯讀工具 `read_current_page` 的 id                                    |
 | `readCurrentPageDescriptor` | function | `read_current_page` 的 `ToolDescriptor`                                   |
 | `loadSkillDescriptor`       | function | `load_skill` 的 `ToolDescriptor`                                          |
 | `LOAD_TOOLS_TOOL_ID`        | const    | 內建唯讀工具 `load_tools` 的 id                                           |

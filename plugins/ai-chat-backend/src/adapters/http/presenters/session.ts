@@ -62,6 +62,12 @@ function toChatItem(item: Item): ChatItem {
     const { page: _ignored, ...rest } = item;
     return rest;
   }
+  // The snapshot of a message is for `read_current_page` only: the UI does not
+  // show it, and a sharee must not read what the model may never have read.
+  if (item.kind === 'user_message' && item.page?.snapshot !== undefined) {
+    const { snapshot: _ignored, ...page } = item.page;
+    return { ...item, page };
+  }
   return item;
 }
 

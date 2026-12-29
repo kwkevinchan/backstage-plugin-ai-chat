@@ -23,6 +23,7 @@ import {
 } from '../domain/modelInput';
 import {
   PAGE_SNAPSHOT_NOTICE,
+  PAGE_SNAPSHOT_ON_DEMAND_HINT,
   REFERENCES_NOTICE,
   SUMMARY_NOTICE,
 } from '../domain/modelInput/notices';
@@ -61,6 +62,7 @@ describe('PromptOverrides and SUMMARY_PROMPT defaults', () => {
         text: 'Check this service.',
         page: {
           path: '/catalog/default/component/orders',
+          label: 'Orders service',
           snapshot: 'Visible page snapshot',
         },
         references: [
@@ -228,6 +230,7 @@ describe('PromptOverrides and SUMMARY_PROMPT defaults', () => {
         page: {
           path: '/catalog/default/component/orders',
           title: 'Orders',
+          label: 'Orders service',
           snapshot: 'Visible page snapshot',
         },
         references: [
@@ -286,9 +289,10 @@ describe('PromptOverrides and SUMMARY_PROMPT defaults', () => {
       [
         'The user is on the page "/catalog/default/component/orders".',
         'Page title: "Orders"',
-        '<current_page_snapshot>',
-        'Visible page snapshot',
-        '</current_page_snapshot>',
+        '<current_page_card>',
+        'Label: "Orders service"',
+        '</current_page_card>',
+        PAGE_SNAPSHOT_ON_DEMAND_HINT,
         'Reference 1: a text:\n"Attached snippet"',
         '',
         'Check this service.',

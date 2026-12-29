@@ -254,6 +254,7 @@ describe('modelInputOfRecord (D-34)', () => {
         text: 'Explain this page',
         page: {
           path: '/catalog/default/component/payments',
+          label: 'Payments',
           snapshot: '# Payments\nHealthy',
         },
       },
@@ -279,10 +280,10 @@ describe('modelInputOfRecord (D-34)', () => {
     });
     expect(withNonce).toEqual(built.input);
     expect(withNonce.messages[0].content).toContain(
-      '<current_page_snapshot nonce="abc123def456">',
+      '<current_page_card nonce="abc123def456">',
     );
     expect(withNonce.messages[0].content).toContain(
-      '</current_page_snapshot nonce="abc123def456">',
+      '</current_page_card nonce="abc123def456">',
     );
 
     const legacy = modelInputOfRecord(items, {
@@ -291,7 +292,7 @@ describe('modelInputOfRecord (D-34)', () => {
       tools: [tool()],
       layout: built.layout,
     });
-    expect(legacy.messages[0].content).toContain('<current_page_snapshot>');
+    expect(legacy.messages[0].content).toContain('<current_page_card>');
     expect(legacy.messages[0].content).not.toContain('nonce=');
   });
 });

@@ -161,6 +161,11 @@ export async function writeFork(
               const readable = await canReadEntity(page.entityRef);
               if (readable === undefined) {
                 page = undefined;
+              } else {
+                // The snapshot is the owner's browser screen: it must not
+                // become what `read_current_page` reads for the forker.
+                const { snapshot: _snapshot, ...card } = page;
+                page = card;
               }
             } else {
               page = {

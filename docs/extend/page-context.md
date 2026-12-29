@@ -91,7 +91,7 @@ export function DeployWizardPage(props: {
 | `entityRef` | `string`                         | Valid Backstage entity reference (`[kind:][namespace/]name`); overrides the route-derived entity reference                                                                                                                               |
 | `params`    | `Record<string, string>`         | Key/value parameters describing the view; merged on top of matched route parameters (on matched routes, include `label`, `actions`, or `data` alongside custom `params` so they are not filtered by the route's `queryParams` whitelist) |
 | `actions`   | `readonly string[]`              | Relevant tool ids; overrides matched route `actions` and is intersected by the backend with tools offered to the Session                                                                                                                 |
-| `data`      | `ChatPageContext['data']` (JSON) | Structured state (string or JSON object/array) not visible in the DOM; triggers a lightweight page card so `<main>` DOM scraping is skipped                                                                                              |
+| `data`      | `ChatPageContext['data']` (JSON) | Structured state (string or JSON object/array) not visible in the DOM; goes into the page card the model gets; the DOM outline is read only when the model calls `read_current_page`                                                     |
 
 ### Precedence and Fallback
 
@@ -100,7 +100,8 @@ Page context resolves in this order:
 1. **Mounted plugin hook** (`useAiChatPageContext`) — when nested components both call `useAiChatPageContext`, the innermost (most recently mounted) active component wins. If it returns `undefined` or throws, evaluation falls through to the next outer registration.
 2. **Configured routes** (`aiChat.pageContext.routes`).
 3. **Built-in route rules** (Catalog and TechDocs).
-4. **DOM fallback snapshot** — used when neither structured `data` nor an offered action is available.
+
+The DOM outline is captured on every route, whatever this order gives: the model gets the page card, and reads the outline with `read_current_page` when it needs it.
 
 If `aiChat.input.pageSnapshot.enabled` is `false`, or the user is on the standalone `/ai-chat` page, the hook is not evaluated and only basic `path` / `entityRef` routing applies.
 

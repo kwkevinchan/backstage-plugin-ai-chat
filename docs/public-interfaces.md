@@ -159,7 +159,7 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 | `LOAD_SKILL_TOOL_ID`        | const    | Id of the built-in read-only tool `load_skill`                                                     |
 | `DESCRIBE_PORTAL_TOOL_ID`   | const    | Id of the built-in read-only tool `describe_portal`                                                |
 | `describePortalDescriptor`  | function | `ToolDescriptor` of `describe_portal`                                                              |
-| `READ_CURRENT_PAGE_TOOL_ID` | const    | Id of the built-in approval-gated tool `read_current_page`                                         |
+| `READ_CURRENT_PAGE_TOOL_ID` | const    | Id of the built-in read-only tool `read_current_page`                                              |
 | `readCurrentPageDescriptor` | function | `ToolDescriptor` of `read_current_page`                                                            |
 | `loadSkillDescriptor`       | function | `ToolDescriptor` of `load_skill`                                                                   |
 | `LOAD_TOOLS_TOOL_ID`        | const    | Id of the built-in read-only tool `load_tools`                                                     |

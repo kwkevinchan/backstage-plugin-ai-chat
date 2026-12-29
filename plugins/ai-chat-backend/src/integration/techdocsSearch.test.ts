@@ -341,7 +341,7 @@ describe('TechDocs search through the search:query action (X-08)', () => {
         readOnly: true,
         onDemand: true,
       }),
-      expect.objectContaining({ id: 'read_current_page', readOnly: false }),
+      expect.objectContaining({ id: 'read_current_page', readOnly: true }),
       expect.objectContaining({ id: 'update_plan', readOnly: true }),
     ]);
 
