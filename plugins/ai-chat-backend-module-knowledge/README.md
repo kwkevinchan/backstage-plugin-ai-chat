@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/LICENSE)
 
-Optional Backstage AI Chat backend module that indexes TechDocs and Catalog documentation into PostgreSQL (`tsvector` full-text search with ASCII + CJK bigram tokenization, plus optional `pgvector` hybrid RRF) and registers four permission-checked Backstage Actions:
+Optional Backstage AI Chat backend module that indexes TechDocs, and optionally Catalog entity documentation, into PostgreSQL (`tsvector` full-text search with ASCII + CJK bigram tokenization, plus optional `pgvector` hybrid RRF) and registers four permission-checked Backstage Actions:
 
 - `knowledge.search`
 - `knowledge.get_doc_outline`
@@ -38,8 +38,13 @@ All settings under `aiChat.knowledge` are optional:
 ```yaml
 aiChat:
   knowledge:
-    # Interval in seconds between incremental TechDocs and Catalog sync runs. Positive integer. Default: 300.
+    # Interval in seconds between incremental sync runs. Positive integer. Default: 300.
     syncIntervalSeconds: 300
+    # Sources to index: techdocs, catalog. Default: [techdocs].
+    sources: [techdocs]
+    # Entity kinds of the catalog source. Default: [Component, API, System, Domain, Resource].
+    # catalog:
+    #   kinds: [Component, API, System, Domain, Resource]
     # Ratio between rank #1 and rank #2 full-text scores above which results are marked as a strong signal. Default: 2.
     strongSignalRatio: 2
     # Candidate pool size fetched from each retrieval channel (full-text and, when enabled, vector) before fusion and section deduplication. Positive integer. Default: 20.
@@ -52,6 +57,7 @@ aiChat:
     # instead of the embedding block below.
     # embeddingId: default
     # Optional OpenAI-compatible embedding configuration for pgvector hybrid search (RRF).
+    # Set embedding: false to stay on full-text search even when aiChat.embedding is set.
     # When both are omitted, aiChat.embedding is reused if it is set. Without it, the module runs in
     # full-text-only mode (no pgvector extension required).
     embedding:
@@ -61,6 +67,8 @@ aiChat:
       sendDimensions: false
       apiKey: ${OPENAI_API_KEY}
       timeoutSeconds: 30
+      # Sources that get vectors. Default: every source in sources.
+      # sources: [techdocs]
 ```
 
 ### Behavior & Security Notes

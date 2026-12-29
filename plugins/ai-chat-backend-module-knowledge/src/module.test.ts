@@ -405,7 +405,7 @@ if (POSTGRES_URL) {
       const db: Knex = await databases.init('POSTGRES_18');
       try {
         const { syncTask, search } = await startModule(
-          { knowledge: { topN: 2 } },
+          { knowledge: { topN: 2, sources: ['catalog'] } },
           db,
         );
         await syncTask.fn(new AbortController().signal);

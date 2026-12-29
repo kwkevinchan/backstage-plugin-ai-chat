@@ -318,6 +318,7 @@ function runHybridSuite(
   name: string,
   createStore: (options: {
     embeddingClient?: EmbeddingClient;
+    embeddingSources?: readonly ('techdocs' | 'catalog')[];
     strongSignalRatio?: number;
     topN?: number;
   }) => Promise<{
@@ -564,6 +565,44 @@ function runHybridSuite(
         failQuery = true;
         const results = await created.store.search('outage fallback');
         expect(results).toHaveLength(2);
+      } finally {
+        if (created.cleanup) await created.cleanup();
+      }
+    });
+
+    it('embeds only the embedding sources and keeps the others ready for full-text search', async () => {
+      const embedded: string[] = [];
+      const embeddingClient: EmbeddingClient = {
+        dimensions: 3,
+        async embed(texts: readonly string[]): Promise<number[][]> {
+          embedded.push(...texts);
+          return texts.map(() => [1, 0, 0]);
+        },
+      };
+      const created = await createStore({
+        embeddingClient,
+        embeddingSources: ['techdocs'],
+      });
+      if (created.skippedReason || !created.store) {
+        return;
+      }
+
+      try {
+        await created.store.index(makeChunks());
+        const chunks = makeChunks();
+        expect(embedded).toEqual(
+          chunks.filter(c => c.sourceType === 'techdocs').map(c => c.content),
+        );
+
+        const hashes = await created.store.getDocumentHashes();
+        expect(hashes.get('catalog:component:default/auth')).toBe(
+          'hash-auth-1',
+        );
+        expect(hashes.get('techdocs:component:default/payments/deploy')).toBe(
+          'hash-payments-1',
+        );
+        const results = await created.store.search('token exchange');
+        expect(results[0].docRef).toBe('catalog:component:default/auth');
       } finally {
         if (created.cleanup) await created.cleanup();
       }

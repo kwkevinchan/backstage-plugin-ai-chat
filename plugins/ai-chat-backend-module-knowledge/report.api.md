@@ -327,14 +327,17 @@ export interface KnowledgeSyncerDeps {
   auth: Pick<AuthService, 'getOwnServiceCredentials' | 'getPluginRequestToken'>;
   // (undocumented)
   catalog: Pick<CatalogService, 'getEntities'>;
+  catalogKinds?: readonly string[];
   // (undocumented)
   chunkTokenLimit?: number;
   // (undocumented)
   discovery: Pick<DiscoveryService, 'getBaseUrl'>;
   // (undocumented)
   fetchImpl?: typeof fetch;
+  indexBatchSize?: number;
   // (undocumented)
   logger: LoggerService;
+  sources?: readonly KnowledgeSourceType[];
   // (undocumented)
   store: KnowledgeStore;
 }
@@ -372,6 +375,7 @@ export interface MemoryKnowledgeStoreOptions {
   defaultLimit?: number;
   // (undocumented)
   embeddingClient?: EmbeddingClient;
+  embeddingSources?: readonly KnowledgeSourceType[];
   // (undocumented)
   rrfK?: number;
   // (undocumented)
@@ -446,6 +450,7 @@ export interface PgKnowledgeStoreOptions {
   defaultLimit?: number;
   // (undocumented)
   embeddingClient?: EmbeddingClient;
+  embeddingSources?: readonly KnowledgeSourceType[];
   // (undocumented)
   logger?: Pick<LoggerService, 'warn'>;
   // (undocumented)
