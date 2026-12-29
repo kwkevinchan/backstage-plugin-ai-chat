@@ -21,6 +21,10 @@ import {
   type BackstageUserIdentity,
   type IdentityApi,
 } from '@backstage/core-plugin-api';
+import {
+  translationApiRef,
+  type TranslationApi,
+} from '@backstage/frontend-plugin-api';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
 import {
   AiChatLauncher,
@@ -89,6 +93,7 @@ async function renderPanel(
     entry?: string;
     launcher?: ReactNode;
     identityApi?: Partial<IdentityApi>;
+    translationApi?: TranslationApi;
     mountedRoutes?: Record<string, typeof rootRouteRef>;
   } = {},
 ) {
@@ -99,6 +104,9 @@ async function renderPanel(
   ];
   if (options.identityApi) {
     apis.push([identityApiRef as never, options.identityApi as never]);
+  }
+  if (options.translationApi) {
+    apis.push([translationApiRef as never, options.translationApi as never]);
   }
   const mountedChatPath = options.mountedRoutes
     ? Object.entries(options.mountedRoutes).find(
@@ -1382,5 +1390,24 @@ describe('AiChatPanel session management', () => {
         screen.queryByRole('button', { name: 'Open AI chat' }),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it('keeps the page visible while the translation of the open panel loads', async () => {
+    const loading = {
+      getTranslation: () => ({ ready: false }),
+      translation$: () => ({
+        subscribe: () => ({ unsubscribe: () => undefined, closed: false }),
+      }),
+    } as unknown as TranslationApi;
+    const { panelApi } = await renderPanel(mockApi(), {
+      translationApi: loading,
+    });
+
+    act(() => panelApi.open());
+
+    expect(screen.getByText('Catalog page')).toBeVisible();
+    expect(
+      screen.queryByRole('complementary', { name: 'AI chat' }),
+    ).not.toBeInTheDocument();
   });
 });

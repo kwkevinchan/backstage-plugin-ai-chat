@@ -192,6 +192,39 @@
 
 其他鍵（`images`、`parallelToolCalls`、`reportUsage`）見[設定參考](../reference/configuration.md)。
 
+## 用繁體中文顯示對話（選用）
+
+外掛內建英文和繁體中文（`zh-TW`）的句子，不用另外註冊。說明、空狀態、訊息和確認問句會翻譯。按鈕、表頭、狀態和其他短標籤維持英文。
+
+app 沒有提供其他語言時，畫面是英文。依你的前端系統設定 app 的語言：
+
+**新前端系統**，寫在 `app-config.yaml`：
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, zh-TW]
+          defaultLanguage: zh-TW
+```
+
+**舊前端系統**，寫在 `packages/app/src/App.tsx`：
+
+```ts
+const app = createApp({
+  __experimentalTranslations: {
+    availableLanguages: ['en', 'zh-TW'],
+    defaultLanguage: 'zh-TW',
+  },
+  // ...
+});
+```
+
+`defaultLanguage` 是使用者還沒選過語言時用的語言。使用者在 Backstage 的 Settings 頁選語言。
+
+要改文字或加語言時，為這兩個 ref 註冊訊息：`@kwkevinchan/backstage-plugin-ai-chat/alpha` 的 `aiChatTranslationRef`，和 `@kwkevinchan/backstage-plugin-ai-chat-react/alpha` 的 `aiChatReactTranslationRef`。你為 `zh-TW` 註冊的訊息會整份取代內建的，不會合併：漏掉的句子顯示英文。
+
 ## 調整訊息排版（選用）
 
 對話訊息讀取以下 CSS 自訂屬性。其他 `@backstage/ui` 元件不讀這些屬性。

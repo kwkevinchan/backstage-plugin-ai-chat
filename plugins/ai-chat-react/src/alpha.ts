@@ -29,6 +29,7 @@ import type { AiChatReferenceSource } from './references';
 import type { AiChatToolResult } from './toolResults';
 import { AsyncTaskResult } from './ui/AsyncTaskResult';
 
+export { aiChatReactTranslationRef } from './translation';
 export type {
   AiChatReferenceSource,
   AiChatReferenceSourceProps,

@@ -619,6 +619,7 @@ export function AskButton() {
 | `AiChatToolResultBlueprint`      | const     | 為一個 action 加結果元件                               |
 | `AiChatReferenceSourceBlueprint` | const     | 在「加入引用」選單加一個來源                           |
 | `asyncTaskToolResultBlueprints`  | function  | 每個派出 action 一個 blueprint，顯示 `AsyncTaskResult` |
+| `aiChatReactTranslationRef`      | const     | 這個套件的句子，用來改文字或加語言                     |
 | `AiChatToolResult`               | interface | 同主入口                                               |
 | `AiChatToolResultProps`          | interface | 同主入口                                               |
 | `AiChatToolResultStatus`         | type      | 同主入口                                               |
@@ -686,9 +687,10 @@ const routes = <Route path="/ai-chat" element={<AiChatPage />} />;
 
 ## `@kwkevinchan/backstage-plugin-ai-chat/alpha`
 
-| 匯出      | 類型                        | 用途             |
-| --------- | --------------------------- | ---------------- |
-| `default` | `OverridableFrontendPlugin` | 新前端系統的外掛 |
+| 匯出                   | 類型                        | 用途                           |
+| ---------------------- | --------------------------- | ------------------------------ |
+| `default`              | `OverridableFrontendPlugin` | 新前端系統的外掛               |
+| `aiChatTranslationRef` | const                       | 對話的句子，用來改文字或加語言 |
 
 外掛提供的 extension：`api:ai-chat`、`api:ai-chat/panel`、`api:ai-chat/reference-sources`、`api:ai-chat/tool-results`、`app-root-element:ai-chat/panel`、`entity-content:ai-chat/entity-ai-chat`、`page:ai-chat`。
 

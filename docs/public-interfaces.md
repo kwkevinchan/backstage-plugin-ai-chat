@@ -619,6 +619,7 @@ Blueprints for the New Frontend System. The other 5 exports are identical to the
 | `AiChatToolResultBlueprint`      | const     | Adds a result component for one action                        |
 | `AiChatReferenceSourceBlueprint` | const     | Adds a source to the Add Reference menu                       |
 | `asyncTaskToolResultBlueprints`  | function  | One blueprint per dispatch action rendering `AsyncTaskResult` |
+| `aiChatReactTranslationRef`      | const     | Sentences of this package, to change or to add a language     |
 | `AiChatToolResult`               | interface | Same as main entrypoint                                       |
 | `AiChatToolResultProps`          | interface | Same as main entrypoint                                       |
 | `AiChatToolResultStatus`         | type      | Same as main entrypoint                                       |
@@ -686,9 +687,10 @@ const routes = <Route path="/ai-chat" element={<AiChatPage />} />;
 
 ## `@kwkevinchan/backstage-plugin-ai-chat/alpha`
 
-| Export    | Kind                        | Purpose                            |
-| --------- | --------------------------- | ---------------------------------- |
-| `default` | `OverridableFrontendPlugin` | Plugin for the New Frontend System |
+| Export                 | Kind                        | Purpose                                               |
+| ---------------------- | --------------------------- | ----------------------------------------------------- |
+| `default`              | `OverridableFrontendPlugin` | Plugin for the New Frontend System                    |
+| `aiChatTranslationRef` | const                       | Sentences of the chat, to change or to add a language |
 
 Extensions provided by the plugin: `api:ai-chat`, `api:ai-chat/panel`, `api:ai-chat/reference-sources`, `api:ai-chat/tool-results`, `app-root-element:ai-chat/panel`, `entity-content:ai-chat/entity-ai-chat`, `page:ai-chat`.
 

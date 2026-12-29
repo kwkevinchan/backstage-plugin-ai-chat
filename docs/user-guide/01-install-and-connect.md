@@ -192,6 +192,39 @@ Install the AI Chat backend and frontend plugins in your Backstage app, connect 
 
 For other keys (`images`, `parallelToolCalls`, `reportUsage`), see the [Configuration Reference](../reference/configuration.md).
 
+## Show the chat in Traditional Chinese (optional)
+
+The plugin brings its sentences in English and in Traditional Chinese (`zh-TW`), so there is nothing to register. Descriptions, empty states, messages, and questions are translated. Buttons, column headers, statuses, and other short labels stay in English.
+
+An app is in English until it offers another language. Set the languages of the app for your frontend system:
+
+**New Frontend System**, in `app-config.yaml`:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, zh-TW]
+          defaultLanguage: zh-TW
+```
+
+**Legacy Frontend System**, in `packages/app/src/App.tsx`:
+
+```ts
+const app = createApp({
+  __experimentalTranslations: {
+    availableLanguages: ['en', 'zh-TW'],
+    defaultLanguage: 'zh-TW',
+  },
+  // ...
+});
+```
+
+`defaultLanguage` is the language for a user who has not selected one. A user selects a language on the Settings page of Backstage.
+
+To change texts or to add a language, register messages for `aiChatTranslationRef` from `@kwkevinchan/backstage-plugin-ai-chat/alpha`, and for `aiChatReactTranslationRef` from `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`. Messages that you register for `zh-TW` replace the built-in ones as a whole and are not merged with them: a text that you leave out is in English.
+
 ## Change the message typography (optional)
 
 The chat messages read these CSS custom properties. No other `@backstage/ui` component reads them.
