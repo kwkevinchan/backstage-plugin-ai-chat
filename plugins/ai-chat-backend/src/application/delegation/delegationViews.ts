@@ -63,15 +63,20 @@ export function toPublicDraft(
 
 type SummarySteps = NonNullable<ChatDelegationSummary['steps']>;
 
-/** The steps of the plan with their state, and the one that goes on. */
+/**
+ * The steps of the plan with their state, and the one that goes on. Gives
+ * nothing when the progress was never read, so that no step is guessed.
+ */
 function stepProgress(
   plan: ExecutionPlan | undefined,
   status: ChatDelegationSummary['status'],
   live: DelegationWorkflowStatusSnapshot | undefined,
+  record: DelegationWorkflowRecord,
 ): Pick<ChatDelegationSummary, 'currentStep' | 'steps'> {
   if (!plan?.steps.length) return {};
-  const currentStepIndex = live?.currentStepIndex ?? 0;
-  const completedSteps = live?.completedSteps ?? 0;
+  const currentStepIndex = live?.currentStepIndex ?? record.currentStepIndex;
+  const completedSteps = live?.completedSteps ?? record.completedSteps;
+  if (currentStepIndex === undefined || completedSteps === undefined) return {};
   const approvalStepId = live?.waitingForApproval?.stepId;
 
   const stateOf = (
@@ -156,11 +161,11 @@ export function toPublicSummary(
           },
         }
       : {}),
-    ...stepProgress(plan, live?.status ?? record.status, live),
-    currentStepIndex: live?.currentStepIndex ?? 0,
+    ...stepProgress(plan, live?.status ?? record.status, live, record),
+    currentStepIndex: live?.currentStepIndex ?? record.currentStepIndex ?? 0,
     totalSteps,
-    completedSteps: live?.completedSteps ?? 0,
-    failedSteps: live?.failedSteps ?? 0,
+    completedSteps: live?.completedSteps ?? record.completedSteps ?? 0,
+    failedSteps: live?.failedSteps ?? record.failedSteps ?? 0,
     consecutiveFailures: live?.consecutiveFailures ?? 0,
     circuitBreakerTripped: Boolean(
       record.circuitBreakerTripped || live?.circuitBreakerTripped,

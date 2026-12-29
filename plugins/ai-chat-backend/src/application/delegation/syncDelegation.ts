@@ -294,6 +294,9 @@ export async function deliverResult(
     reason: finalResult?.reason ?? payload.reason,
     workspaceId: finalResult?.workspaceId ?? payload.workspaceId,
     steps: finalResult?.steps ?? payload.steps,
+    currentStepIndex: live.currentStepIndex,
+    completedSteps: live.completedSteps,
+    failedSteps: live.failedSteps,
     usedTokens: finalResult?.usedTokens ?? payload.usedTokens,
     toolCalls: finalResult?.toolCalls ?? payload.toolCalls,
     executionMs: finalResult?.executionMs ?? payload.executionMs,
@@ -323,6 +326,9 @@ async function deliverFallbackReport(
     reason: finalResult.reason,
     workspaceId: finalResult.workspaceId ?? record.workspaceId,
     steps: finalResult.steps,
+    currentStepIndex: live.currentStepIndex,
+    completedSteps: live.completedSteps,
+    failedSteps: live.failedSteps,
     usedTokens: Math.max(record.usedTokens, finalResult.usedTokens),
     toolCalls: Math.max(record.toolCalls, finalResult.toolCalls),
     executionMs: Math.max(record.executionMs, finalResult.executionMs),
@@ -341,6 +347,9 @@ async function deliverReport(
   record: DelegationWorkflowRecord,
   report: Omit<Parameters<typeof formatDelegationReport>[0], 'goal'> & {
     status: DelegationWorkflowFinalResult['status'];
+    currentStepIndex?: number;
+    completedSteps?: number;
+    failedSteps?: number;
     executionMs?: number;
     circuitBreakerTripped: boolean;
     circuitBreakerTrippedAt?: string;
@@ -355,6 +364,9 @@ async function deliverReport(
     summary: report.summary,
     endReason: report.reason,
     workspaceId: report.workspaceId,
+    currentStepIndex: report.currentStepIndex,
+    completedSteps: report.completedSteps,
+    failedSteps: report.failedSteps,
     usedTokens: report.usedTokens ?? 0,
     toolCalls: report.toolCalls ?? 0,
     executionMs: report.executionMs ?? 0,
@@ -395,6 +407,9 @@ function mergeLiveStatus(
       live.finalResult?.workspaceId ?? live.workspaceId ?? record.workspaceId,
     summary: live.finalResult?.summary ?? record.summary,
     endReason: endReasonOf(record, live),
+    currentStepIndex: live.currentStepIndex,
+    completedSteps: live.completedSteps,
+    failedSteps: live.failedSteps,
     usedTokens: Math.max(record.usedTokens, live.usedTokens),
     toolCalls: Math.max(record.toolCalls, live.toolCalls),
     executionMs: Math.max(record.executionMs, live.executionMs),
@@ -437,6 +452,9 @@ function saveSnapshot(
     workspaceId: record.workspaceId,
     summary: record.summary,
     endReason: record.endReason,
+    currentStepIndex: record.currentStepIndex,
+    completedSteps: record.completedSteps,
+    failedSteps: record.failedSteps,
     usedTokens: record.usedTokens,
     toolCalls: record.toolCalls,
     executionMs: record.executionMs,
