@@ -25,6 +25,7 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatPanelApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { aiChatApiRef } from '../api';
+import { useBackgroundTasks } from '../application/useBackgroundTasks';
 import { describeError } from '../application/describeError';
 import type { AiChatPanelStore } from '../application/panelStore';
 import { useSendContents } from '../application/sendContents';
@@ -37,6 +38,7 @@ import { panelMessagePage } from '../domain/launch';
 import type { PanelState } from '../domain/panel';
 import { defaultToolsetsRequest } from '../domain/sessionDefaults';
 import type { OutgoingMessage } from '../domain/types';
+import { BackgroundTasksDialog } from './BackgroundTasksDialog';
 import { DraftComposer } from './Composer';
 import {
   ConversationError,
@@ -84,6 +86,11 @@ export function PanelConversation(props: {
   const toolsets = useToolsets(api);
   const mcpServers = useMcpServers(api);
   const inputConfig = useInputConfig(api);
+  const backgroundTasks = useBackgroundTasks({
+    api,
+    inputConfig,
+    active: state.open,
+  });
   const live = usePageContext();
   const page = panelMessagePage(state.launch, live);
   const contents = useSendContents({
@@ -402,7 +409,26 @@ export function PanelConversation(props: {
         onOpenFullPage={handleOpenFullPage}
         onTogglePinned={onTogglePinned}
         onClose={() => panelApi.close()}
+        backgroundTasks={
+          backgroundTasks.supported
+            ? {
+                counts: backgroundTasks.list?.counts,
+                onOpen: backgroundTasks.openView,
+              }
+            : undefined
+        }
       />
+      {backgroundTasks.open && state.open && (
+        <BackgroundTasksDialog
+          tasks={backgroundTasks}
+          workflowUiBaseUrl={inputConfig?.delegation?.workflowUiBaseUrl}
+          tokenExchangeEnabled={inputConfig?.tokenExchange?.enabled}
+          onOpenSession={id => {
+            panelApi.close();
+            navigate(`${chatRootPath}/${encodeURIComponent(id)}`);
+          }}
+        />
+      )}
       <div className={cx('panel-body')}>
         <McpAuthErrorBanner
           message={mcpServers.authError}

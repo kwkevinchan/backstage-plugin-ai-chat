@@ -203,6 +203,18 @@ Rules:
 
 Pinning or archiving counts as a change and restarts the retention period from that moment, but does not exempt the Session from expiration. See [16 — Share and Copy a Conversation](16-share-and-fork.md).
 
+### Follow background tasks
+
+The **Background tasks** button is at the bottom of the Session list, in the top bar when the list is collapsed, and in the bar of the floating panel. It is shown when delegation or async tasks are configured, or when you already have a task.
+
+1. The badge counts your tasks that are running or waiting. It has a stronger color when one waits for your confirmation or approval.
+2. Select the button. The view lists the plans, delegations and async tasks of all your Sessions. What waits for you comes first.
+3. Filter with **All**, **Pending confirm**, **Running**, **Waiting approval**, **Completed**, **Failed** and **Stopped**.
+4. A row shows the current step or the latest summary, and the time since the task started. Select the title of the Session to open it. **View workflow**, **View in Temporal UI** or **Open details** opens the task itself.
+5. Act in the row: **Authorize & start** or **Discard** a plan, **Approve step** or **Reject step**, **Stop** a delegation, and **Refresh** or **Re-authenticate** an async task.
+
+An async task that was started before this view was installed appears after its status is read or changes, for example when you open its Session.
+
 ### Use the floating panel
 
 1. On a page that mounts the panel, the **AI chat** tab button is on the right edge. Select it to open the panel. The button is not shown on the chat page.

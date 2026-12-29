@@ -63,19 +63,29 @@ function rowOf(input: {
     owner_ref: input.ownerRef,
     status: snapshot.status,
     title: snapshot.sourceId,
-    summary: snapshot.summary ?? null,
+    summary: snapshot.summary ? withoutNul(snapshot.summary) : null,
     url: snapshot.detailUrl ?? null,
     snapshot_json: JSON.stringify(snapshot),
-    created_at: snapshot.createdAt ?? input.at,
-    updated_at: snapshot.updatedAt ?? input.at,
+    created_at: withoutNul(snapshot.createdAt ?? input.at),
+    updated_at: withoutNul(snapshot.updatedAt ?? input.at),
   };
+}
+
+/**
+ * PostgreSQL refuses NUL in text, and a refused row would fail the append that
+ * writes it. The texts of a task come from an action.
+ */
+function withoutNul(value: string): string {
+  return value.split('\0').join('');
 }
 
 /** A task whose ids do not fit the key is not indexed. */
 function fitsKey(snapshot: { sourceId: string; taskId: string }): boolean {
   return (
     snapshot.sourceId.length <= MAX_SOURCE_ID &&
-    snapshot.taskId.length <= MAX_TASK_ID
+    snapshot.taskId.length <= MAX_TASK_ID &&
+    !snapshot.sourceId.includes('\0') &&
+    !snapshot.taskId.includes('\0')
   );
 }
 

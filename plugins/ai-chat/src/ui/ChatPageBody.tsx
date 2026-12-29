@@ -24,6 +24,7 @@ import {
   RiFullscreenExitLine,
   RiFullscreenLine,
   RiSideBarLine,
+  RiTaskLine,
 } from '@remixicon/react';
 import type { ChatToolset } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
@@ -37,10 +38,13 @@ import { createSendContentsStore } from '../application/sendContents';
 import { useChatSidebarCollapsed } from '../application/useChatSidebarCollapsed';
 import type { ExpiredSessions } from '../application/useExpiredSessions';
 import { useA2AAuth } from '../application/useA2AAuth';
+import { useBackgroundTasks } from '../application/useBackgroundTasks';
 import { useInputConfig } from '../application/useInputConfig';
 import { useMcpServers } from '../application/useMcpServers';
 import { usePersonalMemories } from '../application/usePersonalMemories';
 import { A2AAuthErrorBanner } from './A2AAuthRequiredToolResult';
+import { BackgroundTasksBadge } from './BackgroundTasksBadge';
+import { BackgroundTasksDialog } from './BackgroundTasksDialog';
 import { EXPIRED_SEGMENT, type ChatPageBasics } from './chatPageBasics';
 import { McpAuthErrorBanner } from './McpAccountsPanel';
 import { MemoriesDialog } from './MemoriesDialog';
@@ -129,13 +133,15 @@ export function ChatPageBody(props: ChatPageBodyProps) {
     void reloadMemories();
   }, [clearMemoriesError, reloadMemories]);
 
+  const backgroundTasks = useBackgroundTasks({ api, inputConfig });
+
   useEffect(() => {
     if (!isDrawerOpen) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isUnhandledEscape(event)) return;
       if (
         document.querySelector(
-          '[role="alertdialog"], [data-memories-dialog="true"]',
+          '[role="alertdialog"], [data-memories-dialog="true"], [data-background-tasks-dialog="true"]',
         )
       ) {
         return;
@@ -147,7 +153,7 @@ export function ChatPageBody(props: ChatPageBodyProps) {
   }, [collapseSidebar, isDrawerOpen]);
 
   const { fullscreen, toggleFullscreen } = useFullscreen(
-    isDrawerOpen || memoriesOpen,
+    isDrawerOpen || memoriesOpen || backgroundTasks.open,
   );
 
   const [contents] = useState(createSendContentsStore);
@@ -187,6 +193,14 @@ export function ChatPageBody(props: ChatPageBodyProps) {
       }}
       tab={tab}
       onTabChange={onTabChange}
+      backgroundTasks={
+        backgroundTasks.supported
+          ? {
+              counts: backgroundTasks.list?.counts,
+              onOpen: backgroundTasks.openView,
+            }
+          : undefined
+      }
       memories={
         memories.supported
           ? {
@@ -250,6 +264,21 @@ export function ChatPageBody(props: ChatPageBodyProps) {
               >
                 New chat
               </Button>
+              {backgroundTasks.supported && (
+                <Button
+                  variant="tertiary"
+                  size="small"
+                  iconStart={<RiTaskLine size="1em" />}
+                  onPress={backgroundTasks.openView}
+                >
+                  <span className={cx('chat-background-button')}>
+                    Background tasks
+                    <BackgroundTasksBadge
+                      counts={backgroundTasks.list?.counts}
+                    />
+                  </span>
+                </Button>
+              )}
               {memories.supported && (
                 <Button
                   variant="tertiary"
@@ -295,6 +324,16 @@ export function ChatPageBody(props: ChatPageBodyProps) {
           <Route path=":sessionId" element={<OpenSession {...basics} />} />
         </Routes>
       </div>
+      {backgroundTasks.open && (
+        <BackgroundTasksDialog
+          tasks={backgroundTasks}
+          workflowUiBaseUrl={inputConfig?.delegation?.workflowUiBaseUrl}
+          tokenExchangeEnabled={inputConfig?.tokenExchange?.enabled}
+          onOpenSession={id =>
+            navigate(`${basePath}/${encodeURIComponent(id)}`)
+          }
+        />
+      )}
       {memoriesOpen && memories.supported && (
         <MemoriesDialog
           items={memories.items}

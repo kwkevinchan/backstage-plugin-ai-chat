@@ -49,6 +49,9 @@ import type {
   ReorderQueueRequest,
   ResumeChatRunRequest,
   SendChatMessageRequest,
+  AsyncTaskSnapshot,
+  BackgroundTaskList,
+  BackgroundTaskStatus,
   StartAsyncTaskRequest,
   StartAsyncTaskResponse,
   StopDelegationRequest,
@@ -226,6 +229,13 @@ export interface AiChatApi {
    * user to sign in again.
    */
   reauthAsyncTask(id: string, taskId: string): Promise<void>;
+  /** Reads the latest status of one async task of a session. */
+  getAsyncTask?(id: string, taskId: string): Promise<AsyncTaskSnapshot>;
+  /** The background tasks of the user across all their conversations. */
+  listBackgroundTasks?(options?: {
+    status?: BackgroundTaskStatus | 'all';
+    limit?: number;
+  }): Promise<BackgroundTaskList>;
   /**
    * Uploads one image to the session. `onProgress` is called with 0 at the
    * start and with the size when the upload has finished.

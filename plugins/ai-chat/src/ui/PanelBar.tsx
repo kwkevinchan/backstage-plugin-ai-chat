@@ -26,11 +26,16 @@ import {
   RiExternalLinkLine,
   RiPushpinFill,
   RiPushpinLine,
+  RiTaskLine,
 } from '@remixicon/react';
-import type { ChatSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type {
+  BackgroundTaskCounts,
+  ChatSession,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { aiChatApiRef } from '../api';
 import { describeError } from '../application/describeError';
 import { DEFAULT_SESSION_TITLE } from '../domain/sessionDefaults';
+import { BackgroundTasksBadge } from './BackgroundTasksBadge';
 import { cx } from './styles';
 
 const RECENT_SESSIONS_LIMIT = 20;
@@ -55,6 +60,11 @@ export function PanelBar(props: {
   onOpenFullPage(): void;
   onTogglePinned(): void;
   onClose(): void;
+  /** When provided, renders the Background tasks button. */
+  backgroundTasks?: {
+    counts?: BackgroundTaskCounts;
+    onOpen(): void;
+  };
 }) {
   const { sessionId, session, pinned, onSelectSession } = props;
   const api = useApi(aiChatApiRef);
@@ -183,6 +193,18 @@ export function PanelBar(props: {
         </MenuTrigger>
       </div>
       <div className={cx('panel-bar-actions')}>
+        {props.backgroundTasks && (
+          <span className={cx('chat-background-button')}>
+            <ButtonIcon
+              variant="tertiary"
+              size="small"
+              icon={<RiTaskLine size="1em" />}
+              aria-label="Background tasks"
+              onPress={props.backgroundTasks.onOpen}
+            />
+            <BackgroundTasksBadge counts={props.backgroundTasks.counts} />
+          </span>
+        )}
         <ButtonIcon
           variant="tertiary"
           size="small"

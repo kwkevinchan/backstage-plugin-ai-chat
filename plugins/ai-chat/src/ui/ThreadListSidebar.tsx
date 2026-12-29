@@ -17,10 +17,17 @@
 import { useCallback, useId, useMemo, useState } from 'react';
 import { ThreadListPrimitive, useAuiState } from '@assistant-ui/react';
 import { Button, ButtonIcon, SearchField } from '@backstage/ui';
-import { RiAddLine, RiBrainLine, RiSideBarLine } from '@remixicon/react';
+import {
+  RiAddLine,
+  RiBrainLine,
+  RiSideBarLine,
+  RiTaskLine,
+} from '@remixicon/react';
+import type { BackgroundTaskCounts } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatExpiredSessionSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { SessionSignalActivity } from '../application/signals';
 import { describeError } from '../application/describeError';
+import { BackgroundTasksBadge } from './BackgroundTasksBadge';
 import { ExpiredSessionList } from './ExpiredSessionList';
 import {
   SidebarConfirmDialog,
@@ -89,6 +96,11 @@ export interface ThreadListSidebarProps {
     count: number;
     onOpen(): void;
   };
+  /** When provided, renders a Background tasks button in the sidebar footer. */
+  backgroundTasks?: {
+    counts?: BackgroundTaskCounts;
+    onOpen(): void;
+  };
 }
 
 /** Conversation list built on assistant-ui's ThreadList primitives. */
@@ -112,6 +124,7 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
     onCollapse,
     onSelectConversation,
     memories,
+    backgroundTasks,
   } = props;
   const tabs = Boolean(expired?.enabled);
   const tab: SidebarTab = tabs ? props.tab ?? 'sessions' : 'sessions';
@@ -274,25 +287,44 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
             {hasMore && onLoadMore && <LoadMore onLoadMore={onLoadMore} />}
           </>
         )}
-        {memories && (
+        {(memories || backgroundTasks) && (
           <div className={cx('chat-sidebar-footer')}>
-            <button
-              type="button"
-              className={cx('chat-sidebar-memory-btn')}
-              onClick={() => {
-                onClearError();
-                memories.onOpen();
-                onSelectConversation?.();
-              }}
-            >
-              <span className={cx('chat-sidebar-memory-btn-label')}>
-                <RiBrainLine size="1em" aria-hidden="true" />
-                <span>Personal memories</span>
-              </span>
-              <span className={cx('chat-sidebar-memory-count')}>
-                {memories.count}
-              </span>
-            </button>
+            {backgroundTasks && (
+              <button
+                type="button"
+                className={cx('chat-sidebar-memory-btn')}
+                onClick={() => {
+                  onClearError();
+                  backgroundTasks.onOpen();
+                  onSelectConversation?.();
+                }}
+              >
+                <span className={cx('chat-sidebar-memory-btn-label')}>
+                  <RiTaskLine size="1em" aria-hidden="true" />
+                  <span>Background tasks</span>
+                </span>
+                <BackgroundTasksBadge counts={backgroundTasks.counts} />
+              </button>
+            )}
+            {memories && (
+              <button
+                type="button"
+                className={cx('chat-sidebar-memory-btn')}
+                onClick={() => {
+                  onClearError();
+                  memories.onOpen();
+                  onSelectConversation?.();
+                }}
+              >
+                <span className={cx('chat-sidebar-memory-btn-label')}>
+                  <RiBrainLine size="1em" aria-hidden="true" />
+                  <span>Personal memories</span>
+                </span>
+                <span className={cx('chat-sidebar-memory-count')}>
+                  {memories.count}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </nav>
