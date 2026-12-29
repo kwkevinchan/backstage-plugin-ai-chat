@@ -117,6 +117,7 @@ export { UploadAttachment } from './attachments/UploadAttachment';
 export { UpdateSession } from './session/UpdateSession';
 export {
   DEFAULT_PLAN_DRAFT_TIMEOUT_MS,
+  callbackErrorRedirect,
   DelegationService,
   DraftExecutionPlan,
   type DraftExecutionPlanOptions,

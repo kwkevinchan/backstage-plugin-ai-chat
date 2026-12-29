@@ -226,6 +226,37 @@ describe('aiChatPlugin Temporal delegation HTTP routes', () => {
         .get('/api/ai-chat/delegations/oauth/callback?state=invalid&code=abc')
         .expect(400);
 
+      // An expected failure after the state is read goes back to the chat.
+      await db('delegation_drafts').insert({
+        id: 'draft-http-1',
+        root_session_id: sessionId,
+        owner_ref: 'user:default/alice',
+        origin: 'user',
+        plan_json: '{}',
+        plan_hash: 'hash',
+        status: 'awaiting_confirm',
+        expires_at: '2999-01-01T00:00:00.000Z',
+        created_at: NOW_ISO,
+        updated_at: NOW_ISO,
+      });
+      await db('delegation_oauth_states').insert({
+        state: 'state-without-code',
+        draft_id: 'draft-http-1',
+        session_id: sessionId,
+        owner_ref: 'user:default/alice',
+        code_verifier: 'verifier',
+        scopes: '[]',
+        redirect_after: null,
+        expires_at: '2999-01-01T00:00:00.000Z',
+        created_at: NOW_ISO,
+      });
+      const back = await request(backend.server)
+        .get('/api/ai-chat/delegations/oauth/callback?state=state-without-code')
+        .expect(302);
+      expect(back.headers.location).toBe(
+        `http://localhost:3000/ai-chat/${sessionId}?delegationAuthError=DELEGATION_OAUTH_STATE_INVALID`,
+      );
+
       // Finalize workflow and verify GET /sessions/:id reconciles the missed report.
       wf.statuses.set('delegation-del-http-1', {
         ...wf.statuses.get('delegation-del-http-1')!,

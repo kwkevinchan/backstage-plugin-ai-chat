@@ -267,6 +267,11 @@ export interface ChatDelegationSummary {
   consecutiveFailures: number;
   // (undocumented)
   createdAt: string;
+  currentStep?: {
+    id: string;
+    title: string;
+    entityRef?: string;
+  };
   // (undocumented)
   currentStepIndex: number;
   // (undocumented)
@@ -296,6 +301,12 @@ export interface ChatDelegationSummary {
   sessionId: string;
   // (undocumented)
   status: ChatDelegationStatus;
+  steps?: Array<{
+    id: string;
+    title: string;
+    entityRef?: string;
+    status: 'pending' | 'running' | 'waiting_approval' | 'completed' | 'failed';
+  }>;
   // (undocumented)
   summary?: string;
   // (undocumented)

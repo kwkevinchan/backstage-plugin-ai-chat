@@ -16,7 +16,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ChatDelegationSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { DelegationsPanel } from './DelegationsPanel';
+import { buildWorkflowUiUrl, DelegationsPanel } from './DelegationsPanel';
 
 function delegation(
   overrides: Partial<ChatDelegationSummary>,
@@ -175,5 +175,90 @@ describe('DelegationsPanel', () => {
     );
     expect(screen.getByText('Tokens: 500')).toBeInTheDocument();
     expect(screen.getByText('Tool calls: 2')).toBeInTheDocument();
+  });
+
+  it('names the running step and lists the progress of the steps', () => {
+    render(
+      <DelegationsPanel
+        workflowUiBaseUrl="/temporal/namespaces/{namespace}/workflows/{workflowId}"
+        delegations={[
+          delegation({
+            currentStepIndex: 1,
+            totalSteps: 2,
+            workspaceId: 'ws-1',
+            currentStep: {
+              id: 'step-2',
+              title: 'Deploy',
+              entityRef: 'component:default/api',
+            },
+            steps: [
+              { id: 'step-1', title: 'Read', status: 'completed' },
+              { id: 'step-2', title: 'Deploy', status: 'running' },
+            ],
+          }),
+        ]}
+        onStop={jest.fn()}
+      />,
+    );
+    expect(screen.getByText(/Step 2\/2/)).toHaveTextContent(
+      'Step 2/2 · Deploy component:default/api',
+    );
+    expect(screen.getByText('Read — Completed')).toBeInTheDocument();
+    expect(screen.getByText('Deploy — In progress')).toBeInTheDocument();
+    expect(
+      screen.getByText('Workspace: ws-1').closest('details'),
+    ).not.toHaveAttribute('open');
+    expect(screen.getByRole('link', { name: 'View workflow' })).toHaveAttribute(
+      'href',
+      '/temporal/namespaces/default/workflows/delegation-del-1',
+    );
+  });
+
+  it('says that a delegation is queued for quota', () => {
+    render(
+      <DelegationsPanel
+        delegations={[delegation({ status: 'queued', queuedForQuota: true })]}
+        onStop={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('Queued for quota')).toBeInTheDocument();
+    expect(screen.queryByText('Steps 1/3')).not.toBeInTheDocument();
+  });
+});
+
+describe('buildWorkflowUiUrl', () => {
+  const template =
+    '/temporal/namespaces/{namespace}/workflows/{workflowId}/runs/{runId}';
+
+  it('adds the Temporal Web UI path to a base URL', () => {
+    expect(
+      buildWorkflowUiUrl('https://temporal.example/namespaces/default/', {
+        workflowId: 'wf 1',
+        runId: 'run-1',
+      }),
+    ).toBe(
+      'https://temporal.example/namespaces/default/workflows/wf%201/run-1',
+    );
+  });
+
+  it('fills a template and cuts the run when there is none', () => {
+    expect(
+      buildWorkflowUiUrl(template, {
+        workflowId: 'wf-1',
+        runId: 'run-1',
+        namespace: 'team',
+      }),
+    ).toBe('/temporal/namespaces/team/workflows/wf-1/runs/run-1');
+    expect(buildWorkflowUiUrl(template, { workflowId: 'wf-1' })).toBe(
+      '/temporal/namespaces/default/workflows/wf-1',
+    );
+  });
+
+  it.each([
+    '//evil.com',
+    ['javascript', 'alert({workflowId})'].join(':'),
+    'data:text/html,x',
+  ])('gives no link for %s', value => {
+    expect(buildWorkflowUiUrl(value, { workflowId: 'wf-1' })).toBeUndefined();
   });
 });

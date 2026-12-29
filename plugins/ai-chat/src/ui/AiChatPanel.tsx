@@ -32,6 +32,7 @@ import type { SessionSignalActivity } from '@kwkevinchan/backstage-plugin-ai-cha
 import { aiChatPanelApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { aiChatApiRef } from '../api';
 import { useBindIdpToken } from '../adapters/useBindIdpToken';
+import { finishDelegationAuthPopup } from '../application/delegationAuthPopup';
 import { getAiChatPanelStore } from '../application/panelStore';
 import {
   isOnChatRootPath,
@@ -132,6 +133,12 @@ function AiChatPanelInner() {
   const asideRef = useRef<HTMLElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(state.open);
+
+  // The sign-in popup of a delegation comes back to the page it started on,
+  // which can be any page of the app.
+  useEffect(() => {
+    finishDelegationAuthPopup();
+  }, []);
 
   // An MCP sign-in that failed comes back with `?mcpAuthError=`, and the panel
   // is closed after the reload: open it to show the error. The chat page shows

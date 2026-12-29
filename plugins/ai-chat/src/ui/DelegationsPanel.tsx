@@ -50,6 +50,17 @@ const STATUS_LABELS: Record<ChatDelegationStatus, string> = {
   expired: 'Expired',
 };
 
+const STEP_STATUS_LABELS: Record<
+  NonNullable<ChatDelegationSummary['steps']>[number]['status'],
+  string
+> = {
+  pending: 'Pending',
+  running: 'In progress',
+  waiting_approval: 'Waiting for approval',
+  completed: 'Completed',
+  failed: 'Failed',
+};
+
 const ACTIVE_STATUSES: ReadonlySet<ChatDelegationStatus> = new Set([
   'queued',
   'running',
@@ -66,15 +77,69 @@ function isVisibleDelegation(item: ChatDelegationSummary): boolean {
   );
 }
 
-function buildWorkflowUiUrl(
-  baseUrl: string | undefined,
-  workflowId: string,
-  runId?: string,
+const PLACEHOLDER = /\{(namespace|workflowId|runId)\}/g;
+
+/**
+ * The link to a workflow. A value with placeholders is a template; any other
+ * value is a base URL in the format of the Temporal Web UI. A value that is
+ * neither an http(s) URL nor a path on this origin gives no link.
+ */
+export function buildWorkflowUiUrl(
+  templateOrBase: string | undefined,
+  workflow: { workflowId: string; runId?: string; namespace?: string },
 ): string | undefined {
-  if (!baseUrl) return undefined;
-  const trimmed = baseUrl.replace(/\/+$/, '');
-  const base = `${trimmed}/workflows/${encodeURIComponent(workflowId)}`;
-  return runId ? `${base}/${encodeURIComponent(runId)}` : base;
+  if (!templateOrBase || !isSafeWorkflowUiUrl(templateOrBase)) {
+    return undefined;
+  }
+  const { workflowId, runId, namespace } = workflow;
+  if (templateOrBase.search(PLACEHOLDER) === -1) {
+    const trimmed = templateOrBase.replace(/\/+$/, '');
+    const base = `${trimmed}/workflows/${encodeURIComponent(workflowId)}`;
+    return runId ? `${base}/${encodeURIComponent(runId)}` : base;
+  }
+  const template = runId
+    ? templateOrBase
+    : templateOrBase.replace(/(\/runs)?\/\{runId\}\/?$/, '');
+  const values: Record<string, string> = {
+    namespace: namespace || 'default',
+    workflowId,
+    runId: runId ?? '',
+  };
+  return template.replace(PLACEHOLDER, (_, name: string) =>
+    encodeURIComponent(values[name]),
+  );
+}
+
+function isSafeWorkflowUiUrl(value: string): boolean {
+  return !/[\s\p{Cc}\\]/u.test(value) && /^(https?:\/\/|\/(?!\/))/i.test(value);
+}
+
+/** Where the delegation is: the running step, the queue, or a count. */
+function StepLine({ item }: { item: ChatDelegationSummary }) {
+  if (item.status === 'queued' && item.queuedForQuota) {
+    return <span>Queued for quota</span>;
+  }
+  if (item.status === 'running' && item.currentStep) {
+    return (
+      <span className={cx('delegation-current-step')}>
+        Step {item.currentStepIndex + 1}/{item.totalSteps} ·{' '}
+        {item.currentStep.title}
+        {item.currentStep.entityRef && (
+          <>
+            {' '}
+            <code className={cx('delegation-tool-chip')}>
+              {item.currentStep.entityRef}
+            </code>
+          </>
+        )}
+      </span>
+    );
+  }
+  return (
+    <span>
+      Steps {item.completedSteps}/{item.totalSteps}
+    </span>
+  );
 }
 
 /**
@@ -120,11 +185,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
         {visible.map(item => {
           const isActive = ACTIVE_STATUSES.has(item.status);
           const isBusy = busyDelegationId === item.id;
-          const workflowUrl = buildWorkflowUiUrl(
-            workflowUiBaseUrl,
-            item.workflowId,
-            item.runId,
-          );
+          const workflowUrl = buildWorkflowUiUrl(workflowUiBaseUrl, item);
           const statusLabel = item.circuitBreakerTripped
             ? 'Circuit breaker tripped'
             : STATUS_LABELS[item.status];
@@ -153,24 +214,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
               </div>
 
               <div className={cx('delegation-chain-meta')}>
-                <span>
-                  Steps {item.completedSteps}/{item.totalSteps}
-                </span>
-                {item.workspaceId && <span>Workspace: {item.workspaceId}</span>}
-                {item.maxTotalTokens !== 0 && (
-                  <span>
-                    Tokens: {item.usedTokens.toLocaleString()}
-                    {!item.hasWorkflowSteps &&
-                      `/${formatBudgetLimit(item.maxTotalTokens)}`}
-                  </span>
-                )}
-                {item.maxToolCalls !== 0 && (
-                  <span>
-                    Tool calls: {item.toolCalls}
-                    {!item.hasWorkflowSteps &&
-                      `/${formatBudgetLimit(item.maxToolCalls)}`}
-                  </span>
-                )}
+                <StepLine item={item} />
                 {workflowUrl && (
                   <a
                     href={workflowUrl}
@@ -178,10 +222,51 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                     rel="noreferrer"
                     className={cx('delegation-workflow-link')}
                   >
-                    View in Temporal UI
+                    {workflowUrl.startsWith('/')
+                      ? 'View workflow'
+                      : 'View in Temporal UI'}
                   </a>
                 )}
               </div>
+
+              {item.steps && item.steps.length > 1 && (
+                <details className={cx('delegation-chain-details')}>
+                  <summary>Step progress</summary>
+                  <ol className={cx('delegation-progress-list')}>
+                    {item.steps.map(step => (
+                      <li
+                        key={step.id}
+                        className={cx(`delegation-progress-${step.status}`)}
+                      >
+                        {step.title} — {STEP_STATUS_LABELS[step.status]}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
+
+              <details className={cx('delegation-chain-details')}>
+                <summary>Details</summary>
+                <div className={cx('delegation-chain-meta')}>
+                  {item.workspaceId && (
+                    <span>Workspace: {item.workspaceId}</span>
+                  )}
+                  {item.maxTotalTokens !== 0 && (
+                    <span>
+                      Tokens: {item.usedTokens.toLocaleString()}
+                      {!item.hasWorkflowSteps &&
+                        `/${formatBudgetLimit(item.maxTotalTokens)}`}
+                    </span>
+                  )}
+                  {item.maxToolCalls !== 0 && (
+                    <span>
+                      Tool calls: {item.toolCalls}
+                      {!item.hasWorkflowSteps &&
+                        `/${formatBudgetLimit(item.maxToolCalls)}`}
+                    </span>
+                  )}
+                </div>
+              </details>
 
               {item.endReason && !isActive && (
                 <p className={cx('delegation-chain-notice')} role="status">

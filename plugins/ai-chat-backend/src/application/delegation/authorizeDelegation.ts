@@ -19,6 +19,7 @@ import type {
   ExecutionPlan,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
+  ChatDomainError,
   DelegationDraftConflict,
   DelegationOAuthStateInvalid,
   DelegationWorkflowError,
@@ -133,6 +134,17 @@ export async function createAuthorizationUrl(
   return { authorizationUrl: authUrl.toString(), state };
 }
 
+/** Where the browser goes when the callback failed with an expected error. */
+const errorRedirects = new WeakMap<Error, string>();
+
+/**
+ * The page to send the browser back to after a failed callback. Undefined
+ * when the error is not an expected one, or came before the state was read.
+ */
+export function callbackErrorRedirect(error: unknown): string | undefined {
+  return error instanceof Error ? errorRedirects.get(error) : undefined;
+}
+
 /**
  * Completes the OAuth 2.0 Authorization Code + PKCE callback: atomically
  * consumes the single-use `state`, exchanges `code` + `code_verifier` for an
@@ -168,9 +180,48 @@ export async function completeOfflineAuthCallback(
     await demotePendingDraft(deps, stored.draftId);
     return {
       sessionId: stored.sessionId,
-      redirectUrl: withAuthError(returnUrl, offlineAuth, input.error),
+      redirectUrl: withAuthResult(returnUrl, offlineAuth, input.error),
     };
   }
+  try {
+    const delegation = await startFromCallback(deps, {
+      offlineAuth,
+      stored,
+      code: input.code,
+      now,
+    });
+    return {
+      sessionId: stored.sessionId,
+      delegationId: delegation.id,
+      workflowId: delegation.workflowId,
+      redirectUrl: withAuthResult(returnUrl, offlineAuth),
+    };
+  } catch (error) {
+    if (error instanceof ChatDomainError) {
+      deps.logger.warn(
+        `Delegation authorization of draft ${stored.draftId} failed: ${error.message}`,
+      );
+      errorRedirects.set(
+        error,
+        withAuthResult(returnUrl, offlineAuth, error.code),
+      );
+    }
+    throw error;
+  }
+}
+
+/** Trades the code for a token and starts the workflow of the draft. */
+async function startFromCallback(
+  deps: DelegationServiceOptions,
+  input: {
+    offlineAuth: DelegationOfflineAuthConfig;
+    stored: DelegationOAuthStateRecord;
+    code?: string;
+    now: Date;
+  },
+) {
+  const { offlineAuth, stored, now } = input;
+  const nowIso = now.toISOString();
   const code = input.code?.trim();
   if (!code) {
     await demotePendingDraft(deps, stored.draftId);
@@ -215,18 +266,12 @@ export async function completeOfflineAuthCallback(
         `Draft ${stored.draftId} is no longer awaiting confirmation`,
       );
     }
-    const delegation = await startClaimedDraft(deps, {
+    return await startClaimedDraft(deps, {
       offlineAuth,
       claim,
       refreshToken,
       now,
     });
-    return {
-      sessionId: stored.sessionId,
-      delegationId: delegation.id,
-      workflowId: delegation.workflowId,
-      redirectUrl: returnUrl,
-    };
   } catch (error) {
     await revokeUnusedToken(deps, offlineAuth, refreshToken);
     if (error instanceof DelegationCompensationFailedError) {
@@ -353,13 +398,20 @@ function sessionReturnUrl(
   return base ? `${base}${path}` : path;
 }
 
-function withAuthError(
+/** The return URL with the outcome: `ok`, or the error. */
+function withAuthResult(
   returnUrl: string,
   offlineAuth: DelegationOfflineAuthConfig,
-  error: string,
+  error?: string,
 ): string {
   const url = new URL(returnUrl, 'http://localhost');
-  url.searchParams.set('delegationAuthError', error.slice(0, 64));
+  url.searchParams.delete('delegationAuth');
+  url.searchParams.delete('delegationAuthError');
+  if (error) {
+    url.searchParams.set('delegationAuthError', error.slice(0, 64));
+  } else {
+    url.searchParams.set('delegationAuth', 'ok');
+  }
   return offlineAuth.frontendReturnBaseUrl
     ? url.toString()
     : `${url.pathname}${url.search}`;

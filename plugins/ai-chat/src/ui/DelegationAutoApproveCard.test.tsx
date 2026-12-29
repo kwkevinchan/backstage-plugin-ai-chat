@@ -20,6 +20,10 @@ import {
   parseAutoApproveDelegationResult,
   PROPOSE_DELEGATION_TOOL,
 } from '../domain/delegationResult';
+import {
+  finishDelegationAuthPopup,
+  subscribeDelegationAuthResult,
+} from '../application/delegationAuthPopup';
 import { DelegationAutoApproveCard } from './DelegationAutoApproveCard';
 import { renderThread } from './__testUtils__/renderThread';
 
@@ -102,6 +106,97 @@ describe('DelegationAutoApproveCard', () => {
     expect(
       screen.getByRole('button', { name: 'Authorize & start' }),
     ).toBeDisabled();
+  });
+
+  describe('the sign-in window', () => {
+    const url = 'https://idp.example/auth?state=s1';
+    const result = {
+      type: 'ai-chat-delegation-oauth-complete',
+      sessionId: 's-1',
+      status: 'ok',
+    };
+    const card = () =>
+      render(<DelegationAutoApproveCard authorizationUrl={url} />);
+    const press = () =>
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Authorize & start' }),
+      );
+
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+      window.localStorage.clear();
+      window.history.replaceState(null, '', '/');
+    });
+
+    it('is a popup, and only a message from this origin is heard', () => {
+      jest.useFakeTimers();
+      const popup = { closed: false } as Window;
+      const open = jest.spyOn(window, 'open').mockReturnValue(popup);
+      const listener = jest.fn();
+      const unsubscribe = subscribeDelegationAuthResult(listener);
+      card();
+      press();
+
+      expect(open).toHaveBeenCalledWith(
+        url,
+        'ai-chat-delegation-oauth',
+        'popup,width=600,height=720',
+      );
+      const post = (origin: string) =>
+        window.dispatchEvent(
+          new MessageEvent('message', { data: result, origin }),
+        );
+      post('https://evil.example');
+      expect(listener).not.toHaveBeenCalled();
+      post(window.location.origin);
+      expect(listener).toHaveBeenCalledWith(result);
+      unsubscribe();
+    });
+
+    it('stops watching a popup that the user closed', () => {
+      jest.useFakeTimers();
+      const popup = { closed: false };
+      jest.spyOn(window, 'open').mockReturnValue(popup as Window);
+      const remove = jest.spyOn(window, 'removeEventListener');
+      card();
+      press();
+      popup.closed = true;
+      jest.advanceTimersByTime(500);
+
+      expect(remove).toHaveBeenCalledWith('message', expect.any(Function));
+    });
+
+    it('tells the opener over the channel from the popup and closes it', () => {
+      const posted: unknown[] = [];
+      const original = globalThis.BroadcastChannel;
+      Object.assign(globalThis, {
+        BroadcastChannel: class {
+          postMessage(data: unknown) {
+            posted.push(data);
+          }
+          close() {}
+        },
+      });
+      const close = jest.spyOn(window, 'close').mockImplementation(() => {});
+      window.localStorage.setItem(
+        'ai-chat.delegation-oauth-popup',
+        String(Date.now()),
+      );
+      window.history.replaceState(
+        null,
+        '',
+        '/ai-chat/s-1?delegationAuthError=access_denied',
+      );
+
+      finishDelegationAuthPopup('s-1');
+
+      expect(posted).toEqual([
+        { ...result, status: 'error', error: 'access_denied' },
+      ]);
+      expect(close).toHaveBeenCalled();
+      Object.assign(globalThis, { BroadcastChannel: original });
+    });
   });
 
   it('renders Authorize & start outside collapsed work steps in MessageList for auto-approved propose_delegation', () => {

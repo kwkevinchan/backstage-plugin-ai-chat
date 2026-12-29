@@ -148,7 +148,15 @@
 
 8. 重新啟動後端。`aiChat.delegation.enabled` 與 `offlineAuth.enabled` 都是 true、DCR/CIMD 關閉、而且 Temporal 模組已註冊時，啟動記錄不應出現「delegation will remain inactive」。`draftTimeoutSeconds`（預設 20）要小於 `toolTimeoutSeconds`，否則後端會警告：慢的計畫起草會先被工具逾時停下。那則警告不是「保持未啟用」。
 
-9. 在對話裡請模型把工作放到背景。模型呼叫 `propose_delegation`。使用者在確認卡上按 **Authorize & start**。瀏覽器只在這時導向 Keycloak 一次。完成後回到對話。擁有者的核對使用權杖的 `sub` 或 `preferred_username`，必須與委派的擁有者相同。若離線授權失敗（例如使用者拒絕授權或提供者回傳錯誤），callback 會帶上 `?delegationAuthError=<error>`（最多截斷為 64 字元）導回對話頁，前端讀取 `delegationAuthError` 後會顯示 `Delegation authorization failed: <error>`。
+9. 在對話裡請模型把工作放到背景。模型呼叫 `propose_delegation`。使用者在確認卡上按 **Authorize & start**。這時會以彈出視窗開啟 Keycloak 一次。簽入完成後視窗關閉，對話原地更新。瀏覽器擋下彈出視窗時，改為整頁導向 Keycloak，完成後回到對話。擁有者的核對使用權杖的 `sub` 或 `preferred_username`，必須與委派的擁有者相同。若離線授權失敗（例如使用者拒絕授權或提供者回傳錯誤），callback 會帶上 `?delegationAuthError=<error>`（最多截斷為 64 字元）導回原頁，前端讀取 `delegationAuthError` 後會顯示 `Delegation authorization failed: <error>`。
+
+10. 要讓委派卡片連到 Backstage 的 Temporal 頁面，把 `aiChat.delegation.workflowUiBaseUrl` 設成範本。連結文字會是 **View workflow**。沒有 run id 時，`/runs/{runId}` 這一段會省略。
+
+    ```yaml
+    aiChat:
+      delegation:
+        workflowUiBaseUrl: /temporal/namespaces/{namespace}/workflows/{workflowId}/runs/{runId}
+    ```
 
 ## 結果
 

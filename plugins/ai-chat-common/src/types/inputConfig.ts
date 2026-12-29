@@ -128,7 +128,10 @@ export interface ChatInputConfig {
     enabled: boolean;
     /** Whether offline OAuth redirect is enabled before starting a delegation. */
     offlineAuthEnabled?: boolean;
-    /** Optional Temporal UI base URL for linking to workflow executions. */
+    /**
+     * Optional base URL or URL template for linking to workflow executions:
+     * an http(s) URL or a path on the app's origin.
+     */
     workflowUiBaseUrl?: string;
   };
   /** Whether the backend exchanges an identity-provider token. Off when absent. */

@@ -1620,8 +1620,10 @@ export interface Config {
         autoApproveCooldownHours?: number;
       };
       /**
-       * Optional base URL of the Temporal UI used by the frontend to link
-       * directly to running or finished delegation workflows.
+       * Optional link to running or finished delegation workflows. An http(s)
+       * URL, or a path that starts with a single `/`. Without a placeholder it
+       * is a base URL and `/workflows/<workflowId>/<runId>` is added. With
+       * `{namespace}`, `{workflowId}` or `{runId}` it is a template.
        * @visibility backend
        */
       workflowUiBaseUrl?: string;

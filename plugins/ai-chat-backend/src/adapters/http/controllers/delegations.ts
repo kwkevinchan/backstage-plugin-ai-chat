@@ -24,7 +24,10 @@ import type {
   ProposeDelegationPlanResponse,
   StopDelegationResponse,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { DelegationService } from '../../../application';
+import {
+  callbackErrorRedirect,
+  type DelegationService,
+} from '../../../application';
 import { DelegationDisabled, type Principal } from '../../../domain';
 import {
   appendDelegationMessageBody,
@@ -101,12 +104,19 @@ export class DelegationsController {
     error?: unknown;
   }): Promise<{ redirectUrl: string }> {
     const delegations = this.requireDelegations();
-    const result = await delegations.completeOfflineAuthCallback({
-      state: typeof query.state === 'string' ? query.state : undefined,
-      code: typeof query.code === 'string' ? query.code : undefined,
-      error: typeof query.error === 'string' ? query.error : undefined,
-    });
-    return { redirectUrl: result.redirectUrl };
+    try {
+      const result = await delegations.completeOfflineAuthCallback({
+        state: typeof query.state === 'string' ? query.state : undefined,
+        code: typeof query.code === 'string' ? query.code : undefined,
+        error: typeof query.error === 'string' ? query.error : undefined,
+      });
+      return { redirectUrl: result.redirectUrl };
+    } catch (error) {
+      // Back to the chat, not a JSON error page in the sign-in window.
+      const redirectUrl = callbackErrorRedirect(error);
+      if (redirectUrl) return { redirectUrl };
+      throw error;
+    }
   }
 
   async confirmDraft(

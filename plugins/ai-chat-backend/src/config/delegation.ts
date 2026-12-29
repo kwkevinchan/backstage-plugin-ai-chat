@@ -41,7 +41,7 @@ import {
   readToolPatternList,
   readUpperBound,
 } from './delegationTemplates';
-import { assertHttpUrl, readRange } from './readers';
+import { isHttpUrl, readRange } from './readers';
 import { readReasoningEffort } from './reasoningEffort';
 
 const MAX_DRAFT_TIMEOUT_SECONDS = 600;
@@ -95,6 +95,7 @@ export type DelegationConfig = {
   upperBound: PlanUpperBoundTemplate;
   autoApprove: PlanAutoApproveTemplate;
   circuitBreaker: DelegationCircuitBreakerConfig;
+  /** Base URL or URL template of the page of a delegation workflow. */
   workflowUiBaseUrl?: string;
   grant?: DelegationGrantConfig;
   offlineAuth?: DelegationOfflineAuthConfig;
@@ -232,7 +233,7 @@ export function readDelegationConfig(root: Config): DelegationConfig {
     .getOptionalString('workflowUiBaseUrl')
     ?.trim();
   if (rawWorkflowUiBaseUrl) {
-    assertHttpUrl(rawWorkflowUiBaseUrl, `${path}.workflowUiBaseUrl`);
+    assertWorkflowUiUrl(rawWorkflowUiBaseUrl, `${path}.workflowUiBaseUrl`);
   }
   const workflowUiBaseUrl = rawWorkflowUiBaseUrl?.replace(/\/+$/, '');
 
@@ -300,6 +301,20 @@ export function readDelegationConfig(root: Config): DelegationConfig {
     active: true,
     ...shared,
   };
+}
+
+/**
+ * A workflow link is an http(s) URL or a path on the app's own origin. A
+ * browser reads `//host` and `/\host` as another origin, so neither is a path.
+ */
+function assertWorkflowUiUrl(value: string, path: string): void {
+  const unsafe = /[\s\p{Cc}\\]/u.test(value);
+  const sitePath = value.startsWith('/') && !value.startsWith('//');
+  if (unsafe || !(sitePath || isHttpUrl(value))) {
+    throw new InputError(
+      `${path} must be an http or https URL, or a path that starts with a single "/"`,
+    );
+  }
 }
 
 /** Delegation switched off, with the default of every other setting. */

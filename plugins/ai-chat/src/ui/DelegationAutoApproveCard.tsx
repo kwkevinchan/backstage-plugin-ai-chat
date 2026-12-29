@@ -17,6 +17,7 @@
 import { createContext, useContext } from 'react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import { startDelegationAuthorization } from '../application/delegationAuthPopup';
 import {
   formatDelegationDraftFailureReason,
   parseAutoApproveDelegationResult,
@@ -82,12 +83,6 @@ export interface DelegationAutoApproveCardProps {
   onAuthorize?: (url: string) => void;
 }
 
-function defaultNavigate(url: string): void {
-  if (typeof window !== 'undefined') {
-    window.location.assign(url);
-  }
-}
-
 /**
  * Action card rendered directly from an auto-approved `propose_delegation`
  * tool result so users can start OAuth authorization with one click instead of
@@ -100,7 +95,7 @@ export function DelegationAutoApproveCard(
     goal,
     authorizationUrl,
     readOnly = false,
-    onAuthorize = defaultNavigate,
+    onAuthorize = startDelegationAuthorization,
   } = props;
 
   return (

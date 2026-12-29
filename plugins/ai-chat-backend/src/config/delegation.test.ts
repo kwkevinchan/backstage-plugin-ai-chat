@@ -87,6 +87,32 @@ describe('readDelegationConfig', () => {
     );
   });
 
+  it('accepts an http(s) URL, a site path or a template as workflowUiBaseUrl', () => {
+    const read = (workflowUiBaseUrl: string) =>
+      readDelegationConfig(
+        new ConfigReader({
+          aiChat: { delegation: { enabled: true, workflowUiBaseUrl } },
+        }),
+      ).workflowUiBaseUrl;
+    for (const value of [
+      'https://temporal.example.com/namespaces/default',
+      '/temporal/namespaces/{namespace}/workflows/{workflowId}/runs/{runId}',
+      'https://backstage.example.com/temporal/namespaces/{namespace}/workflows/{workflowId}',
+    ]) {
+      expect(read(value)).toBe(value);
+    }
+    for (const value of [
+      '//evil.com',
+      '/\\evil.com',
+      ['javascript', 'alert(1)'].join(':'),
+      'data:text/html,x',
+      '/temporal path',
+      'temporal/workflows',
+    ]) {
+      expect(() => read(value)).toThrow('workflowUiBaseUrl');
+    }
+  });
+
   it('activates when enabled with grant, offlineAuth (baseUrl + realm), denyEntities, and workflowUiBaseUrl', () => {
     const root = new ConfigReader({
       app: { baseUrl: 'http://localhost:3000/' },

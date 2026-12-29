@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+export { callbackErrorRedirect } from './authorizeDelegation';
 export { DelegationService } from './DelegationService';
 export {
   DEFAULT_PLAN_DRAFT_TIMEOUT_MS,

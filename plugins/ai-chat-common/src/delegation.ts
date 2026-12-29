@@ -139,6 +139,15 @@ export interface ChatDelegationSummary {
   workspaceId?: string;
   queuedForQuota: boolean;
   waitingForApproval?: DelegationPendingApproval;
+  /** The step that runs or waits for approval. */
+  currentStep?: { id: string; title: string; entityRef?: string };
+  /** The steps of the confirmed plan with their state. */
+  steps?: Array<{
+    id: string;
+    title: string;
+    entityRef?: string;
+    status: 'pending' | 'running' | 'waiting_approval' | 'completed' | 'failed';
+  }>;
   currentStepIndex: number;
   totalSteps: number;
   completedSteps: number;
