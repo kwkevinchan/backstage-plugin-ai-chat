@@ -350,27 +350,27 @@ describe('images', () => {
 
   it('renders agent replies and plan cards for forked sessions whose items have no runId', async () => {
     const api = mockApi();
-    const t = '2026-11-26T00:00:00.000Z';
+    const createdAt = '2026-11-26T00:00:00.000Z';
     const forked = detail({
       items: [
         {
           sessionId: 's-1',
           seq: 1,
-          createdAt: t,
+          createdAt,
           kind: 'user_message',
           text: 'list services',
         },
         {
           sessionId: 's-1',
           seq: 2,
-          createdAt: t,
+          createdAt,
           kind: 'agent_message',
           text: 'Here is the result of the action: payments is running.',
         },
         {
           sessionId: 's-1',
           seq: 3,
-          createdAt: t,
+          createdAt,
           kind: 'plan_update',
           plan: {
             items: [{ text: 'Inspect payments service', status: 'completed' }],

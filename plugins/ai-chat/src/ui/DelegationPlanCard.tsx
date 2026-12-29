@@ -123,7 +123,7 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
   const { plan } = draft;
   const directWriteSet = new Set(plan.directWriteTools);
   const otherAllowedTools = plan.allowedTools.filter(
-    t => !directWriteSet.has(t),
+    toolId => !directWriteSet.has(toolId),
   );
   const hasWorkflowSteps = plan.steps.some(step => step.kind === 'workflow');
   const hasWriteSteps =

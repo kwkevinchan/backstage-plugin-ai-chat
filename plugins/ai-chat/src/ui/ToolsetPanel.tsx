@@ -44,8 +44,8 @@ export function ToolsetPanel(props: ToolsetPanelProps) {
       <summary>
         <RiToolsLine size="1em" aria-hidden="true" />
         <span>
-          Toolsets ({toolsets.filter(t => enabled.includes(t.id)).length} of{' '}
-          {toolsets.length} on)
+          Toolsets ({toolsets.filter(({ id }) => enabled.includes(id)).length}{' '}
+          of {toolsets.length} on)
         </span>
         <RiArrowRightSLine
           size="1em"
