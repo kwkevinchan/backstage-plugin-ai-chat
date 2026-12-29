@@ -108,6 +108,19 @@ describe('DraftExecutionPlan', () => {
     expect(system).toContain('"kind":"agent","role":"researcher"');
   });
 
+  it('asks for the repository and the branch on an agent step', async () => {
+    const { calls } = await draft(undefined);
+    const lines = calls[0].input.system.split('\n');
+    const example = JSON.parse(lines[lines.length - 1]);
+    expect(example.steps[0]).toHaveProperty('repo');
+    expect(example.steps[0]).toHaveProperty('baseBranch');
+    expect(lines).toContainEqual(
+      expect.stringContaining(
+        'When a step of kind "agent" reads or changes a repository, you must set "repo" and "baseBranch" on that step object',
+      ),
+    );
+  });
+
   it('uses the prompt and the effort of the administrator', async () => {
     const { calls } = await draft(
       { systemPrompt: 'Draft it my way.', reasoningEffort: 'low' },
