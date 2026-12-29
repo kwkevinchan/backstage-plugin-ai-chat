@@ -24,9 +24,9 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                                         | 角色                  | API 報告                                                             | 匯出數 |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138    |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 139    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 171    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 172    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 92     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 9      |
@@ -88,6 +88,7 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 | `ToolCallItem`         | type      | 工具呼叫的紀錄                                |
 | `ToolStartedBody`      | type      | 不是唯讀的工具執行前寫的紀錄                  |
 | `ToolResultBody`       | type      | 工具結果的紀錄                                |
+| `ToolResultParams`     | type      | 工具結果訊息裡的值，依名稱                    |
 | `ToolResultStatus`     | type      | 工具結果的狀態                                |
 | `ToolDeniedReason`     | type      | 工具呼叫被拒的原因                            |
 | `ApprovalBody`         | type      | 使用者對一個呼叫的核准或拒絕                  |
@@ -309,6 +310,7 @@ const clock = new FakeClock();
 | `ChatExpiredSession`         | interface | `GET /expired-sessions/{id}` 的回應                                       |
 | `ChatInputConfig`            | interface | `GET /input-config` 的回應                                                |
 | `ChatQuickPrompt`            | interface | `ChatInputConfig.quickPrompts` 中的快捷提問卡片                           |
+| `ChatQuickPromptTranslation` | interface | 快捷提問卡片在一種語言的文字                                              |
 | `ChatModelInfo`              | interface | `ChatInputConfig.models` 中去敏的模型資訊                                 |
 | `ChatAgentModels`            | interface | `ChatInputConfig.agentModels` 中每個 Agent 的預設與白名單模型             |
 | `ChatReasoningEffort`        | type      | 推理模型的可調強度（`'low' \| 'medium' \| 'high'`）                       |

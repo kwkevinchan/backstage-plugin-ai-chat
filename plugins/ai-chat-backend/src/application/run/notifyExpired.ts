@@ -39,7 +39,7 @@ export type ExpiredNotificationReason =
  * as a warning, and the run stays as it was written.
  */
 export type NotifyExpired = ((
-  session: Pick<Session, 'id' | 'ownerRef' | 'title'>,
+  session: Pick<Session, 'id' | 'ownerRef' | 'title' | 'language'>,
   reason?: ExpiredNotificationReason,
   /** When `true`, the caller already timed out and recorded the metric. */
   isTimedOut?: () => boolean,
@@ -78,7 +78,7 @@ export function createNotifyExpired(deps: {
     }
   };
   const notify = async (
-    session: Pick<Session, 'id' | 'ownerRef' | 'title'>,
+    session: Pick<Session, 'id' | 'ownerRef' | 'title' | 'language'>,
     reason: ExpiredNotificationReason = 'lease_expired',
     isTimedOut?: () => boolean,
   ) => {
@@ -89,6 +89,7 @@ export function createNotifyExpired(deps: {
         ownerRef: session.ownerRef,
         sessionId: session.id,
         ...(session.title !== undefined && { sessionTitle: session.title }),
+        ...(session.language !== undefined && { language: session.language }),
         link: `${linkPath}/${encodeURIComponent(session.id)}`,
       });
       result = sent === false ? 'failed' : 'ok';

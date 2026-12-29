@@ -73,9 +73,7 @@ export async function beginOfflineAuth(
     draft.status !== 'awaiting_confirm' ||
     draft.expiresAt <= now.toISOString()
   ) {
-    throw new DelegationDraftConflict(
-      `Draft ${input.draftId} is no longer awaiting confirmation (${draft.status})`,
-    );
+    throw new DelegationDraftConflict(input.draftId, draft.status);
   }
 
   const plan = parseStoredPlan(draft.planJson);
@@ -262,9 +260,7 @@ async function startFromCallback(
       nowIso,
     });
     if (!claim) {
-      throw new DelegationDraftConflict(
-        `Draft ${stored.draftId} is no longer awaiting confirmation`,
-      );
+      throw new DelegationDraftConflict(stored.draftId);
     }
     return await startClaimedDraft(deps, {
       offlineAuth,

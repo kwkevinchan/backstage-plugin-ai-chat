@@ -35,6 +35,19 @@ import type { ChatUiMessage } from './types';
 type Part = ChatUiMessage['parts'][number];
 type ToolItem = ChatItem & { kind: 'tool_call' };
 
+/** The code of the error text of a failed call, as the stream sends it. */
+function toolMetadataOf(result: ChatItem & { kind: 'tool_result' }) {
+  const code =
+    result.code ??
+    (result.status === 'error' && result.message === undefined
+      ? 'tool_failed'
+      : undefined);
+  if (code === undefined) return {};
+  return {
+    toolMetadata: { code, ...(result.params && { params: result.params }) },
+  };
+}
+
 /** The id of the message that shows a `user_message` item. */
 export function userMessageId(seq: number): string {
   return `item_${seq}`;
@@ -134,6 +147,7 @@ export function itemsToMessages(
             ...base,
             state: 'output-error',
             errorText: result.message ?? 'The tool call failed.',
+            ...toolMetadataOf(result),
             ...(decided === true && {
               approval: { id: call.callId, approved: true },
             }),

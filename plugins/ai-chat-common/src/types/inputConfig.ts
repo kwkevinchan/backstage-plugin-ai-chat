@@ -31,6 +31,25 @@ export interface ChatQuickPrompt {
   prompt: string;
   /** Optional category used to group cards on the empty chat screen. */
   category?: string;
+  /**
+   * The texts of the card in other languages, by the language of the app, such
+   * as `zh-TW`. A language that is not here shows the texts above.
+   */
+  translations?: Record<string, ChatQuickPromptTranslation>;
+}
+
+/**
+ * The texts of a starter prompt card in one language.
+ *
+ * @public
+ */
+export interface ChatQuickPromptTranslation {
+  title: string;
+  description: string;
+  /** Prompt text sent when the user selects the card in this language. */
+  prompt: string;
+  /** Defaults to the category of the card. */
+  category?: string;
 }
 
 /**

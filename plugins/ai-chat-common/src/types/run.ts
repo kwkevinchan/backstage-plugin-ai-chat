@@ -111,6 +111,11 @@ export interface SendChatMessageRequest {
    * not stored.
    */
   portal?: PortalSummary;
+  /**
+   * The language of the app, such as `zh-TW`, for the notifications that the
+   * backend sends to the owner of the session.
+   */
+  language?: string;
 }
 
 /** One source the user can start from a button next to the composer. @public */

@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
+import { mockServices } from '@backstage/backend-test-utils';
 import type { ItemLog } from '@kwkevinchan/ai-chat-harness';
 import { callTool, say } from '@kwkevinchan/ai-chat-harness/testing';
+import { BackstageExpiredRunNotifier } from '../adapters/backstage/BackstageExpiredRunNotifier';
 import { RunNotWaiting, TooManyActiveRuns } from '../domain';
 import { createWorld, drain, jane, until } from './__testUtils__';
 
@@ -217,6 +219,41 @@ describe('approval timeout (approvalTimeoutSeconds)', () => {
       }),
     ]);
   });
+
+  it.each([
+    ['zh-TW', 'AI Chat 的回覆中斷了'],
+    [undefined, 'AI chat reply interrupted'],
+  ])(
+    'notifies the owner in the language of the app that sent the message (%s)',
+    async (language, title) => {
+      const send = jest.fn(async (_notification: unknown) => {});
+      const b = backend([[writeCall]], {
+        expiredRunNotifier: new BackstageExpiredRunNotifier(
+          { send },
+          mockServices.logger.mock(),
+        ),
+      });
+      const session = await world.newSession();
+      await drain(
+        await b.useCases.sendMessage.execute({
+          principal: jane,
+          sessionId: session.id,
+          text: 'restart payments',
+          language,
+        }),
+      );
+
+      world.clock.advance(61);
+      await b.useCases.expireStaleRuns.execute();
+      await until(() => send.mock.calls.length === 1);
+
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({ title }),
+        }),
+      );
+    },
+  );
 
   it('expires once across two backends racing expireStaleRuns, auditing and notifying once', async () => {
     const session = await world.newSession();

@@ -39,6 +39,40 @@ const messages = {
   'attachments.tooMany_other': '一則訊息最多只能附 {{count}} 張圖片。',
   'attachments.uploadFailed': '無法上傳圖片。',
   'attachments.wrongType': '只能附加 PNG、JPEG、WebP 和 GIF 圖片。',
+  'backendError.draftDecided': '這份計畫草稿已經決定過或過期了（{{status}}）。',
+  'backendError.draftDecidedOnly': '這份計畫草稿已經決定過或過期了。',
+  'backendError.draftEmptySteps': '計畫草稿裡沒有可以執行的步驟。',
+  'backendError.draftFormatInvalid': '模型產生的計畫草稿無法解析。',
+  'backendError.draftTimeout': '產生計畫草稿的時間超過上限。',
+  'backendError.entityDenied': '委派政策不允許以「{{entityRef}}」為目標。',
+  'backendError.expiredSessionNotFound': '找不到這個過期的對話。',
+  'backendError.imageTooLarge': '一張圖片最多 {{maxBytes}} bytes。',
+  'backendError.imageTypeNotSupported':
+    '不支援 {{mediaType}} 這種格式。請用 PNG、JPEG、WebP 或 GIF。',
+  'backendError.imagesNotSupported': '這個模型不能讀圖片。',
+  'backendError.liveSharingDisabled': '管理者不允許持續更新的分享。',
+  'backendError.memoryFull':
+    '個人記憶已達上限（{{limit}} 筆），剩下的都是長期記憶。請先整理或刪除用不到的記憶，才能再新增。',
+  'backendError.memoryTooLong': '一筆記憶最多 {{max}} 個字元。',
+  'backendError.modelNotAllowed': '這個 agent 不能使用模型 {{modelId}}。',
+  'backendError.pollLimited': '查詢任務狀態太頻繁。請過一分鐘再試。',
+  'backendError.runAlreadyActive': '這個對話還有一個執行沒有結束。',
+  'backendError.runChanged': '執行的狀態剛剛有變動。請再試一次。',
+  'backendError.runNotWaiting': '這個執行已經不用等核准了。',
+  'backendError.sessionNotFound': '找不到這個對話。',
+  'backendError.shareNotFound': '找不到這個分享。',
+  'backendError.signInRequired': '請先完成授權，委派才能取得執行用的憑證。',
+  'backendError.signedInSharingDisabled':
+    '管理者不允許分享給所有登入的使用者。',
+  'backendError.tooManyImageBytes':
+    '這次執行的訊息，圖片總共最多 {{max}} bytes。',
+  'backendError.tooManyImages': '一則訊息最多 {{max}} 張圖片。',
+  'backendError.tooManyPendingImages':
+    '這個對話已經有 {{max}} 張圖片還沒放進訊息。',
+  'backendError.tooManyReferences': '一則訊息最多 {{max}} 個引用。',
+  'backendError.tooManyRuns':
+    '你有 {{limit}} 個執行正在進行。請等其中一個結束，或停止一個。',
+  'backendError.toolCallNotWaiting': '這個工具呼叫已經決定過了。',
   'backgroundTasks.description': '你所有對話中的委派和非同步任務。',
   'backgroundTasks.empty': '沒有背景任務。',
   'backgroundTasks.stepWaits': '等待核准的步驟：{{title}}',
@@ -54,6 +88,15 @@ const messages = {
     '輸入要排進佇列的訊息（按 Enter 或 Ctrl/Cmd+Enter 排入）',
   'composer.tooLong':
     '訊息超過 {{max}} 字的上限（{{length}} / {{max}}）。請縮短後再送出。',
+  'confirmDialog.archiveBody':
+    '「{{title}}」有動作在等你核准。封存對話會取消這個核准。',
+  'confirmDialog.archiveTitle': '這個對話有等待中的核准，要封存嗎？',
+  'confirmDialog.deleteApproval': '這個對話有等待中的核准，刪除時會一併取消。',
+  'confirmDialog.deleteArchive':
+    '你也可以改成封存，對話就不會出現在使用中的清單。',
+  'confirmDialog.deleteBody':
+    '這會永久刪除「{{title}}」，包含所有訊息和附件，而且無法復原。',
+  'confirmDialog.deleteTitle': '要刪除對話嗎？',
   'contextGauge.critical':
     '{{usage}} — 快要到 context 上限，較早的步驟會自動整理成摘要。',
   'conversation.busyWait': '伺服器忙碌中，正在重試...',
@@ -69,15 +112,6 @@ const messages = {
     '沒有過期的對話。超過保存期限而移除的對話會留在這裡，只能讀取。',
   'conversationList.loading': '正在載入對話清單...',
   'conversationList.recentEmpty': '沒有最近的對話',
-  'confirmDialog.archiveBody':
-    '「{{title}}」有動作在等你核准。封存對話會取消這個核准。',
-  'confirmDialog.archiveTitle': '這個對話有等待中的核准，要封存嗎？',
-  'confirmDialog.deleteApproval': '這個對話有等待中的核准，刪除時會一併取消。',
-  'confirmDialog.deleteArchive':
-    '你也可以改成封存，對話就不會出現在使用中的清單。',
-  'confirmDialog.deleteBody':
-    '這會永久刪除「{{title}}」，包含所有訊息和附件，而且無法復原。',
-  'confirmDialog.deleteTitle': '要刪除對話嗎？',
   'delegationEnd.approvalTimeout': '沒有人在期限內核准這個步驟。',
   'delegationEnd.circuitBreaker': '連續太多步驟失敗，委派已經停止。',
   'delegationEnd.executionTimeout': '委派已達到時間上限。',
@@ -87,6 +121,11 @@ const messages = {
   'delegationEnd.tokenBudgetExceeded': '委派已用完 token 額度。',
   'delegationEnd.toolCallBudgetExceeded': '委派已用完工具呼叫的額度。',
   'delegationEnd.workflowCancelled': '委派的 workflow 已被取消。',
+  'delegationEnd.workflowClosedWithoutResult':
+    '委派的 workflow 已關閉，但沒有留下結果。',
+  'delegationEnd.workflowEndedWithoutResult':
+    '委派的 workflow 已結束，但沒有留下結果。',
+  'delegationEnd.workflowNotFound': '在 Temporal 找不到委派的 workflow。',
   'delegationEnd.workspaceLost': '步驟執行到一半時，委派的 workspace 遺失了。',
   'delegationPlan.agentLimits':
     'Token、工具呼叫和時間的上限只適用於 agent 步驟。Workflow 步驟用自己的上限。',
@@ -203,6 +242,7 @@ const messages = {
   'runEnd.modelUnreachable': '無法連線到模型伺服器。',
   'runEnd.outputLimit': '回答不完整：模型達到輸出上限。',
   'runEnd.stopped': '上一次執行還沒給出回答就停止了。',
+  'runEnd.stoppedShared': '執行已停止。',
   'shareBanner.expired': '過期的對話（{{time}} 移除）— 只能讀取',
   'shareBanner.live': '即時分享的對話 — 只能讀取',
   'shareBanner.liveUntil': '即時分享的對話（{{time}} 到期）— 只能讀取',
@@ -253,6 +293,14 @@ const messages = {
   'toolCall.resultUnknown': '這次呼叫可能已經執行，但沒有儲存結果。',
   'toolCall.searched_one': null,
   'toolCall.searched_other': '搜尋了工具（{{count}} 個符合）',
+  'toolError.answerCutOff': '回答被截斷，所以沒有執行這個呼叫。',
+  'toolError.failed': '工具呼叫失敗。',
+  'toolError.hookFailed': '工具呼叫之後，有一個 hook 失敗了。',
+  'toolError.noResult': '工具沒有傳回結果。',
+  'toolError.reported': '工具回報錯誤。',
+  'toolError.timeout': '工具沒有在 {{seconds}} 秒內回應。',
+  'toolError.timeoutWrite':
+    '工具沒有在 {{seconds}} 秒內回應。變更可能已經生效，所以不會再執行一次。',
   'toolsets.egress': '會把資料送到外部',
   'toolsets.onDemand_one': null,
   'toolsets.onDemand_other': '{{count}} 個工具。助理只在需要時才會載入工具。',

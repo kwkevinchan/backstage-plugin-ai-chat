@@ -19,6 +19,7 @@ import { errorApiRef } from '@backstage/core-plugin-api';
 import {
   appLanguageApiRef,
   translationApiRef,
+  type AppLanguageApi,
 } from '@backstage/frontend-plugin-api';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { aiChatTranslationRef, type Translate } from '../translation';
@@ -28,6 +29,13 @@ const translation = mockApis.translation().getTranslation(aiChatTranslationRef);
 /** The English texts, for a test of a function that takes `t`. */
 export const t: Translate = (translation as { t: Translate }).t;
 
+const englishOnly = {
+  getLanguage: () => ({ language: 'en' }),
+  language$: () => ({
+    subscribe: () => ({ unsubscribe: () => undefined, closed: false }),
+  }),
+} as unknown as AppLanguageApi;
+
 /** What a component needs to show its texts, in English. */
 export function TranslationProvider(props: { children?: ReactNode }) {
   return (
@@ -35,7 +43,7 @@ export function TranslationProvider(props: { children?: ReactNode }) {
       apis={[
         [translationApiRef, mockApis.translation()],
         [errorApiRef, { post: () => undefined }],
-        [appLanguageApiRef, { getLanguage: () => ({ language: 'en' }) }],
+        [appLanguageApiRef, englishOnly],
       ]}
     >
       {props.children}

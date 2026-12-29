@@ -308,6 +308,13 @@ aiChat:
       description: Look up who owns a Backstage component and its links.
       prompt: Who owns the payments service and where is its runbook?
       category: Catalog
+      # 選填，依 app 語言提供的文字。每個語言都必填 title、description 與 prompt（長度上限相同）；
+      # category 選填，預設沿用上面的。預設：不設。
+      translations:
+        zh-TW:
+          title: 找服務的負責人
+          description: 查 Backstage 元件的負責人和連結。
+          prompt: payments 服務是誰負責？runbook 在哪裡？
   # 選填的內建 prompt 取代與安全提醒開關（內建原文見「內建 Prompt 原文參考」）。
   # 整段 prompt（summary、title、delegationDraft）：只收非空字串（1 到 4000 字）。
   # 安全提醒開關（summaryNotice、referencesNotice、pageNotice、toolResultNotice、contextProvidersNotice、skillToolNotice）：
@@ -377,7 +384,7 @@ aiChat:
 
 - 沒有用在任何訊息裡的圖片，在上傳 24 小時後被刪除。後端每小時刪一次。
 - 插入訊息的上限是 20，因為快結束的 Run 會重新讀取插入訊息，`RunSupervisor` 最多重讀 20 次。
-- `aiChat.quickPrompts` 有設定時透過 `GET /input-config` 提供給前端。未設定或為空時，空白對話頁不顯示快捷卡片。
+- `aiChat.quickPrompts` 有設定時透過 `GET /input-config` 提供給前端。未設定或為空時，空白對話頁不顯示快捷卡片。卡片顯示 `translations` 裡符合 app 語言的那一組；沒有時顯示卡片本身的文字。
 - `aiChat.prompts` 底下的七個安全提醒（`summaryNotice`、`referencesNotice`、`pageNotice`、`toolResultNotice`、`contextProvidersNotice`、`skillToolNotice`、`toolDirectoryNotice`）皆接受 `true`（內建文字）、自訂字串（1 到 4000 字）或 `false`（關閉）。內建原文見[內建 Prompt 原文參考](built-in-prompts.md)。
 - `aiChat.toolLoading` 只決定工具 schema 何時送出，絕不開放權限或略過工具集、工具政策與核准規則。見[20 — 接很多工具與 Skill 綁定工具](../user-guide/20-manage-many-tools.md)。
 - `aiChat.pageContext.routes` 替某個路徑的頁面卡片加上標籤、白名單查詢參數和頁面工具。它不決定要不要擷取 DOM 大綱：`aiChat.input.pageSnapshot.enabled` 開啟時所有路由都擷取，模型只拿到卡片，大綱由 `read_current_page` 讀取。內建規則涵蓋 Catalog（`/catalog/:namespace/:kind/:name` → `catalog:get-catalog-entity`）與 TechDocs（`/docs/:namespace/:kind/:name` → `ai-chat:knowledge.search`、`ai-chat:knowledge.read_section`）。只有當下對話具權限、已啟用且未被政策拒絕的工具會出現在卡片上。見[09 — 設定圖片附件與訊息輸入的上限](../user-guide/09-attachments-and-input.md)。

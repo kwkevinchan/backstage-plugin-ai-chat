@@ -35,7 +35,8 @@ function isObject(value: unknown): value is JsonObject {
  *   is `{}`, and `argsText` has the input as JSON.
  * - `result` is the output. A failed call has `isError` and the error text as
  *   its result, so the card can tell a failure, an unknown result and a call
- *   that did not run apart.
+ *   that did not run apart. Its `artifact` is the code of that text, when the
+ *   text has one.
  * - `approval` has the id that the decision answers and, once decided,
  *   `approved`.
  */
@@ -57,6 +58,7 @@ export function toToolCall(part: ToolPart): ToolCallLike {
   } else if (part.state === 'output-error') {
     call.result = part.errorText;
     call.isError = true;
+    if (part.toolMetadata) call.artifact = part.toolMetadata;
   }
   if (part.approval) {
     call.approval = {

@@ -22,6 +22,7 @@ import {
   discoveryApiRef,
   fetchApiRef,
 } from '@backstage/core-plugin-api';
+import { appLanguageApiRef } from '@backstage/frontend-plugin-api';
 import { EntityProvider } from '@backstage/plugin-catalog-react';
 import {
   MockConfigApi,
@@ -74,7 +75,15 @@ describe('ai-chat (legacy frontend system)', () => {
       Object.values(item.deps).map(ref => (ref as { id: string }).id),
     ]);
     expect(factories).toEqual([
-      [aiChatApiRef.id, [discoveryApiRef.id, fetchApiRef.id, configApiRef.id]],
+      [
+        aiChatApiRef.id,
+        [
+          discoveryApiRef.id,
+          fetchApiRef.id,
+          configApiRef.id,
+          appLanguageApiRef.id,
+        ],
+      ],
       [aiChatPanelApiRef.id, []],
       [aiChatPageContextApiRef.id, []],
       [aiChatToolResultsApiRef.id, []],

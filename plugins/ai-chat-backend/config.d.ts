@@ -1763,6 +1763,23 @@ export interface Config {
       prompt: string;
       /** Optional category label used to group cards (at most 100 characters). */
       category?: string;
+      /**
+       * Optional texts of the card in other languages, by the language of the
+       * app, such as `zh-TW`. A language that is not here shows the texts of the
+       * card itself.
+       */
+      translations?: {
+        [language: string]: {
+          /** Title in this language (1 to 200 characters). */
+          title: string;
+          /** Description in this language (1 to 500 characters). */
+          description: string;
+          /** Prompt text sent in this language (1 to 8000 characters). */
+          prompt: string;
+          /** Category in this language (at most 100 characters). Defaults to the one of the card. */
+          category?: string;
+        };
+      };
     }[];
     /**
      * Optional overrides and switches for built-in prompts and security

@@ -51,6 +51,12 @@ import {
 import { executeLoadSkill, resolveStepSkills } from './skills';
 import { stepContextOf } from './stepContext';
 
+const NO_RESULT_OUTPUT: ToolOutput = {
+  status: 'error',
+  message: 'The tool gave no result.',
+  code: 'tool_no_result',
+};
+
 /**
  * What became of one call: a draft to write (a result, or `denied`), nothing
  * to write (the call waits for a decision), or the run stopped before the
@@ -201,13 +207,19 @@ async function runWithTimeout(
     if (timeout.signal.aborted) {
       return {
         status: 'timeout',
-        message:
-          call.readOnly === true
-            ? `The tool did not answer within ${seconds} seconds.`
-            : `The tool did not answer within ${seconds} seconds. It may still have made its change, and it is not run again.`,
+        ...(call.readOnly === true
+          ? {
+              message: `The tool did not answer within ${seconds} seconds.`,
+              code: 'tool_timeout',
+            }
+          : {
+              message: `The tool did not answer within ${seconds} seconds. It may still have made its change, and it is not run again.`,
+              code: 'tool_timeout_write',
+            }),
+        params: { seconds },
       };
     }
-    return { status: 'error', message: 'The tool gave no result.' };
+    return NO_RESULT_OUTPUT;
   } finally {
     clearTimeout(timer);
     timeout.abort();
@@ -316,9 +328,7 @@ async function executeOtherTool(
       signal: req.signal,
     });
     if (isRecord(output)) return output;
-    return req.signal.aborted
-      ? undefined
-      : { status: 'error', message: 'The tool gave no result.' };
+    return req.signal.aborted ? undefined : NO_RESULT_OUTPUT;
   } catch (error) {
     return failureOf(req, error);
   }
@@ -343,5 +353,7 @@ function resultOf(call: ToolCallItem, output: ToolOutput): ToolResultBody {
     ...(output.output !== undefined ? { output: output.output } : {}),
     ...(output.truncated !== undefined ? { truncated: output.truncated } : {}),
     ...(output.message !== undefined ? { message: output.message } : {}),
+    ...(output.code !== undefined ? { code: output.code } : {}),
+    ...(output.params !== undefined ? { params: output.params } : {}),
   };
 }

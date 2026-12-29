@@ -270,7 +270,12 @@ export function createMemoryRouter(
         ...(pinned !== undefined ? { pinned } : {}),
       });
       if (result.status === 'rejected_full') {
-        throw new ConflictError(result.reason);
+        throw Object.assign(new ConflictError(result.reason), {
+          code: 'MEMORY_FULL',
+          ...(result.limit !== undefined && {
+            params: { limit: result.limit },
+          }),
+        });
       }
       res.status(201).json({ memory: serializeMemory(result.memory) });
     } catch (err) {

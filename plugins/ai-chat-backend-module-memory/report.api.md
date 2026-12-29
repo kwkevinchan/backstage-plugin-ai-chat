@@ -1002,6 +1002,7 @@ export type UpsertMemoryResult =
   | {
       status: 'rejected_full';
       reason: string;
+      limit?: number;
     };
 
 // (No @packageDocumentation comment for this package)

@@ -16,7 +16,7 @@
 
 import type { Translate } from '../translation';
 
-/** Why a delegation ended, by the code that the workflow engine sends. */
+/** Why a delegation ended, by the code that the workflow or the backend sends. */
 const DELEGATION_END_TEXT = new Map<string, (t: Translate) => string>([
   ['token_budget_exceeded', t => t('delegationEnd.tokenBudgetExceeded')],
   ['tool_call_budget_exceeded', t => t('delegationEnd.toolCallBudgetExceeded')],
@@ -28,6 +28,15 @@ const DELEGATION_END_TEXT = new Map<string, (t: Translate) => string>([
   ['workspace_lost', t => t('delegationEnd.workspaceLost')],
   ['workflow_cancelled', t => t('delegationEnd.workflowCancelled')],
   ['stopped_by_user', t => t('delegationEnd.stoppedByUser')],
+  ['workflow_not_found', t => t('delegationEnd.workflowNotFound')],
+  [
+    'workflow_closed_without_result',
+    t => t('delegationEnd.workflowClosedWithoutResult'),
+  ],
+  [
+    'workflow_ended_without_result',
+    t => t('delegationEnd.workflowEndedWithoutResult'),
+  ],
 ]);
 
 /**

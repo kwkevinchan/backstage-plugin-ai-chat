@@ -441,7 +441,7 @@ function asLost(
   return {
     ...record,
     status: plan?.expiresAt && plan.expiresAt <= nowIso ? 'expired' : 'failed',
-    endReason: 'Delegation workflow not found in Temporal',
+    endReason: 'workflow_not_found',
     updatedAt: nowIso,
   };
 }
@@ -488,12 +488,10 @@ function endReasonOf(
   const reason = live.finalResult?.reason;
   if (reason !== undefined) return reason;
   if (closedWithoutResult(live)) {
-    return 'Delegation workflow closed without finalizing a result';
+    return 'workflow_closed_without_result';
   }
   if (hasDelegationEnded(live.status) && !live.resultFinalized) {
-    return (
-      record.endReason ?? 'Delegation workflow ended without a finalized result'
-    );
+    return record.endReason ?? 'workflow_ended_without_result';
   }
   return record.endReason;
 }

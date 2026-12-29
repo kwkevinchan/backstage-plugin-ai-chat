@@ -158,6 +158,11 @@ components:
               description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `InsertNotSupported`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes`, `ModelNotAllowed`, `ReasoningNotSupported`, `ModelSelectionNotSupported` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), `AttachmentInUse` (409), `DirectStartRejected` (400 or 403), `NotTaskRequester` (403), `AsyncTaskReauthFailed` (400 or 502), `DelegationDisabled`, `DelegationDraftNotFound`, `PendingActionNotFound`, `DelegationChainNotFound` (404), `DelegationAlreadyActive`, `DelegationDraftConflict`, `PendingActionConflict`, `DelegatedReportInProgress` (409), `DelegationIdpTokenRequired`, `DelegationDraftUserMessageMissing`, `ChildSessionReadOnly` (400), `DelegatedApprovalForbidden` (403), `DelegationDraftFormatInvalid`, `DelegationDraftEmptySteps` (502), and `DelegationDraftTimeout` (504).'
             message:
               type: string
+            code:
+              type: string
+              description: 'Tells apart the errors that share a name, for a client with its own text, such as `TOO_MANY_ACTIVE_RUNS` or `RUN_ALREADY_ACTIVE`. Not every error has one.'
+            params:
+              $ref: '#/components/schemas/TextParams'
           required: [name, message]
         request:
           type: object
@@ -172,6 +177,13 @@ components:
             statusCode:
               type: integer
       required: [error]
+    TextParams:
+      type: object
+      description: The values in `message` that go with `code`, by name.
+      additionalProperties:
+        oneOf:
+          - type: string
+          - type: number
     ChatReasoningEffort:
       type: string
       enum: [low, medium, high]
@@ -410,6 +422,32 @@ components:
     ChatQuickPrompt:
       type: object
       description: A starter prompt card shown on the empty chat page (`aiChat.quickPrompts`).
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 8000
+        category:
+          type: string
+          minLength: 1
+          maxLength: 100
+        translations:
+          type: object
+          description: The texts of the card in other languages, by the language of the app, such as `zh-TW`.
+          additionalProperties:
+            $ref: '#/components/schemas/ChatQuickPromptTranslation'
+      required: [title, description, prompt]
+    ChatQuickPromptTranslation:
+      type: object
+      description: The texts of a starter prompt card in one language. Without `category`, the card keeps its own.
       properties:
         title:
           type: string
@@ -918,6 +956,11 @@ components:
               type: boolean
             message:
               type: string
+            code:
+              type: string
+              description: 'Tells apart the fixed texts of `message`, for a client with its own text: `tool_timeout`, `tool_timeout_write`, `tool_no_result`, `tool_hook_failed`, `tool_reported_error`, `answer_cut_off`. Other messages have none.'
+            params:
+              $ref: '#/components/schemas/TextParams'
           required: [kind, callId, status]
     PlanUpdateItem:
       allOf:
@@ -2217,6 +2260,10 @@ paths:
                   $ref: '#/components/schemas/ChatReasoningEffort'
                 portal:
                   $ref: '#/components/schemas/PortalSummary'
+                language:
+                  type: string
+                  maxLength: 64
+                  description: The language of the app, such as `zh-TW`. The backend keeps it with the session and writes notifications to the owner in it; a language without texts gets English.
               required: [text]
       responses:
         '200':

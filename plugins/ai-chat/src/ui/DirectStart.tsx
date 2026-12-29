@@ -20,6 +20,7 @@ import type { JsonObject } from '@backstage/types';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import type { ChatDirectStart } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { aiChatTranslationRef } from '../translation';
+import { describeError } from '../application/describeError';
 import { textOf, type UiText } from '../domain/uiText';
 import { cx } from './styles';
 
@@ -200,7 +201,7 @@ export function DirectStart(props: DirectStartProps) {
     } catch (cause) {
       setError(
         cause instanceof Error
-          ? cause.message
+          ? describeError(cause)
           : { say: tr => tr('directStart.failed') },
       );
     } finally {

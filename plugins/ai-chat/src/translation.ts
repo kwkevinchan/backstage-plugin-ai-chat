@@ -66,6 +66,50 @@ export const aiChatTranslationRef = createTranslationRef({
       uploadFailed: 'The image could not be uploaded.',
       wrongType: 'Only PNG, JPEG, WebP and GIF images can be attached.',
     },
+    // The sentences of the backend, which sends a code with them.
+    backendError: {
+      draftDecided:
+        'Draft {{draftId}} is no longer awaiting confirmation ({{status}})',
+      draftDecidedOnly: 'Draft {{draftId}} is no longer awaiting confirmation',
+      draftEmptySteps:
+        'Execution plan draft must contain at least one valid step',
+      draftFormatInvalid:
+        'Draft model output is not a valid execution plan JSON object',
+      draftTimeout: 'Execution plan drafting timed out',
+      entityDenied:
+        'Target entity "{{entityRef}}" is blocked by delegation policy',
+      expiredSessionNotFound: 'There is no expired session {{sessionId}}',
+      imageTooLarge: 'An image may be at most {{maxBytes}} bytes',
+      imageTypeNotSupported:
+        'The type {{mediaType}} is not supported. Use PNG, JPEG, WebP or GIF.',
+      imagesNotSupported: 'The model cannot read images',
+      liveSharingDisabled:
+        'The administrator does not allow shares that keep updating',
+      memoryFull:
+        'Personal memory limit ({{limit}}) reached and all remaining memories are long-term. Organize or delete unused memories to store new ones.',
+      memoryTooLong: 'Memory content must be at most {{max}} characters',
+      modelNotAllowed: 'Model {{modelId}} is not allowed for this agent',
+      pollLimited: 'Too many task status requests. Try again in a minute.',
+      runAlreadyActive:
+        'Session {{sessionId}} already has a run that has not ended',
+      runChanged: 'The run changed in the meantime. Try again.',
+      runNotWaiting: 'Run {{runId}} does not wait for an approval',
+      sessionNotFound: 'There is no session {{sessionId}}',
+      shareNotFound: 'There is no share {{shareId}}',
+      signInRequired:
+        'Complete authorization so a delegation credential can be sealed for this workflow',
+      signedInSharingDisabled:
+        'The administrator does not allow shares with every signed-in user',
+      tooManyImageBytes:
+        'The messages of run {{runId}} may have {{max}} bytes of images in all',
+      tooManyImages: 'A message may have at most {{max}} images',
+      tooManyPendingImages:
+        'Session {{sessionId}} has {{max}} images that are in no message yet',
+      tooManyReferences: 'A message may have at most {{max}} references',
+      tooManyRuns:
+        'You have {{limit}} runs going on. Wait for one to end, or stop one.',
+      toolCallNotWaiting: 'Tool call {{callId}} does not wait for a decision',
+    },
     backgroundTasks: {
       description: 'Delegations and async tasks from all your conversations.',
       empty: 'No background tasks.',
@@ -123,6 +167,11 @@ export const aiChatTranslationRef = createTranslationRef({
       deleteTitle: 'Delete conversation?',
     },
     delegationEnd: {
+      workflowClosedWithoutResult:
+        'Delegation workflow closed without finalizing a result',
+      workflowEndedWithoutResult:
+        'Delegation workflow ended without a finalized result',
+      workflowNotFound: 'Delegation workflow not found in Temporal',
       approvalTimeout: 'Nobody approved the step in time.',
       circuitBreaker:
         'The delegation stopped because too many steps failed in a row.',
@@ -284,6 +333,7 @@ export const aiChatTranslationRef = createTranslationRef({
     },
     // The same sentences as `MODEL_END_REASON_MESSAGES` of ai-chat-common.
     runEnd: {
+      stoppedShared: 'The run stopped.',
       contentFilter:
         'The model refused, or the model server filtered part of this answer.',
       modelContentFilter:
@@ -368,6 +418,17 @@ export const aiChatTranslationRef = createTranslationRef({
       resultUnknown: 'The call may have run, but its result was not stored.',
       searched_one: 'Searched tools ({{count}} match)',
       searched_other: 'Searched tools ({{count}} matches)',
+    },
+    // The sentences of the backend, which sends a code with them.
+    toolError: {
+      answerCutOff: 'The answer was cut off, so this call did not run.',
+      failed: 'The tool call failed.',
+      hookFailed: 'A hook failed after the tool call.',
+      noResult: 'The tool gave no result.',
+      reported: 'The tool reported an error.',
+      timeout: 'The tool did not answer within {{seconds}} seconds.',
+      timeoutWrite:
+        'The tool did not answer within {{seconds}} seconds. It may still have made its change, and it is not run again.',
     },
     toolsets: {
       egress: 'sends data out',

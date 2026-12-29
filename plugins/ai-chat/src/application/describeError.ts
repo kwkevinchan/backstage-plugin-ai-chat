@@ -15,6 +15,7 @@
  */
 
 import { ResponseError } from '@backstage/errors';
+import { backendErrorText } from '../domain/backendText';
 import type { UiText } from '../domain/uiText';
 import { BackendBusyError } from './busyRetry';
 
@@ -33,7 +34,8 @@ export function errorNameOf(error: unknown): string | undefined {
 
 /**
  * The text to show for an error. The message of a failed request is the
- * status line; the reason that the backend gave is in its cause.
+ * status line; the reason that the backend gave is in its cause, with a code
+ * when it has a translation.
  */
 export function describeError(error: unknown): UiText {
   if (error instanceof BackendBusyError) {
@@ -41,7 +43,13 @@ export function describeError(error: unknown): UiText {
   }
   if (error instanceof Error) {
     const cause = (error as { cause?: unknown }).cause;
-    if (cause instanceof Error && cause.message) return cause.message;
+    if (cause instanceof Error && cause.message) {
+      const { code, params } = cause as { code?: unknown; params?: unknown };
+      if (code === undefined) return cause.message;
+      return {
+        say: t => backendErrorText(t, { code, params }) ?? cause.message,
+      };
+    }
     return error.message;
   }
   return String(error);

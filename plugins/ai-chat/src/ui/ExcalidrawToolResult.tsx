@@ -24,11 +24,7 @@ import {
   useState,
 } from 'react';
 import type { AiChatToolResultProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
-import {
-  appLanguageApiRef,
-  useApi,
-  useTranslationRef,
-} from '@backstage/frontend-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   loadExcalidraw,
   loadExcalidrawEditor,
@@ -45,6 +41,7 @@ import {
 import { aiChatTranslationRef, type Translate } from '../translation';
 import { textOf, type UiText } from '../domain/uiText';
 import { DiagramZoomViewer } from './DiagramZoomViewer';
+import { useAppLanguage } from '../application/useAppLanguage';
 import { cx } from './styles';
 import { useThemeMode, type ThemeMode } from './useThemeMode';
 
@@ -106,7 +103,7 @@ function triggerSvgDownload(svgMarkup: string, filename: string): void {
  */
 export function ExcalidrawToolResult(props: AiChatToolResultProps) {
   const { t } = useTranslationRef(aiChatTranslationRef);
-  const { language } = useApi(appLanguageApiRef).getLanguage();
+  const language = useAppLanguage();
   const themeMode = useThemeMode();
   const spec = useMemo(
     () => parseExcalidrawSpec(props.output) ?? parseExcalidrawSpec(props.input),

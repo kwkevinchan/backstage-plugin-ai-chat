@@ -146,6 +146,13 @@ export type ChatItemBody =
       output?: JsonValue;
       truncated?: boolean;
       message?: string;
+      /**
+       * Tells apart the fixed texts of `message`, such as `tool_timeout`, for
+       * a client with its own text.
+       */
+      code?: string;
+      /** The values in `message` that go with `code`. */
+      params?: Record<string, string | number>;
     }
   | { kind: 'plan_update'; plan: ChatPlan }
   | { kind: 'summary'; coversUpToSeq: number; text: string }

@@ -14,13 +14,19 @@
  * limitations under the License.
  */
 
+/** The values in the message of an error, by name. */
+export type ErrorParams = Readonly<Record<string, string | number>>;
+
 /** Base class of the errors of the host. `code` tells the kinds apart without `instanceof`. */
 export class ChatDomainError extends Error {
   readonly code: string;
+  /** The values in `message`, for a client that has its own text for `code`. */
+  readonly params?: ErrorParams;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, params?: ErrorParams) {
     super(message);
     this.name = new.target.name;
     this.code = code;
+    this.params = params;
   }
 }

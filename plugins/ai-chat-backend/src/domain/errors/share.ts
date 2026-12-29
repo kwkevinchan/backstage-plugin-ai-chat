@@ -18,7 +18,7 @@ import { ChatDomainError } from './base';
 
 export class ShareNotFound extends ChatDomainError {
   constructor(shareId: string) {
-    super('SHARE_NOT_FOUND', `There is no share ${shareId}`);
+    super('SHARE_NOT_FOUND', `There is no share ${shareId}`, { shareId });
   }
 }
 

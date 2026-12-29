@@ -51,6 +51,7 @@ import {
   lastUserDraft,
   pendingInserts,
   runEndNoticeOfStream,
+  sharedRunErrorText,
   runEndStateOf,
 } from '../domain/sessionState';
 import type {
@@ -251,6 +252,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
   const skipReloadAfterRefusedRetry = useRef(false);
   /** The last run ended with a known failure/truncation notice from data-run. */
   const runEndedWithNotice = useRef(false);
+  /** Why the run that a share recipient follows failed. */
+  const sharedRunError = useRef<UiText>();
   /** The first message, when the backend did not take it. */
   const [firstNotSent, setFirstNotSent] = useState<OutgoingMessage>();
 
@@ -393,6 +396,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
             const endNotice = runEndNoticeOfStream(status, endReason);
             if (endNotice) runEndedWithNotice.current = true;
             setRunEndNotice(endNotice);
+          } else {
+            sharedRunError.current =
+              status === 'failed' ? sharedRunErrorText(endReason) : undefined;
           }
         }
         // The run is over: the next drop of a connection starts a new count.
@@ -481,7 +487,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
       pendingDecision.current = undefined;
       setSettledCount(count => count + 1);
       if (!runEndedWithNotice.current) {
-        setFailure(describeError(error));
+        setFailure(sharedRunError.current ?? describeError(error));
       }
     },
   });

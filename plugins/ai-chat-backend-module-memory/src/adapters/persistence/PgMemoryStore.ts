@@ -287,6 +287,7 @@ export class PgMemoryStore implements MemoryStore {
           return {
             status: 'rejected_full',
             reason: `Personal memory limit (${this.maxMemoriesPerUser}) reached and all remaining memories are long-term. Organize or delete unused memories to store new ones.`,
+            limit: this.maxMemoriesPerUser,
           };
         }
       }

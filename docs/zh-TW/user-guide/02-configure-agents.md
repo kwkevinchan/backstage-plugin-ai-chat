@@ -96,7 +96,14 @@
          description: 問某個元件是誰負責
          prompt: 我點名的元件是誰負責，它屬於哪個系統？
          category: Catalog
+         translations:
+           en:
+             title: Find an owner
+             description: Ask who owns a component
+             prompt: Who owns the component I name, and which system is it part of?
    ```
+
+   `translations` 選填。每個鍵是一個 app 語言，例如 `en` 或 `zh-TW`。app 是這個語言的使用者會看到這組文字，選卡片時送出的也是這裡的 `prompt`。其他語言顯示卡片本身的文字。每個語言都要有 `title`、`description` 與 `prompt`，長度上限相同，少一個後端就不會啟動。沒寫 `category` 時，沿用卡片的。
 
    `aiChat.prompts` 控制輔助 prompt 與安全提醒（內建原文見[內建 Prompt 原文參考](../reference/built-in-prompts.md)）：
 

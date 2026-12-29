@@ -100,7 +100,12 @@ export interface UpdateMemoryPatch {
  */
 export type UpsertMemoryResult =
   | { status: 'stored'; memory: MemoryRecord }
-  | { status: 'rejected_full'; reason: string };
+  | {
+      status: 'rejected_full';
+      reason: string;
+      /** How many memories a user can have. */
+      limit?: number;
+    };
 
 /**
  * Options for {@link MemoryStore.search}.
@@ -177,8 +182,11 @@ export function normalizeMemoryContent(raw: unknown): string {
     throw new InputError('Memory content must not be empty');
   }
   if (trimmed.length > MAX_MEMORY_CONTENT_CHARS) {
-    throw new InputError(
-      `Memory content must be at most ${MAX_MEMORY_CONTENT_CHARS} characters`,
+    throw Object.assign(
+      new InputError(
+        `Memory content must be at most ${MAX_MEMORY_CONTENT_CHARS} characters`,
+      ),
+      { code: 'MEMORY_TOO_LONG', params: { max: MAX_MEMORY_CONTENT_CHARS } },
     );
   }
   return trimmed;

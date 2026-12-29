@@ -16,6 +16,7 @@
 
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { toolErrorText } from '../domain/backendText';
 import {
   formatJson,
   hasInvisibleCharacters,
@@ -34,6 +35,7 @@ export type ToolCallProps = Pick<
   | 'args'
   | 'result'
   | 'isError'
+  | 'artifact'
   | 'approval'
   | 'respondToApproval'
 >;
@@ -76,6 +78,7 @@ export function InvisibleWarning({ input }: { input: unknown }) {
 
 /** The input, and the output or the error, of a call. */
 export function ToolCallDetails({ call }: { call: ToolCallProps }) {
+  const { t } = useTranslationRef(aiChatTranslationRef);
   const output = call.isError ? undefined : call.result;
   return (
     <>
@@ -87,7 +90,7 @@ export function ToolCallDetails({ call }: { call: ToolCallProps }) {
       {statusOfCall(call) === 'failed' && (
         <div>
           <div className={cx('chat-tool-label')}>Error</div>
-          <pre className={cx('chat-code')}>{String(call.result)}</pre>
+          <pre className={cx('chat-code')}>{toolErrorText(t, call)}</pre>
         </div>
       )}
       {output !== undefined && (

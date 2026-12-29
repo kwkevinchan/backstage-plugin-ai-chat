@@ -174,6 +174,7 @@ export class KnexSessionRepository implements SessionRepository {
     if (patch.enabledToolsets !== undefined) {
       changes.enabled_toolsets = JSON.stringify(patch.enabledToolsets);
     }
+    if (patch.language !== undefined) changes.language = patch.language;
     if (patch.modelId !== undefined) changes.model_id = patch.modelId;
     if (patch.reasoningEffort !== undefined) {
       changes.reasoning_effort = patch.reasoningEffort;

@@ -23,6 +23,8 @@ export type ExpiredRunNotice = {
   ownerRef: string;
   sessionId: string;
   sessionTitle?: string;
+  /** The language of the app when the owner last sent a message, when known. */
+  language?: string;
   /** The path of the session in the app, such as `/ai-chat/<session id>`. */
   link: string;
 };

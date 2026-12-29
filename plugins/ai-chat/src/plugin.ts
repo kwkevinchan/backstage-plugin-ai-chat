@@ -23,6 +23,7 @@ import {
   discoveryApiRef,
   fetchApiRef,
 } from '@backstage/core-plugin-api';
+import { appLanguageApiRef } from '@backstage/frontend-plugin-api';
 import {
   aiChatPageContextApiRef,
   aiChatPanelApiRef,
@@ -52,11 +53,13 @@ export const aiChatPlugin = createPlugin({
         discoveryApi: discoveryApiRef,
         fetchApi: fetchApiRef,
         configApi: configApiRef,
+        appLanguageApi: appLanguageApiRef,
       },
-      factory: ({ discoveryApi, fetchApi, configApi }) =>
+      factory: ({ discoveryApi, fetchApi, configApi, appLanguageApi }) =>
         new AiChatClient({
           discoveryApi,
           fetchApi,
+          appLanguageApi,
           tokenExchangeEnabled:
             configApi.getOptionalBoolean('aiChat.tokenExchange.enabled') ===
             true,

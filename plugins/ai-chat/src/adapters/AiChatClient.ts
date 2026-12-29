@@ -15,6 +15,7 @@
  */
 
 import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
+import type { AppLanguageApi } from '@backstage/frontend-plugin-api';
 import { ResponseError } from '@backstage/errors';
 import {
   chatPaths,
@@ -91,6 +92,9 @@ export class AiChatClient implements AiChatApi {
   private readonly discoveryApi: DiscoveryApi;
   private readonly fetchApi: FetchApi;
   private readonly tokenExchangeEnabled: boolean;
+  private readonly appLanguageApi:
+    | Pick<AppLanguageApi, 'getLanguage'>
+    | undefined;
   private idpTokenApi: AiChatIdpTokenApi | undefined;
 
   constructor(options: {
@@ -98,10 +102,13 @@ export class AiChatClient implements AiChatApi {
     fetchApi: FetchApi;
     /** When false (the default), no identity-provider token is read or sent. */
     tokenExchangeEnabled?: boolean;
+    /** Where the language that goes with a message comes from. */
+    appLanguageApi?: Pick<AppLanguageApi, 'getLanguage'>;
   }) {
     this.discoveryApi = options.discoveryApi;
     this.fetchApi = options.fetchApi;
     this.tokenExchangeEnabled = options.tokenExchangeEnabled === true;
+    this.appLanguageApi = options.appLanguageApi;
   }
 
   /**
@@ -295,7 +302,13 @@ export class AiChatClient implements AiChatApi {
     request: SendChatMessageRequest,
     signal?: AbortSignal,
   ) {
-    return this.post(chatPaths.runs(id), request, signal, true);
+    const language = this.appLanguageApi?.getLanguage().language;
+    return this.post(
+      chatPaths.runs(id),
+      { ...request, ...(language !== undefined && { language }) },
+      signal,
+      true,
+    );
   }
 
   decide(
