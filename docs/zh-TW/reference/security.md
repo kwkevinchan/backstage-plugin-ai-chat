@@ -150,12 +150,12 @@
 
 ## 頁面上下文與 `read_current_page`
 
-**防止：** 來自不可信任頁面 DOM 或外掛 hook 狀態的提示注入、可見畫面或表單草稿中的密鑰外洩，以及儲存的頁面大綱隨對話項目回傳，或複製到非擁有者的分叉對話。
+**防止：** 來自不可信任頁面 DOM 或外掛 hook 狀態的提示注入、可見畫面或表單草稿中的密鑰外洩，以及儲存的頁面大綱由 HTTP API 回傳，或複製到非擁有者的分叉對話。
 
 - 所有客戶端送來的頁面上下文欄位（`title`、`snapshot`、`label`、`params`、`alerts`、`dialogs`、`data`）一律視為不可信任資料。寫入資料庫與送給模型前，`sanitizePageContext` 會遮蔽常見憑證樣式（PEM 私鑰、JWT、Bearer 權杖、常見 API 金鑰前綴、行內密鑰賦值）以及敏感欄位名（`password`、`passwd`、`secret`、`apiKey`、`accessToken`、`refreshToken`、`authToken`、`clientSecret`、`authorization` 與底線／連字號變體）底下的值，以 `Object.fromEntries` 安全建構物件，並套用各欄位與 `maxChars` 長度上限。
 - 組裝模型輸入時，頁面卡（`<current_page_card nonce="...">`）與頁面大綱（`<current_page_snapshot nonce="...">`）會包在每次 Run 獨立產生的 12 碼隨機 hex `boundaryNonce` 邊界內，內嵌的邊界標籤會被中和並附上不可信任資料提示語。
 - 相符的 `aiChat.pageContext.routes` 對查詢參數套用明確的 `queryParams` 白名單；外掛 hook 與路由規則的 `actions` 一律與當下對話實際提供的工具取交集（遵循權限、已啟用工具組與 `policy: deny`），寫入工具照舊需要使用者核准。
-- 訊息送進模型的只有頁面卡片。DOM 大綱隨訊息儲存，HTTP 回應的對話項目不帶它，非擁有者分叉時也不複製。內建工具 `read_current_page` 讀取這份大綱，並遵守 4 條規則：
+- 訊息送進模型的只有頁面卡片。DOM 大綱隨訊息儲存，任何 HTTP 回應或回應串流都不帶它，非擁有者分叉時也不複製。內建工具 `read_current_page` 讀取這份大綱，並遵守 4 條規則：
   1. **政策**：預設 `allow`，讀取模型已讀過的最後一則使用者訊息的大綱，不重新擷取。設成 `aiChat.policy.read_current_page: ask` 時先由使用者核准，瀏覽器再擷取一次。設成 `deny` 時不提供這個工具。
   2. **遵循 `pageSnapshot.enabled`**：當 `aiChat.input.pageSnapshot.enabled` 為 `false` 時，不提供給模型，也不列於 `ListSessionTools`。
   3. **獨立聊天頁防護**：AI Chat 不會擷取自己的 DOM。從 `/ai-chat` 送出、或移除了 Page 標籤的訊息沒有大綱，工具回傳中性訊息。在 `/ai-chat` 按下核准不會上傳新的擷取，工具改讀訊息的大綱。

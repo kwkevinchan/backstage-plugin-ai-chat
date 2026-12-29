@@ -21,7 +21,8 @@ import {
   modelInputOfRecord,
 } from './modelInput';
 import { pageText } from './modelInput/pageContext';
-import { agent, agentSays, log, user } from './__testUtils__/items';
+import { agent, agentSays, log, tool, user } from './__testUtils__/items';
+import type { ToolDescriptor } from './tool';
 import { buildModelInput, build } from './__testUtils__/modelInput';
 
 describe('buildModelInput', () => {
@@ -85,28 +86,35 @@ describe('buildModelInput', () => {
       ]);
     });
 
-    it('keeps the snapshot out of the user message and says how to read it', () => {
-      const baseline = build([user('what failed?')]);
-      const withSnapshot = build([
-        {
-          ...user('what failed?'),
-          page: {
-            path: '/temporal/workflows/wf-9',
-            title: 'Workflow wf-9',
-            snapshot: '## Alerts & Errors\n- Activity timed out',
-          },
-        } as ItemBody,
-      ]);
+    it('keeps the snapshot out of the user message, and says how to read it only when the tool is offered', () => {
+      const items = log({
+        ...user('what failed?'),
+        page: {
+          path: '/temporal/workflows/wf-9',
+          title: 'Workflow wf-9',
+          snapshot: '## Alerts & Errors\n- Activity timed out',
+        },
+      } as ItemBody);
+      const contentWith = (tools: ToolDescriptor[]) =>
+        buildModelInput(
+          items,
+          agent,
+          { context: [], tools },
+          { tokenBudget: 1_000_000, keepRecentSteps: 6 },
+        ).messages[0].content as string;
 
-      expect(withSnapshot.system).toBe(baseline.system);
-      const msgContent = withSnapshot.messages[0].content as string;
-      expect(msgContent).toContain(
+      const offered = contentWith([tool({ id: 'read_current_page' })]);
+      expect(offered).toContain(
         'The user is on the page "/temporal/workflows/wf-9".\nPage title: "Workflow wf-9"',
       );
-      expect(msgContent).toContain('call read_current_page');
-      expect(msgContent).not.toContain('Activity timed out');
-      expect(msgContent).not.toContain('current_page_snapshot');
-      expect(msgContent.endsWith('\n\nwhat failed?')).toBe(true);
+      expect(offered).toContain('call read_current_page');
+      expect(offered).not.toContain('Activity timed out');
+      expect(offered).not.toContain('current_page_snapshot');
+      expect(offered.endsWith('\n\nwhat failed?')).toBe(true);
+
+      const notOffered = contentWith([]);
+      expect(notOffered).not.toContain('read_current_page');
+      expect(notOffered).not.toContain('Activity timed out');
     });
 
     it('deduplicates consecutive messages on the same page path and re-attaches when the path changes', () => {
@@ -134,7 +142,6 @@ describe('buildModelInput', () => {
       expect(contents[0]).toContain(
         'The user is on the page "/temporal/workflows/build-42".',
       );
-      expect(contents[0]).toContain('call read_current_page');
       // q2 has the same path as q1 -> omitted
       expect(contents[2]).toBe('q2');
       // q3 navigated to pageB -> attached
@@ -243,7 +250,6 @@ describe('buildModelInput', () => {
       expect(input.messages[1].content).toContain(
         'The user is on the page "/temporal/workflows/build-42".',
       );
-      expect(input.messages[1].content).toContain('call read_current_page');
       expect(input.messages[3].content).toBe('q3');
     });
 
@@ -351,7 +357,6 @@ describe('buildModelInput', () => {
       expect(dropFirstUsers[1].content).toContain(
         'The user is on the page "/temporal/workflows/build-42".',
       );
-      expect(dropFirstUsers[1].content).toContain('call read_current_page');
       expect(dropFirstUsers[1].content).toContain('second question');
       expect(dropFirstUsers[2].content).not.toContain(
         'The user is on the page "/temporal/workflows/build-42".',
@@ -401,12 +406,11 @@ describe('buildModelInput', () => {
       expect(dropAllUsers[1].content).toContain(
         'The user is on the page "/temporal/workflows/build-42".',
       );
-      expect(dropAllUsers[1].content).toContain('call read_current_page');
       expect(dropAllUsers[1].content).toContain('Reference 1:');
       expect(dropAllUsers[1].content).toContain('latest question');
       // Verify separator ordering: page -> references -> blank line -> text
       expect(dropAllUsers[1].content).toContain(
-        'call read_current_page.\nThe user added these references',
+        'Page title: "Workflow build-42"\nThe user added these references',
       );
 
       const dropAllRecord: ModelInputRecord = {

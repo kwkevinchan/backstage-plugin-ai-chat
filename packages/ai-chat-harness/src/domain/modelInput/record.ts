@@ -17,7 +17,7 @@
 import { inCausalOrder } from '../inputs';
 import type { Item } from '../item';
 import { EARLIER_OMITTED, STEPS_OMITTED } from './notices';
-import { ensureLeadingPage } from './pageContext';
+import { ensureLeadingPage, offersReadCurrentPage } from './pageContext';
 import { inRanges } from './ranges';
 import { latestDirectUserSeq, replaceImages, toSegments } from './segments';
 import { joinParts, summaryMessage, trailingContent } from './system';
@@ -51,6 +51,7 @@ export function modelInputOfRecord(
     latestDirectUserSeq(live),
     prompts,
     record.boundaryNonce,
+    offersReadCurrentPage(record.tools),
   );
   const callSeqs = new Map<string, number>();
   for (const item of live) {

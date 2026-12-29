@@ -674,6 +674,28 @@ describe('UiMessageStreamPresenter', () => {
       expect(types(chunks)).toEqual(['data-inserted']);
     });
 
+    it('leaves the page snapshot out of data-inserted', () => {
+      const presenter = new UiMessageStreamPresenter({ runId: RUN });
+      const chunks = presenter.present({
+        type: 'message.read',
+        item: {
+          ...inserted(3),
+          page: { path: '/acme/deploys/42', snapshot: 'Screen of the owner' },
+        } as Item,
+      });
+      expect(chunks).toEqual([
+        {
+          type: 'data-inserted',
+          id: 'inserted-3',
+          data: {
+            seq: 3,
+            text: 'inserted',
+            page: { path: '/acme/deploys/42' },
+          },
+        },
+      ]);
+    });
+
     it('sends each inserted message once', () => {
       const presenter = new UiMessageStreamPresenter({ runId: RUN });
       const event = { type: 'message.read', item: inserted(3) } as const;

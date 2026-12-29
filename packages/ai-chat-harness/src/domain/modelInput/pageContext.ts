@@ -15,6 +15,7 @@
  */
 
 import type { JsonValue, PageContext } from '../item';
+import { READ_CURRENT_PAGE_TOOL_ID } from '../tool';
 import {
   noticeOf,
   PAGE_CARD_GUIDANCE,
@@ -36,6 +37,13 @@ export type SegmentPage = {
 
 type WithPage = { page?: SegmentPage; messages: ModelMessage[] };
 
+/** Whether a model call offers `read_current_page`. */
+export function offersReadCurrentPage(
+  tools: readonly { id: string }[],
+): boolean {
+  return tools.some(tool => tool.id === READ_CURRENT_PAGE_TOOL_ID);
+}
+
 /**
  * The page of a message for its segment. It is attached only when it is not
  * the page before it (`lastPageKey`).
@@ -46,11 +54,12 @@ export function segmentPageOf(
   hasReferences: boolean,
   prompts?: PromptOverrides,
   boundaryNonce?: string,
+  canReadCurrentPage?: boolean,
 ): SegmentPage {
   const key = pageDedupKey(page);
   return {
     key,
-    line: pageText(page, prompts, boundaryNonce),
+    line: pageText(page, prompts, boundaryNonce, { canReadCurrentPage }),
     hasReferences,
     attached: key !== lastPageKey,
   };
@@ -134,13 +143,17 @@ function sortedParamEntries(
 /**
  * Where the user is, and what the page shows, as the model reads it. The
  * snapshot is left out unless `includeSnapshot` is set (the result of
- * `read_current_page`): a message carries the page card only.
+ * `read_current_page`): a message carries the page card only. It says to call
+ * `read_current_page` for the rest only when `canReadCurrentPage` is set.
  */
 export function pageText(
   page: PageContext,
   prompts?: PromptOverrides,
   boundaryNonce?: string,
-  options: { includeSnapshot?: boolean } = {},
+  options: {
+    includeSnapshot?: boolean;
+    canReadCurrentPage?: boolean;
+  } = {},
 ): string {
   const path = JSON.stringify(page.path);
   const where = page.entityRef
@@ -188,7 +201,9 @@ export function pageText(
     lines.push(`Available tools for this page: ${page.actions.join(', ')}`);
     lines.push(PAGE_CARD_GUIDANCE);
   }
-  if (page.snapshot) lines.push(PAGE_SNAPSHOT_ON_DEMAND_HINT);
+  if (page.snapshot && options.canReadCurrentPage) {
+    lines.push(PAGE_SNAPSHOT_ON_DEMAND_HINT);
+  }
   return lines.join('\n');
 }
 

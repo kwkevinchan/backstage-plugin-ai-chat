@@ -23,7 +23,6 @@ import {
 } from '../domain/modelInput';
 import {
   PAGE_SNAPSHOT_NOTICE,
-  PAGE_SNAPSHOT_ON_DEMAND_HINT,
   REFERENCES_NOTICE,
   SUMMARY_NOTICE,
 } from '../domain/modelInput/notices';
@@ -292,7 +291,6 @@ describe('PromptOverrides and SUMMARY_PROMPT defaults', () => {
         '<current_page_card>',
         'Label: "Orders service"',
         '</current_page_card>',
-        PAGE_SNAPSHOT_ON_DEMAND_HINT,
         'Reference 1: a text:\n"Attached snippet"',
         '',
         'Check this service.',

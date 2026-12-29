@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { decidePolicy } from '../domain';
+import { decidePolicy, modelInputOfRecord } from '../domain';
 import { tool } from '../domain/__testUtils__/items';
 import { callTool, say, type FakeTool } from '../testing';
 import { kit } from './__testUtils__/kit';
@@ -124,6 +124,37 @@ describe('built-in read_current_page tool', () => {
       captured: true,
       page: { path: '/acme/deploys/42', snapshot: 'Status: Degraded' },
     });
+  });
+
+  it('names read_current_page in the page card only while the policy offers it', async () => {
+    const log = [
+      {
+        kind: 'user_message' as const,
+        text: 'What is on my screen?',
+        page: { path: '/acme/deploys/42', snapshot: 'Status: Degraded' },
+      },
+    ];
+    for (const [policy, hinted] of [
+      [undefined, true],
+      ['deny', false],
+    ] as const) {
+      const t = await kit({ script: [[say('ok')]], log });
+      await executeLoop(t, {
+        readCurrentPageEnabled: true,
+        ...(policy && {
+          policy: { byTool: { [READ_CURRENT_PAGE_TOOL_ID]: policy } },
+        }),
+      });
+
+      const sent = t.model.inputs[0];
+      expect(
+        String(sent.messages[0].content).includes('call read_current_page'),
+      ).toBe(hinted);
+      // "What the model saw" rebuilds the same message.
+      expect(
+        modelInputOfRecord(await t.read(), t.modelInputs.records[0].input),
+      ).toEqual(sent);
+    }
   });
 
   it('returns unavailable when the last user message has no snapshot or data', async () => {

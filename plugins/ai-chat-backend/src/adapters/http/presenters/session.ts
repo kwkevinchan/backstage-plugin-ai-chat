@@ -28,7 +28,7 @@ import type {
   ChatShare,
   ChatToolset,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { Item } from '@kwkevinchan/ai-chat-harness';
+import type { Item, PageContext } from '@kwkevinchan/ai-chat-harness';
 import type { SessionView, ShareView } from '../../../application';
 import type {
   ExpiredSession,
@@ -49,11 +49,21 @@ import {
  * the usage, not the metadata of the session.
  */
 /**
+ * The page of a message as a response carries it. The snapshot is for
+ * `read_current_page` only: the UI does not show it, and a sharee must not read
+ * what the model may never have read.
+ */
+export function stripPageSnapshot(page: PageContext): PageContext {
+  const { snapshot: _ignored, ...card } = page;
+  return card;
+}
+
+/**
  * The fields of an item that a response carries. Opaque `providerMetadata`
  * of a reasoning or tool call item stays in the log and is never sent to the
  * browser (D-33).
  */
-function toChatItem(item: Item): ChatItem {
+export function toChatItem(item: Item): ChatItem {
   if (item.kind === 'reasoning' || item.kind === 'tool_call') {
     const { providerMetadata: _ignored, ...rest } = item;
     return rest;
@@ -62,11 +72,8 @@ function toChatItem(item: Item): ChatItem {
     const { page: _ignored, ...rest } = item;
     return rest;
   }
-  // The snapshot of a message is for `read_current_page` only: the UI does not
-  // show it, and a sharee must not read what the model may never have read.
-  if (item.kind === 'user_message' && item.page?.snapshot !== undefined) {
-    const { snapshot: _ignored, ...page } = item.page;
-    return { ...item, page };
+  if (item.kind === 'user_message' && item.page) {
+    return { ...item, page: stripPageSnapshot(item.page) };
   }
   return item;
 }
@@ -154,7 +161,7 @@ export function toChatQueuedMessage(message: QueuedMessage): ChatQueuedMessage {
     position: message.position,
     text: message.text,
     attachments: message.attachments.map(toChatAttachment),
-    ...(message.page && { page: message.page }),
+    ...(message.page && { page: stripPageSnapshot(message.page) }),
     ...(message.references && { references: message.references }),
     createdAt: message.createdAt,
     updatedAt: message.updatedAt,

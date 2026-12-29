@@ -29,7 +29,7 @@ import type {
   ToolCallItem,
 } from '@kwkevinchan/ai-chat-harness';
 import type { HostEvent } from '../../../application';
-import { toChatQueuedMessage } from './session';
+import { stripPageSnapshot, toChatQueuedMessage } from './session';
 import type { UiMessageChunk } from './uiMessageChunk';
 
 const NOTICES: Record<ChatNoticeData['code'], ChatNoticeData> = {
@@ -304,7 +304,7 @@ export class UiMessageStreamPresenter {
           ...(message.attachments?.length && {
             attachments: message.attachments,
           }),
-          ...(message.page && { page: message.page }),
+          ...(message.page && { page: stripPageSnapshot(message.page) }),
           ...(message.references?.length && {
             references: message.references,
           }),
