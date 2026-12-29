@@ -125,6 +125,10 @@ export type DelegationWorkflowRecord = {
   workspaceId?: string;
   summary?: string;
   endReason?: string;
+  /** Last known step progress; absent until a live status gave it. */
+  currentStepIndex?: number;
+  completedSteps?: number;
+  failedSteps?: number;
   usedTokens: number;
   maxTotalTokens: DelegationBudgetLimit;
   toolCalls: number;
@@ -146,6 +150,9 @@ export type DeliverReportIdempotentInput = {
   summary?: string;
   endReason?: string;
   workspaceId?: string;
+  currentStepIndex?: number;
+  completedSteps?: number;
+  failedSteps?: number;
   usedTokens?: number;
   toolCalls?: number;
   executionMs?: number;
@@ -245,6 +252,9 @@ export interface DelegationStore {
     workspaceId?: string;
     summary?: string;
     endReason?: string;
+    currentStepIndex?: number;
+    completedSteps?: number;
+    failedSteps?: number;
     usedTokens: number;
     toolCalls: number;
     executionMs: number;

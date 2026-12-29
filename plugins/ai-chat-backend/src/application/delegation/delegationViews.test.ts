@@ -136,6 +136,42 @@ describe('toPublicSummary step progress', () => {
     },
   );
 
+  const stored: DelegationWorkflowRecord = {
+    ...record,
+    currentStepIndex: 2,
+    completedSteps: 2,
+  };
+
+  it('uses the stored progress of a failed delegation without a live status', () => {
+    const summary = toPublicSummary(
+      { ...stored, status: 'failed' },
+      undefined,
+      plan,
+    );
+    expect(summary.steps?.map(step => step.status)).toEqual([
+      'completed',
+      'completed',
+      'failed',
+    ]);
+    expect(summary.completedSteps).toBe(2);
+  });
+
+  it('keeps the last known step of a running delegation without a live status', () => {
+    const summary = toPublicSummary(stored, undefined, plan);
+    expect(summary.currentStep).toEqual({ id: 'step-3', title: 'Report' });
+    expect(summary.currentStepIndex).toBe(2);
+  });
+
+  it('gives no steps when the progress was never read', () => {
+    const summary = toPublicSummary(
+      { ...record, status: 'failed' },
+      undefined,
+      plan,
+    );
+    expect(summary.steps).toBeUndefined();
+    expect(summary.currentStep).toBeUndefined();
+  });
+
   it('gives no steps when the plan cannot be read', () => {
     const summary = toPublicSummary(record, live({}), undefined);
     expect(summary.steps).toBeUndefined();
