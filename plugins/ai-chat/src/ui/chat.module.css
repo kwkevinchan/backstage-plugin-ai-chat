@@ -520,9 +520,14 @@
   color: var(--bui-fg-secondary);
 }
 
+/*
+ * A host app can set the --ai-chat-* properties on :root or on any element
+ * around the chat. They are not declared here, so that the host's value wins.
+ */
 .chat-message {
-  font-size: var(--bui-font-size-3);
-  line-height: 1.65;
+  font-size: var(--ai-chat-message-font-size, var(--bui-font-size-3));
+  line-height: var(--ai-chat-message-line-height, 1.75);
+  letter-spacing: var(--ai-chat-message-letter-spacing, normal);
   overflow-wrap: anywhere;
   color: var(--bui-fg-primary);
 }
@@ -534,7 +539,7 @@
   background: var(--bui-bg-solid);
   color: var(--bui-fg-solid);
   white-space: pre-wrap;
-  line-height: 1.55;
+  line-height: var(--ai-chat-message-line-height, 1.55);
 }
 .chat-message-assistant {
   align-self: flex-start;
@@ -931,7 +936,7 @@
 .chat-markdown ol,
 .chat-markdown blockquote,
 .chat-markdown pre {
-  margin: var(--bui-space-2) 0;
+  margin: var(--ai-chat-markdown-paragraph-gap, 0.8em) 0;
 }
 .chat-markdown li {
   margin: 0.2em 0;
@@ -967,7 +972,8 @@
   font-size: 0.875em;
 }
 .chat-markdown code {
-  padding: 1px 6px;
+  font-size: var(--ai-chat-markdown-inline-code-font-size, 0.88em);
+  padding: 0 5px;
   border: 1px solid var(--bui-border-1);
   border-radius: var(--bui-radius-2);
   background: var(--bui-bg-neutral-2);
@@ -1049,7 +1055,7 @@
   tab-size: 2;
 }
 .chat-markdown pre {
-  margin: var(--bui-space-3) 0;
+  margin: var(--ai-chat-markdown-paragraph-gap, 0.8em) 0;
 }
 .chat-mermaid {
   margin: var(--bui-space-3) 0;

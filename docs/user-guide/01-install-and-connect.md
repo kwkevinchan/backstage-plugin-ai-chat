@@ -192,6 +192,27 @@ Install the AI Chat backend and frontend plugins in your Backstage app, connect 
 
 For other keys (`images`, `parallelToolCalls`, `reportUsage`), see the [Configuration Reference](../reference/configuration.md).
 
+## Change the message typography (optional)
+
+The chat messages read these CSS custom properties. No other `@backstage/ui` component reads them.
+
+| Property                                   | Default                  | Applies to                                                                |
+| ------------------------------------------ | ------------------------ | ------------------------------------------------------------------------- |
+| `--ai-chat-message-font-size`              | `var(--bui-font-size-3)` | Text size of the messages                                                 |
+| `--ai-chat-message-line-height`            | `1.75`                   | Line height of the messages; your own messages use `1.55` until it is set |
+| `--ai-chat-message-letter-spacing`         | `normal`                 | Letter spacing of the messages                                            |
+| `--ai-chat-markdown-paragraph-gap`         | `0.8em`                  | Space above and below paragraphs, lists, quotes, and code blocks          |
+| `--ai-chat-markdown-inline-code-font-size` | `0.88em`                 | Text size of inline code; code blocks do not use it                       |
+
+Put the overrides in a stylesheet of your app, on `:root` or on an element around the chat:
+
+```css
+:root {
+  --ai-chat-message-line-height: 1.9;
+  --ai-chat-message-letter-spacing: 0.02em;
+}
+```
+
 ## Troubleshooting
 
 | Symptom                                                                                         | Cause and action                                                                                                                                                                                                                              |

@@ -61,4 +61,31 @@ describe('chat.module.css layout invariants', () => {
       /\.delegation-card\s*>\s*\.delegation-card-actions\s*\{[^}]*position:\s*sticky\s*;[^}]*bottom:\s*0\s*;/s,
     );
   });
+
+  it('exposes the message typography as --ai-chat-* custom properties', () => {
+    expect(css).toMatch(
+      /font-size:\s*var\(--ai-chat-message-font-size,\s*var\(--bui-font-size-3\)\)/,
+    );
+    expect(css).toMatch(
+      /line-height:\s*var\(--ai-chat-message-line-height,\s*1\.75\)/,
+    );
+    expect(css).toMatch(
+      /line-height:\s*var\(--ai-chat-message-line-height,\s*1\.55\)/,
+    );
+    expect(css).toMatch(
+      /letter-spacing:\s*var\(--ai-chat-message-letter-spacing,\s*normal\)/,
+    );
+    expect(css).toMatch(
+      /margin:\s*var\(--ai-chat-markdown-paragraph-gap,\s*0\.8em\)\s+0/,
+    );
+    expect(css).toMatch(
+      /font-size:\s*var\(--ai-chat-markdown-inline-code-font-size,\s*0\.88em\)/,
+    );
+  });
+
+  it('keeps fenced code blocks free of the inline code styles', () => {
+    expect(css).toMatch(
+      /\.chat-markdown pre code\s*\{\s*padding:\s*0;\s*border:\s*0;\s*background:\s*transparent;\s*font-size:\s*inherit;\s*\}/,
+    );
+  });
 });
