@@ -254,4 +254,150 @@ describe('TemporalDelegationClient', () => {
     await client.close();
     expect(closed).toBe(1);
   });
+
+  describe('a child workflow that waits for approval', () => {
+    const running: DelegationWorkflowStatusSnapshot = {
+      delegationId: 'del-1',
+      owner: 'user:default/alice',
+      status: 'running',
+      queuedForQuota: false,
+      currentStepIndex: 0,
+      totalSteps: 1,
+      completedSteps: 0,
+      failedSteps: 0,
+      consecutiveFailures: 0,
+      circuitBreakerTripped: false,
+      usedTokens: 0,
+      toolCalls: 0,
+      executionMs: 100,
+      planExpiresAt: 0,
+      appendedMessages: [],
+      resultFinalized: false,
+    };
+
+    type Description = Awaited<
+      ReturnType<
+        NonNullable<
+          ReturnType<TemporalClientLike['workflow']['getHandle']>['describe']
+        >
+      >
+    >;
+
+    function setup(
+      children: Record<string, Description | Error>,
+      snapshot: DelegationWorkflowStatusSnapshot = running,
+    ) {
+      const described: string[] = [];
+      const fakeClient: TemporalClientLike = {
+        workflow: {
+          async start() {
+            throw new Error('not used');
+          },
+          getHandle(workflowId) {
+            return {
+              async query<T>(): Promise<T> {
+                return snapshot as unknown as T;
+              },
+              async describe() {
+                if (workflowId === 'parent') {
+                  return {
+                    status: { name: 'RUNNING' },
+                    raw: {
+                      pendingChildren: Object.keys(children).map(id => ({
+                        workflowId: id,
+                        runId: `${id}-run`,
+                        workflowTypeName: 'codeAgentWorkflow',
+                      })),
+                    },
+                  };
+                }
+                described.push(workflowId);
+                const child = children[workflowId];
+                if (child instanceof Error) throw child;
+                return child;
+              },
+              async executeUpdate<T>(): Promise<T> {
+                throw new Error('not used');
+              },
+            };
+          },
+        },
+      };
+      const client = new TemporalDelegationClient({
+        config: readTemporalDelegationConfig(new ConfigReader({})),
+        logger: mockServices.logger.mock(),
+        connect: async () => ({ client: fakeClient, close: async () => {} }),
+      });
+      return {
+        described,
+        getStatus: () => client.getStatus({ workflowId: 'parent' }),
+      };
+    }
+
+    it.each<[string, Description]>([
+      ['[true]', { searchAttributes: { ApprovalPending: [true] } }],
+      ['true', { searchAttributes: { ApprovalPending: true } }],
+      [
+        'typedSearchAttributes',
+        {
+          typedSearchAttributes: {
+            getAll: () => [{ key: { name: 'ApprovalPending' }, value: true }],
+          },
+        },
+      ],
+    ])('reports waiting_approval for ApprovalPending %s', async (_, child) => {
+      await expect(setup({ child }).getStatus()).resolves.toEqual({
+        ...running,
+        status: 'waiting_approval',
+        waitingForChildApproval: {
+          workflowId: 'child',
+          runId: 'child-run',
+          workflowType: 'codeAgentWorkflow',
+          namespace: 'default',
+        },
+      });
+    });
+
+    it('stays running without a child that waits', async () => {
+      await expect(
+        setup({
+          child: { searchAttributes: { ApprovalPending: [false] } },
+        }).getStatus(),
+      ).resolves.toEqual(running);
+      await expect(setup({}).getStatus()).resolves.toEqual(running);
+    });
+
+    it('stays running when the child cannot be described', async () => {
+      await expect(
+        setup({ child: new Error('Workflow not found') }).getStatus(),
+      ).resolves.toEqual(running);
+    });
+
+    it('keeps the approval of the parent step', async () => {
+      const snapshot: DelegationWorkflowStatusSnapshot = {
+        ...running,
+        status: 'waiting_approval',
+        waitingForApproval: {
+          stepId: 's1',
+          title: 'Deploy',
+          requestedAt: 0,
+          expiresAt: 0,
+        },
+      };
+      const { getStatus, described } = setup(
+        { child: { searchAttributes: { ApprovalPending: true } } },
+        snapshot,
+      );
+      await expect(getStatus()).resolves.toEqual(snapshot);
+      expect(described).toEqual([]);
+    });
+
+    it('describes at most five pending children', async () => {
+      const { getStatus, described } = setup(
+        Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => [`child-${n}`, {}])),
+      );
+      await getStatus();
+      expect(described).toHaveLength(5);
+    });
+  });
 });

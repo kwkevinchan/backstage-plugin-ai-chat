@@ -54,6 +54,7 @@ export {
   type DelegationWorkflowStartInput,
   type DelegationWorkflowStartResult,
   type DelegationWorkflowStatusSnapshot,
+  type DelegationChildApprovalSnapshot,
   type DelegationWorkflowStepSpec,
 } from './delegation';
 export {

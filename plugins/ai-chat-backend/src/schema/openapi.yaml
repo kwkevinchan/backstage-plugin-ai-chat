@@ -1621,6 +1621,19 @@ components:
           type: string
           format: date-time
       required: [stepId, title, requestedAt, expiresAt]
+    DelegationChildApproval:
+      type: object
+      description: A child workflow that waits for an approval of its own.
+      properties:
+        workflowId:
+          type: string
+        runId:
+          type: string
+        workflowType:
+          type: string
+        namespace:
+          type: string
+      required: [workflowId]
     ChatDelegationSummary:
       type: object
       properties:
@@ -1661,6 +1674,8 @@ components:
           type: boolean
         waitingForApproval:
           $ref: '#/components/schemas/DelegationPendingApproval'
+        waitingForChildApproval:
+          $ref: '#/components/schemas/DelegationChildApproval'
         currentStep:
           type: object
           description: The step that runs or waits for approval.

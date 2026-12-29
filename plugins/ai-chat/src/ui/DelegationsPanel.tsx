@@ -186,6 +186,18 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
           const isActive = ACTIVE_STATUSES.has(item.status);
           const isBusy = busyDelegationId === item.id;
           const workflowUrl = buildWorkflowUiUrl(workflowUiBaseUrl, item);
+          const childApproval = item.waitingForApproval
+            ? undefined
+            : item.waitingForChildApproval;
+          const childUrl =
+            childApproval &&
+            buildWorkflowUiUrl(workflowUiBaseUrl, {
+              workflowId: childApproval.workflowId,
+              runId: childApproval.runId,
+              namespace: childApproval.namespace ?? item.namespace,
+            });
+          const childName =
+            childApproval?.workflowType ?? item.currentStep?.title;
           const statusLabel = item.circuitBreakerTripped
             ? 'Circuit breaker tripped'
             : STATUS_LABELS[item.status];
@@ -326,6 +338,32 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                         Approve step
                       </Button>
                     </div>
+                  )}
+                </div>
+              )}
+
+              {childApproval && (
+                <div
+                  className={cx('delegation-approval-box')}
+                  data-testid={`delegation-child-approval-${item.id}`}
+                >
+                  <div className={cx('delegation-approval-title')}>
+                    Child workflow awaiting approval
+                    {childName && `: ${childName}`}
+                  </div>
+                  {childUrl ? (
+                    <a
+                      href={childUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={cx('delegation-workflow-link')}
+                    >
+                      Review &amp; approve
+                    </a>
+                  ) : (
+                    <code className={cx('delegation-tool-chip')}>
+                      {childApproval.workflowId}
+                    </code>
                   )}
                 </div>
               )}

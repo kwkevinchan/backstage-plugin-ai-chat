@@ -125,6 +125,19 @@ export interface DelegationPendingApproval {
   expiresAt: string;
 }
 
+/**
+ * Child workflow of a delegation that waits for an approval of its own. It is
+ * answered on that workflow, not with the approve-step request.
+ *
+ * @public
+ */
+export interface DelegationChildApproval {
+  workflowId: string;
+  runId?: string;
+  workflowType?: string;
+  namespace?: string;
+}
+
 /** Summary of a Temporal-backed delegation for the owning session's delegation list. @public */
 export interface ChatDelegationSummary {
   id: string;
@@ -139,6 +152,7 @@ export interface ChatDelegationSummary {
   workspaceId?: string;
   queuedForQuota: boolean;
   waitingForApproval?: DelegationPendingApproval;
+  waitingForChildApproval?: DelegationChildApproval;
   /** The step that runs or waits for approval. */
   currentStep?: { id: string; title: string; entityRef?: string };
   /** The steps of the confirmed plan with their state. */

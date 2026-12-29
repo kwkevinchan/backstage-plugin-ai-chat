@@ -214,6 +214,63 @@ describe('DelegationsPanel', () => {
     );
   });
 
+  const childWaiting = delegation({
+    status: 'waiting_approval',
+    namespace: 'team',
+    waitingForChildApproval: {
+      workflowId: 'child-wf',
+      runId: 'child-run',
+      workflowType: 'codeAgentWorkflow',
+      namespace: 'team',
+    },
+  });
+
+  it.each([
+    [
+      'https://temporal.example/namespaces/team',
+      'https://temporal.example/namespaces/team/workflows/child-wf/child-run',
+    ],
+    [
+      '/temporal/namespaces/{namespace}/workflows/{workflowId}/runs/{runId}',
+      '/temporal/namespaces/team/workflows/child-wf/runs/child-run',
+    ],
+  ])(
+    'links to the child workflow that waits for approval (%s)',
+    (workflowUiBaseUrl, href) => {
+      render(
+        <DelegationsPanel
+          workflowUiBaseUrl={workflowUiBaseUrl}
+          delegations={[childWaiting]}
+          onApproveStep={jest.fn()}
+          onStop={jest.fn()}
+        />,
+      );
+      expect(screen.getByText('Waiting for approval')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('delegation-child-approval-del-1'),
+      ).toHaveTextContent('codeAgentWorkflow');
+      expect(
+        screen.getByRole('link', { name: 'Review & approve' }),
+      ).toHaveAttribute('href', href);
+      expect(
+        screen.queryByRole('button', { name: 'Approve step' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Reject step' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it('shows the child workflow id when there is no workflow UI URL', () => {
+    render(
+      <DelegationsPanel delegations={[childWaiting]} onStop={jest.fn()} />,
+    );
+    expect(
+      screen.getByTestId('delegation-child-approval-del-1'),
+    ).toHaveTextContent('child-wf');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('says that a delegation is queued for quota', () => {
     render(
       <DelegationsPanel

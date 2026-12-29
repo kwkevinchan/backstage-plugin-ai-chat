@@ -275,6 +275,18 @@ export const DEFAULT_AGENT_RUNTIME = 'harness';
 export const DEFAULT_MODEL_PROVIDER = 'openai-compatible';
 
 // @public
+export interface DelegationChildApprovalSnapshot {
+  // (undocumented)
+  namespace?: string;
+  // (undocumented)
+  runId?: string;
+  // (undocumented)
+  workflowId: string;
+  // (undocumented)
+  workflowType?: string;
+}
+
+// @public
 export interface DelegationPendingApprovalSnapshot {
   // (undocumented)
   dod?: string;
@@ -580,6 +592,8 @@ export interface DelegationWorkflowStatusSnapshot {
   usedTokens: number;
   // (undocumented)
   waitingForApproval?: DelegationPendingApprovalSnapshot;
+  // (undocumented)
+  waitingForChildApproval?: DelegationChildApprovalSnapshot;
   // (undocumented)
   workspaceId?: string;
 }

@@ -17,6 +17,7 @@
 import type { Config } from '@backstage/config';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 import type {
+  DelegationChildApprovalSnapshot,
   DelegationWorkflowClient,
   DelegationWorkflowStartInput,
   DelegationWorkflowStartResult,
@@ -85,9 +86,25 @@ export interface TemporalClientLike {
         args: unknown[];
       },
     ): Promise<{ workflowId: string; firstExecutionRunId: string }>;
-    getHandle(workflowId: string): {
+    getHandle(
+      workflowId: string,
+      runId?: string,
+    ): {
       query<T>(queryName: string): Promise<T>;
-      describe?(): Promise<{ status?: { name?: string } }>;
+      describe?(): Promise<{
+        status?: { name?: string };
+        raw?: {
+          pendingChildren?: Array<{
+            workflowId?: string | null;
+            runId?: string | null;
+            workflowTypeName?: string | null;
+          }> | null;
+        };
+        searchAttributes?: Record<string, unknown>;
+        typedSearchAttributes?: {
+          getAll(): Array<{ key: { name: string }; value: unknown }>;
+        };
+      }>;
       executeUpdate<T>(
         updateName: string,
         options: { args: unknown[] },
@@ -116,6 +133,30 @@ const ACTIVE_SNAPSHOT_STATUSES = new Set([
   'running',
   'waiting_approval',
 ]);
+
+/** How many pending child workflows one status read looks at. */
+const MAX_CHILD_APPROVAL_CHECKS = 5;
+
+type WorkflowDescription = Awaited<
+  ReturnType<
+    NonNullable<
+      ReturnType<TemporalClientLike['workflow']['getHandle']>['describe']
+    >
+  >
+>;
+
+/** Whether the search attribute `ApprovalPending` of a workflow is true. */
+function isApprovalPending(desc: WorkflowDescription): boolean {
+  const value = desc.searchAttributes?.ApprovalPending;
+  if (value === true || (Array.isArray(value) && value[0] === true)) {
+    return true;
+  }
+  return Boolean(
+    desc.typedSearchAttributes
+      ?.getAll()
+      .some(pair => pair.key.name === 'ApprovalPending' && pair.value === true),
+  );
+}
 
 function mapClosedExecutionStatus(
   statusName: string | undefined,
@@ -241,6 +282,19 @@ export class TemporalDelegationClient implements DelegationWorkflowClient {
               resultFinalized: false,
             };
           }
+          if (snapshot.status === 'running' && !snapshot.waitingForApproval) {
+            const child = await this.#findChildAwaitingApproval(
+              client,
+              desc?.raw?.pendingChildren,
+            );
+            if (child) {
+              return {
+                ...snapshot,
+                status: 'waiting_approval',
+                waitingForChildApproval: child,
+              };
+            }
+          }
         } catch {
           // Keep the query snapshot if describe is transiently unavailable.
         }
@@ -282,6 +336,39 @@ export class TemporalDelegationClient implements DelegationWorkflowClient {
       }
       throw error;
     }
+  }
+
+  /**
+   * The first pending child workflow that waits for an approval. A child that
+   * cannot be described is skipped.
+   */
+  async #findChildAwaitingApproval(
+    client: TemporalClientLike,
+    pendingChildren: NonNullable<WorkflowDescription['raw']>['pendingChildren'],
+  ): Promise<DelegationChildApprovalSnapshot | undefined> {
+    const found = await Promise.all(
+      (pendingChildren ?? [])
+        .slice(0, MAX_CHILD_APPROVAL_CHECKS)
+        .map(async child => {
+          const { workflowId, runId, workflowTypeName } = child;
+          if (!workflowId) return undefined;
+          try {
+            const desc = await client.workflow
+              .getHandle(workflowId, runId || undefined)
+              .describe?.();
+            if (!desc || !isApprovalPending(desc)) return undefined;
+          } catch {
+            return undefined;
+          }
+          return {
+            workflowId,
+            ...(runId ? { runId } : {}),
+            ...(workflowTypeName ? { workflowType: workflowTypeName } : {}),
+            namespace: this.#config.namespace,
+          };
+        }),
+    );
+    return found.find(child => child !== undefined);
   }
 
   async approveStep(params: {
