@@ -346,7 +346,7 @@ describe('a delegation over HTTP', () => {
       .query({ state: asked.state, code: 'code-1' })
       .expect(302);
     expect(callback.headers.location).toBe(
-      `http://localhost:3000/ai-chat/${sessionId}?panel=delegations`,
+      `http://localhost:3000/ai-chat/${sessionId}?panel=delegations&delegationAuth=ok`,
     );
     expect(idp.requests).toHaveLength(1);
     expect(idp.requests[0].path).toBe(

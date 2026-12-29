@@ -81,7 +81,7 @@ describe('Temporal delegation service & action', () => {
         code: 'kc-auth-code-1',
       });
       expect(completed.redirectUrl).toBe(
-        `http://localhost:3000/ai-chat/${h.session.id}`,
+        `http://localhost:3000/ai-chat/${h.session.id}?delegationAuth=ok`,
       );
       expect(h.wf.started).toHaveLength(1);
       expect(tokenCalls).toHaveLength(1);

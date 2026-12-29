@@ -362,6 +362,7 @@ components:
               type: boolean
             workflowUiBaseUrl:
               type: string
+              description: An http(s) URL or a path on the app's origin, used as a base URL or, with `{namespace}`, `{workflowId}` or `{runId}`, as a template.
           required: [enabled]
         sharing:
           type: object
@@ -1660,6 +1661,33 @@ components:
           type: boolean
         waitingForApproval:
           $ref: '#/components/schemas/DelegationPendingApproval'
+        currentStep:
+          type: object
+          description: The step that runs or waits for approval.
+          properties:
+            id:
+              type: string
+            title:
+              type: string
+            entityRef:
+              type: string
+          required: [id, title]
+        steps:
+          type: array
+          description: The steps of the confirmed plan with their state.
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              entityRef:
+                type: string
+              status:
+                type: string
+                enum: [pending, running, waiting_approval, completed, failed]
+            required: [id, title, status]
         currentStepIndex:
           type: integer
           minimum: 0
@@ -3165,7 +3193,7 @@ paths:
       operationId: completeDelegationOAuthCallback
       tags: [Delegations]
       summary: Complete the OAuth 2.0 Authorization Code + PKCE callback and start the delegation workflow.
-      description: Atomically consumes the single-use PKCE state, exchanges the authorization code for an offline refresh token, seals it into a compact JWE bound to the workflow id and owner without persisting plaintext, starts the external delegation workflow, and redirects the browser back to the chat session.
+      description: Atomically consumes the single-use PKCE state, exchanges the authorization code for an offline refresh token, seals it into a compact JWE bound to the workflow id and owner without persisting plaintext, starts the external delegation workflow, and redirects the browser back to the chat session with `delegationAuth=ok`. After the state is read, an expected failure redirects there with `delegationAuthError` instead.
       parameters:
         - name: state
           in: query

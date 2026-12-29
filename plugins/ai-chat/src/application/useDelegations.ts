@@ -20,9 +20,33 @@ import type {
   DelegationDraft,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
+import {
+  finishDelegationAuthPopup,
+  startDelegationAuthorization,
+  subscribeDelegationAuthResult,
+} from './delegationAuthPopup';
 import { describeError } from './describeError';
 
 const POLL_MS = 5_000;
+
+function authFailedMessage(error: string): string {
+  return `Delegation authorization failed: ${error}`;
+}
+
+/** Reads the outcome a sign-in put in the address, and takes it out. */
+function takeAuthErrorFromAddress(): string | undefined {
+  const url = new URL(window.location.href);
+  const authError = url.searchParams.get('delegationAuthError') ?? undefined;
+  if (!authError && !url.searchParams.has('delegationAuth')) return undefined;
+  url.searchParams.delete('delegationAuth');
+  url.searchParams.delete('delegationAuthError');
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${url.pathname}${url.search}${url.hash}`,
+  );
+  return authError;
+}
 
 /**
  * The delegation plans that wait for the user and the delegations of a
@@ -63,10 +87,10 @@ export function useDelegations(options: {
     seededSessionRef.current = undefined;
     setDraftsError(undefined);
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const authErr = params.get('delegationAuthError');
-    if (authErr) {
-      setError(`Delegation authorization failed: ${authErr}`);
+    finishDelegationAuthPopup(sessionId);
+    const authError = takeAuthErrorFromAddress();
+    if (authError) {
+      setError(authFailedMessage(authError));
     }
   }, [sessionId]);
 
@@ -144,6 +168,21 @@ export function useDelegations(options: {
     await load(sessionId, true);
   }, [load, sessionId]);
 
+  // A sign-in in a popup ended: read the plans and delegations again.
+  useEffect(
+    () =>
+      subscribeDelegationAuthResult(result => {
+        if (result.sessionId && result.sessionId !== sessionRef.current) return;
+        setError(
+          result.status === 'error'
+            ? authFailedMessage(result.error ?? 'unknown')
+            : undefined,
+        );
+        void refresh();
+      }),
+    [refresh],
+  );
+
   useEffect(() => {
     if (!enabled) return undefined;
     let cancelled = false;
@@ -219,7 +258,7 @@ export function useDelegations(options: {
     [],
   );
 
-  /** Sends the user to the page that authorizes the plan. */
+  /** Opens the page that authorizes the plan. */
   const confirmDraft = useCallback(
     async (draftId: string) => {
       if (!api.authorizeDelegationDraft) return;
@@ -231,9 +270,7 @@ export function useDelegations(options: {
         const res = await api.authorizeDelegationDraft!(sessionId, draftId, {
           ...(redirectAfter ? { redirectAfter } : {}),
         });
-        if (typeof window !== 'undefined') {
-          window.location.assign(res.authorizationUrl);
-        }
+        startDelegationAuthorization(res.authorizationUrl);
       });
     },
     [api, runAction, sessionId],

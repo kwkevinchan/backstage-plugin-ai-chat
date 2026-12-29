@@ -61,6 +61,60 @@ export function toPublicDraft(
   };
 }
 
+type SummarySteps = NonNullable<ChatDelegationSummary['steps']>;
+
+/** The steps of the plan with their state, and the one that goes on. */
+function stepProgress(
+  plan: ExecutionPlan | undefined,
+  status: ChatDelegationSummary['status'],
+  live: DelegationWorkflowStatusSnapshot | undefined,
+): Pick<ChatDelegationSummary, 'currentStep' | 'steps'> {
+  if (!plan?.steps.length) return {};
+  const currentStepIndex = live?.currentStepIndex ?? 0;
+  const completedSteps = live?.completedSteps ?? 0;
+  const approvalStepId = live?.waitingForApproval?.stepId;
+
+  const stateOf = (
+    id: string,
+    index: number,
+  ): SummarySteps[number]['status'] => {
+    if (index < completedSteps) return 'completed';
+    const current = index === currentStepIndex;
+    if (id === approvalStepId || (status === 'waiting_approval' && current)) {
+      return 'waiting_approval';
+    }
+    if (!current) return 'pending';
+    if (status === 'running') return 'running';
+    if (status === 'failed' || status === 'timed_out' || status === 'expired') {
+      return 'failed';
+    }
+    return 'pending';
+  };
+
+  const steps: SummarySteps = plan.steps.map((step, index) => ({
+    id: step.id,
+    title: step.title,
+    ...(step.entityRef ? { entityRef: step.entityRef } : {}),
+    status: stateOf(step.id, index),
+  }));
+  const goesOn = status === 'running' || status === 'waiting_approval';
+  const current = goesOn
+    ? steps.find(step => step.id === approvalStepId) ?? steps[currentStepIndex]
+    : undefined;
+  return {
+    steps,
+    ...(current
+      ? {
+          currentStep: {
+            id: current.id,
+            title: current.title,
+            ...(current.entityRef ? { entityRef: current.entityRef } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
 /** A delegation as the API gives it, with the live state when it is known. */
 export function toPublicSummary(
   record: DelegationWorkflowRecord,
@@ -102,6 +156,7 @@ export function toPublicSummary(
           },
         }
       : {}),
+    ...stepProgress(plan, live?.status ?? record.status, live),
     currentStepIndex: live?.currentStepIndex ?? 0,
     totalSteps,
     completedSteps: live?.completedSteps ?? 0,

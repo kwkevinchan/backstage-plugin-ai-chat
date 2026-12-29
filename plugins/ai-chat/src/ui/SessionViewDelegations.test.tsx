@@ -134,10 +134,14 @@ const button = (name: string, within_: HTMLElement) =>
 describe('SessionView delegation actions', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/ai-chat/s-1?tab=chat');
+    // A blocked popup: the browser goes to the page itself.
+    jest.spyOn(window, 'open').mockReturnValue(null);
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    jest.restoreAllMocks();
+    window.localStorage.clear();
     window.history.replaceState(null, '', '/');
   });
 
@@ -165,6 +169,39 @@ describe('SessionView delegation actions', () => {
         ['s-1', 'draft-1', { redirectAfter: '/ai-chat/s-1?tab=chat' }],
       ]);
       expect(rejectDelegationDraft).not.toHaveBeenCalled();
+    });
+
+    it('is read again in place when the sign-in popup reports back', async () => {
+      jest.spyOn(window, 'open').mockReturnValue({ closed: false } as Window);
+      const listDelegationDrafts = jest.fn().mockResolvedValue([draft]);
+      await open({
+        listDelegationDrafts,
+        authorizeDelegationDraft: jest.fn().mockResolvedValue({
+          authorizationUrl: 'https://idp.example/auth',
+          state: 'state-1',
+        }),
+      });
+      const card = await screen.findByTestId('delegation-plan-card');
+      await userEvent.click(button('Authorize & start', card));
+      listDelegationDrafts.mockResolvedValue([]);
+
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: window.location.origin,
+            data: {
+              type: 'ai-chat-delegation-oauth-complete',
+              sessionId: 's-1',
+              status: 'ok',
+            },
+          }),
+        );
+      });
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('delegation-plan-card')).toBeNull(),
+      );
+      expect(window.location.hash).toBe('');
     });
 
     it('stays, with the reason, when the authorization could not start', async () => {

@@ -1,0 +1,144 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { ExecutionPlan } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { DelegationWorkflowStatusSnapshot } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import type { DelegationWorkflowRecord } from '../ports/DelegationStore';
+import { toPublicSummary } from './delegationViews';
+
+const NOW = '2026-06-15T10:00:00.000Z';
+
+const plan: ExecutionPlan = {
+  goal: 'Upgrade',
+  steps: [
+    { id: 'step-1', title: 'Read', dod: 'Read' },
+    {
+      id: 'step-2',
+      title: 'Deploy',
+      dod: 'Deployed',
+      entityRef: 'component:default/api',
+    },
+    { id: 'step-3', title: 'Report', dod: 'Reported' },
+  ],
+  allowedTools: [],
+  directWriteTools: [],
+  budget: {
+    maxTotalTokens: 1000,
+    maxToolCalls: 10,
+    maxSteps: 5,
+    maxWallClockSeconds: 600,
+  },
+  ttlSeconds: 600,
+};
+
+const record: DelegationWorkflowRecord = {
+  id: 'd-1',
+  sessionId: 's-1',
+  ownerRef: 'user:default/alice',
+  workflowId: 'delegation-d-1',
+  goal: 'Upgrade',
+  approvalMode: 'manual',
+  planJson: JSON.stringify(plan),
+  status: 'running',
+  usedTokens: 0,
+  maxTotalTokens: 1000,
+  toolCalls: 0,
+  maxToolCalls: 10,
+  executionMs: 0,
+  circuitBreakerTripped: false,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
+
+function live(
+  overrides: Partial<DelegationWorkflowStatusSnapshot>,
+): DelegationWorkflowStatusSnapshot {
+  return {
+    delegationId: 'd-1',
+    owner: 'user:default/alice',
+    status: 'running',
+    queuedForQuota: false,
+    currentStepIndex: 1,
+    totalSteps: 3,
+    completedSteps: 1,
+    failedSteps: 0,
+    consecutiveFailures: 0,
+    circuitBreakerTripped: false,
+    usedTokens: 0,
+    toolCalls: 0,
+    executionMs: 0,
+    planExpiresAt: Date.parse(NOW),
+    appendedMessages: [],
+    resultFinalized: false,
+    ...overrides,
+  };
+}
+
+const states = (snapshot: DelegationWorkflowStatusSnapshot) =>
+  toPublicSummary(record, snapshot, plan).steps?.map(step => step.status);
+
+describe('toPublicSummary step progress', () => {
+  it('marks the completed and the running step and names the current one', () => {
+    const summary = toPublicSummary(record, live({}), plan);
+    expect(summary.steps?.map(step => step.status)).toEqual([
+      'completed',
+      'running',
+      'pending',
+    ]);
+    expect(summary.currentStep).toEqual({
+      id: 'step-2',
+      title: 'Deploy',
+      entityRef: 'component:default/api',
+    });
+  });
+
+  it('marks the step that waits for approval', () => {
+    const snapshot = live({
+      status: 'waiting_approval',
+      waitingForApproval: {
+        stepId: 'step-2',
+        title: 'Deploy',
+        requestedAt: Date.parse(NOW),
+        expiresAt: Date.parse(NOW),
+      },
+    });
+    expect(states(snapshot)).toEqual([
+      'completed',
+      'waiting_approval',
+      'pending',
+    ]);
+    expect(toPublicSummary(record, snapshot, plan).currentStep?.id).toBe(
+      'step-2',
+    );
+  });
+
+  it.each(['failed', 'timed_out', 'expired'] as const)(
+    'marks the current step failed when the delegation is %s',
+    status => {
+      const snapshot = live({ status });
+      expect(states(snapshot)).toEqual(['completed', 'failed', 'pending']);
+      expect(toPublicSummary(record, snapshot, plan).currentStep).toBe(
+        undefined,
+      );
+    },
+  );
+
+  it('gives no steps when the plan cannot be read', () => {
+    const summary = toPublicSummary(record, live({}), undefined);
+    expect(summary.steps).toBeUndefined();
+    expect(summary.currentStep).toBeUndefined();
+  });
+});
