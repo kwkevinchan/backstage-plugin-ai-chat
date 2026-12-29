@@ -55,6 +55,29 @@ Other plugins open the panel, show action results, and add references through
 
 Token exchange is off unless the backend sets `aiChat.tokenExchange.enabled`. When it is on, bind `aiChatIdpTokenApiRef` to the app's own OIDC auth API. The plugin does not choose a provider. Without the binding, chat requests are sent with no identity-provider token. See [Token exchange (off by default)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/configuration.md#token-exchange-off-by-default).
 
+## Message typography
+
+Set these CSS custom properties to change the text of the chat messages. No
+other `@backstage/ui` component reads them.
+
+| Property                                   | Default                  | Applies to                                              |
+| ------------------------------------------ | ------------------------ | ------------------------------------------------------- |
+| `--ai-chat-message-font-size`              | `var(--bui-font-size-3)` | Messages                                                |
+| `--ai-chat-message-line-height`            | `1.75` (yours: `1.55`)   | Messages; your own messages use `1.55` until you set it |
+| `--ai-chat-message-letter-spacing`         | `normal`                 | Messages                                                |
+| `--ai-chat-markdown-paragraph-gap`         | `0.8em`                  | Space around paragraphs, lists, quotes, code blocks     |
+| `--ai-chat-markdown-inline-code-font-size` | `0.88em`                 | Inline code, not code blocks                            |
+
+Put the overrides in a stylesheet of your app, on `:root` or on an element
+around the chat:
+
+```css
+:root {
+  --ai-chat-message-line-height: 1.9;
+  --ai-chat-message-letter-spacing: 0.02em;
+}
+```
+
 ## Documentation
 
 - [Install and connect a model](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/user-guide/01-install-and-connect.md)

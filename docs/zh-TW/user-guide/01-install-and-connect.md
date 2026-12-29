@@ -192,6 +192,27 @@
 
 其他鍵（`images`、`parallelToolCalls`、`reportUsage`）見[設定參考](../reference/configuration.md)。
 
+## 調整訊息排版（選用）
+
+對話訊息讀取以下 CSS 自訂屬性。其他 `@backstage/ui` 元件不讀這些屬性。
+
+| 屬性                                       | 預設值                   | 套用位置                                    |
+| ------------------------------------------ | ------------------------ | ------------------------------------------- |
+| `--ai-chat-message-font-size`              | `var(--bui-font-size-3)` | 訊息字級                                    |
+| `--ai-chat-message-line-height`            | `1.75`                   | 訊息行高；自己送出的訊息在未設定時用 `1.55` |
+| `--ai-chat-message-letter-spacing`         | `normal`                 | 訊息字距                                    |
+| `--ai-chat-markdown-paragraph-gap`         | `0.8em`                  | 段落、清單、引文與程式碼區塊的上下間距      |
+| `--ai-chat-markdown-inline-code-font-size` | `0.88em`                 | 行內程式碼字級；程式碼區塊不使用            |
+
+把覆寫值寫在 app 的樣式表，放在 `:root` 或包住對話畫面的元素上：
+
+```css
+:root {
+  --ai-chat-message-line-height: 1.9;
+  --ai-chat-message-letter-spacing: 0.02em;
+}
+```
+
 ## 出問題時
 
 | 情況                                                                                | 原因與處理方式                                                                                                                                                                                                             |
