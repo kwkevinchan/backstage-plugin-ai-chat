@@ -29,9 +29,11 @@ import request from 'supertest';
 import { createDb, FakeActions } from '../__testUtils__';
 import { aiChatPlugin } from '../plugin';
 import {
+  createHarness,
   ENCRYPTION_KEY,
   makeFakeWorkflowClient,
   NOW_ISO,
+  owner,
 } from './__testUtils__/delegation';
 
 describe('aiChatPlugin Temporal delegation HTTP routes', () => {
@@ -306,6 +308,98 @@ describe('aiChatPlugin Temporal delegation HTTP routes', () => {
     } finally {
       await backend.stop();
       await db.destroy();
+    }
+  });
+
+  it('stores the step progress and shows the failed step after the workflow ended', async () => {
+    const h = await createHarness({
+      offlineAuthEnabled: true,
+      canAutoApprove: true,
+      sessionAutoApprove: true,
+      planObj: {
+        goal: 'Upgrade',
+        steps: [
+          { title: 'Read', dod: 'Read' },
+          { title: 'Deploy', dod: 'Deployed' },
+          { title: 'Report', dod: 'Reported' },
+        ],
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 5,
+          maxSteps: 3,
+          maxWallClockSeconds: 600,
+        },
+        ttlSeconds: 1800,
+      },
+    });
+    try {
+      const proposed = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      const started = await h.service.completeOfflineAuthCallback({
+        state: new URL(proposed.authorizationUrl!).searchParams.get('state')!,
+        code: 'code-progress',
+      });
+      const delegationId = started.delegationId!;
+      const workflowId = started.workflowId!;
+      const list = () =>
+        h.service.listDelegations({
+          sessionId: h.session.id,
+          principal: owner,
+        });
+      expect(
+        (await h.store.getRecord(delegationId))?.currentStepIndex,
+      ).toBeUndefined();
+
+      h.wf.statuses.set(workflowId, {
+        ...h.wf.statuses.get(workflowId)!,
+        currentStepIndex: 1,
+        completedSteps: 1,
+      });
+      await list();
+      expect(await h.store.getRecord(delegationId)).toMatchObject({
+        currentStepIndex: 1,
+        completedSteps: 1,
+        failedSteps: 0,
+      });
+
+      h.wf.statuses.set(workflowId, {
+        ...h.wf.statuses.get(workflowId)!,
+        status: 'failed',
+        currentStepIndex: 2,
+        completedSteps: 2,
+        failedSteps: 1,
+        resultFinalized: true,
+      });
+      await h.service.deliverResult({
+        authenticatedOwnerRef: owner.userRef,
+        payload: {
+          delegationId,
+          owner: owner.userRef,
+          conversationId: h.session.id,
+          status: 'failed',
+          summary: 'Step 3 failed.',
+        },
+      });
+      expect(await h.store.getRecord(delegationId)).toMatchObject({
+        status: 'failed',
+        currentStepIndex: 2,
+        completedSteps: 2,
+        failedSteps: 1,
+      });
+
+      const [summary] = await list();
+      expect(summary.steps?.map(step => step.status)).toEqual([
+        'completed',
+        'completed',
+        'failed',
+      ]);
+      expect(summary.completedSteps).toBe(2);
+    } finally {
+      await h.db.destroy();
     }
   });
 });

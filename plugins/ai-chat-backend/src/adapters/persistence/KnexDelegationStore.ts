@@ -88,6 +88,9 @@ type RecordRow = {
   workspace_id: string | null;
   summary: string | null;
   end_reason: string | null;
+  current_step_index: number | null;
+  completed_steps: number | null;
+  failed_steps: number | null;
   used_tokens: number;
   max_total_tokens: number;
   tool_calls: number;
@@ -100,6 +103,25 @@ type RecordRow = {
   created_at: string;
   updated_at: string;
 };
+
+/** The progress columns to update; a value that is not known stays as it is. */
+function progressColumns(input: {
+  currentStepIndex?: number;
+  completedSteps?: number;
+  failedSteps?: number;
+}): Partial<RecordRow> {
+  return {
+    ...(input.currentStepIndex !== undefined
+      ? { current_step_index: input.currentStepIndex }
+      : {}),
+    ...(input.completedSteps !== undefined
+      ? { completed_steps: input.completedSteps }
+      : {}),
+    ...(input.failedSteps !== undefined
+      ? { failed_steps: input.failedSteps }
+      : {}),
+  };
+}
 
 function toDraft(row: DraftRow): DelegationDraftRecord {
   return {
@@ -155,6 +177,15 @@ function toRecord(row: RecordRow): DelegationWorkflowRecord {
     ...(row.workspace_id ? { workspaceId: row.workspace_id } : {}),
     ...(row.summary !== null ? { summary: row.summary } : {}),
     ...(row.end_reason !== null ? { endReason: row.end_reason } : {}),
+    ...(row.current_step_index !== null
+      ? { currentStepIndex: Number(row.current_step_index) }
+      : {}),
+    ...(row.completed_steps !== null
+      ? { completedSteps: Number(row.completed_steps) }
+      : {}),
+    ...(row.failed_steps !== null
+      ? { failedSteps: Number(row.failed_steps) }
+      : {}),
     usedTokens: Number(row.used_tokens) || 0,
     maxTotalTokens: limitFromColumn(row.max_total_tokens),
     toolCalls: Number(row.tool_calls) || 0,
@@ -434,6 +465,9 @@ export class KnexDelegationStore implements DelegationStore {
       workspace_id: record.workspaceId ?? null,
       summary: record.summary ?? null,
       end_reason: record.endReason ?? null,
+      current_step_index: record.currentStepIndex ?? null,
+      completed_steps: record.completedSteps ?? null,
+      failed_steps: record.failedSteps ?? null,
       used_tokens: record.usedTokens,
       max_total_tokens: limitToColumn(record.maxTotalTokens),
       tool_calls: record.toolCalls,
@@ -518,6 +552,9 @@ export class KnexDelegationStore implements DelegationStore {
     workspaceId?: string;
     summary?: string;
     endReason?: string;
+    currentStepIndex?: number;
+    completedSteps?: number;
+    failedSteps?: number;
     usedTokens: number;
     toolCalls: number;
     executionMs: number;
@@ -536,6 +573,7 @@ export class KnexDelegationStore implements DelegationStore {
         ...(input.endReason !== undefined
           ? { end_reason: input.endReason }
           : {}),
+        ...progressColumns(input),
         used_tokens: input.usedTokens,
         tool_calls: input.toolCalls,
         execution_ms: input.executionMs,
@@ -564,6 +602,7 @@ export class KnexDelegationStore implements DelegationStore {
             ...(input.workspaceId !== undefined
               ? { workspace_id: input.workspaceId }
               : {}),
+            ...progressColumns(input),
             ...(input.usedTokens !== undefined
               ? { used_tokens: input.usedTokens }
               : {}),
