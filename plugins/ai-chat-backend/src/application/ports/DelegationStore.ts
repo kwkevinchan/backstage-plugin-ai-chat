@@ -180,6 +180,16 @@ export interface DelegationStore {
     nowIso: string;
   }): Promise<DelegationDraftRecord[]>;
 
+  /**
+   * The drafts of the owner in every session that wait for a decision, also
+   * the ones still in `auto_approve_pending`, the newest first.
+   */
+  listAwaitingDraftsByOwner(input: {
+    ownerRef: string;
+    nowIso: string;
+    limit: number;
+  }): Promise<DelegationDraftRecord[]>;
+
   claimDraftForConfirmation(input: {
     draftId: string;
     rootSessionId: string;
@@ -234,6 +244,16 @@ export interface DelegationStore {
   listRecentRecordsByOwner(input: {
     ownerRef: string;
     sinceIso: string;
+    limit: number;
+  }): Promise<DelegationWorkflowRecord[]>;
+
+  /**
+   * The delegations of the owner in every session, in one of `statuses` when
+   * given, the latest change first.
+   */
+  listRecordsByOwner(input: {
+    ownerRef: string;
+    statuses?: readonly ChatDelegationStatus[];
     limit: number;
   }): Promise<DelegationWorkflowRecord[]>;
 

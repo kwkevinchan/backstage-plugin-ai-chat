@@ -15,6 +15,7 @@
  */
 
 export type { AgentCatalog } from './AgentCatalog';
+export type { AsyncTaskIndex, IndexedAsyncTask } from './AsyncTaskIndex';
 export type { AsyncTaskPollLimiter, AsyncTaskRefresher } from './AsyncTasks';
 export type { AttachmentStore } from './AttachmentStore';
 export type {

@@ -212,27 +212,52 @@ export class KnexDelegationStore implements DelegationStore {
     ownerRef: string;
     nowIso: string;
   }): Promise<DelegationDraftRecord[]> {
+    const scope = {
+      root_session_id: input.rootSessionId,
+      owner_ref: input.ownerRef,
+    };
+    await this.expireAndDemoteDrafts(scope, input.nowIso);
+    const rows = await this.knex<DraftRow>('delegation_drafts')
+      .where({ ...scope, status: 'awaiting_confirm' })
+      .andWhere('expires_at', '>', input.nowIso)
+      .orderBy('created_at', 'desc');
+    return rows.map(toDraft);
+  }
+
+  async listAwaitingDraftsByOwner(input: {
+    ownerRef: string;
+    nowIso: string;
+    limit: number;
+  }): Promise<DelegationDraftRecord[]> {
+    const scope = { owner_ref: input.ownerRef };
+    await this.expireAndDemoteDrafts(scope, input.nowIso);
+    const rows = await this.knex<DraftRow>('delegation_drafts')
+      .where(scope)
+      .whereIn('status', ['awaiting_confirm', 'auto_approve_pending'])
+      .andWhere('expires_at', '>', input.nowIso)
+      .orderBy('created_at', 'desc')
+      .limit(input.limit);
+    return rows.map(toDraft);
+  }
+
+  private async expireAndDemoteDrafts(
+    scope: Partial<DraftRow>,
+    nowIso: string,
+  ): Promise<void> {
     // 1. Expire both manual and auto-approve-pending drafts past their deadline.
     await this.knex<DraftRow>('delegation_drafts')
-      .where({
-        root_session_id: input.rootSessionId,
-        owner_ref: input.ownerRef,
-      })
+      .where(scope)
       .whereIn('status', ['awaiting_confirm', 'auto_approve_pending'])
-      .andWhere('expires_at', '<=', input.nowIso)
-      .update({ status: 'expired', updated_at: input.nowIso });
+      .andWhere('expires_at', '<=', nowIso)
+      .update({ status: 'expired', updated_at: nowIso });
 
     // 2. Downgrade unexpired auto_approve_pending drafts whose single-use OAuth
     //    state has expired or disappeared (for example, user closed the tab
     //    or waited past the 10-minute OAuth state TTL) so they surface for
     //    manual approval or rejection instead of becoming invisible zombies.
     await this.knex<DraftRow>('delegation_drafts')
-      .where({
-        root_session_id: input.rootSessionId,
-        owner_ref: input.ownerRef,
-        status: 'auto_approve_pending',
-      })
-      .andWhere('expires_at', '>', input.nowIso)
+      .where({ ...scope, status: 'auto_approve_pending' })
+      .andWhere('expires_at', '>', nowIso)
       .whereNotExists(
         this.knex<OAuthStateRow>('delegation_oauth_states')
           .select(this.knex.raw('1'))
@@ -240,19 +265,9 @@ export class KnexDelegationStore implements DelegationStore {
             'delegation_oauth_states.draft_id',
             this.knex.ref('delegation_drafts.id'),
           )
-          .andWhere('delegation_oauth_states.expires_at', '>', input.nowIso),
+          .andWhere('delegation_oauth_states.expires_at', '>', nowIso),
       )
-      .update({ status: 'awaiting_confirm', updated_at: input.nowIso });
-
-    const rows = await this.knex<DraftRow>('delegation_drafts')
-      .where({
-        root_session_id: input.rootSessionId,
-        owner_ref: input.ownerRef,
-        status: 'awaiting_confirm',
-      })
-      .andWhere('expires_at', '>', input.nowIso)
-      .orderBy('created_at', 'desc');
-    return rows.map(toDraft);
+      .update({ status: 'awaiting_confirm', updated_at: nowIso });
   }
 
   async claimDraftForConfirmation(input: {
@@ -474,6 +489,19 @@ export class KnexDelegationStore implements DelegationStore {
       .orderBy('created_at', 'desc')
       .limit(input.limit);
     return rows.map(toRecord);
+  }
+
+  async listRecordsByOwner(input: {
+    ownerRef: string;
+    statuses?: readonly ChatDelegationStatus[];
+    limit: number;
+  }): Promise<DelegationWorkflowRecord[]> {
+    const query = this.knex<RecordRow>('delegation_records')
+      .where({ owner_ref: input.ownerRef })
+      .orderBy('updated_at', 'desc')
+      .limit(input.limit);
+    if (input.statuses) query.whereIn('status', input.statuses);
+    return (await query).map(toRecord);
   }
 
   async hasActiveRecordForSession(sessionId: string): Promise<boolean> {

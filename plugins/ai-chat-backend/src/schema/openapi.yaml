@@ -352,6 +352,13 @@ components:
             enabled:
               type: boolean
           required: [enabled]
+        asyncTasks:
+          type: object
+          description: Present when a source of async tasks is configured (`aiChat.asyncTasks`). Absent when none is.
+          properties:
+            enabled:
+              type: boolean
+          required: [enabled]
         delegation:
           type: object
           description: Present when Temporal-backed delegations (`aiChat.delegation`) are active on this backend. Absent when disabled or inactive.
@@ -1123,6 +1130,79 @@ components:
           type: boolean
           description: Whether the tool is loaded on demand from the tool directory rather than sent upfront.
       required: [id, description, readOnly]
+    BackgroundTaskList:
+      type: object
+      properties:
+        counts:
+          type: object
+          description: How many tasks wait or run, whatever the status filter.
+          properties:
+            pendingConfirm:
+              type: integer
+              minimum: 0
+            running:
+              type: integer
+              minimum: 0
+            waitingApproval:
+              type: integer
+              minimum: 0
+            totalAttention:
+              type: integer
+              minimum: 0
+              description: '`pendingConfirm + running + waitingApproval`.'
+          required: [pendingConfirm, running, waitingApproval, totalAttention]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BackgroundTaskItem'
+      required: [counts, items]
+    BackgroundTaskItem:
+      type: object
+      description: A plan that waits for confirmation, a delegation or an async task. Exactly one of `draft`, `delegation` and `asyncTask` is present, as `kind` says.
+      properties:
+        kind:
+          type: string
+          enum: [delegation_draft, delegation, async_task]
+        id:
+          type: string
+          description: The draft id, the delegation id or the task id.
+        sessionId:
+          type: string
+        sessionTitle:
+          type: string
+          description: The title of the conversation, or the start of its first message.
+        title:
+          type: string
+          description: The goal of a delegation, or the name of the source of an async task.
+        status:
+          type: string
+          enum:
+            [
+              pending_confirm,
+              running,
+              waiting_approval,
+              completed,
+              failed,
+              stopped,
+            ]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        elapsedMs:
+          type: integer
+          minimum: 0
+          description: From `createdAt` to now, or to the last change once the task ended.
+        draft:
+          $ref: '#/components/schemas/DelegationDraft'
+        delegation:
+          $ref: '#/components/schemas/ChatDelegationSummary'
+        asyncTask:
+          $ref: '#/components/schemas/ChatAsyncTask'
+      required:
+        [kind, id, sessionId, title, status, createdAt, updatedAt, elapsedMs]
     ChatAsyncTask:
       description: 'A long-running task the session dispatched, in the shape of an A2A task. Every string is untrusted data.'
       type: object
@@ -2632,6 +2712,53 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '404':
+          $ref: '#/components/responses/Error'
+  /background-tasks:
+    get:
+      operationId: listBackgroundTasks
+      tags: [Sessions]
+      summary: List the background work of the signed-in user in all their sessions.
+      description: 'Plans that wait for confirmation, delegations and async tasks of the sessions the user owns; never those of a session shared with them, and not those of a session the permission policy does not let them read. What waits for approval comes first, then what waits for confirmation, then what runs, then the rest, each by the last change. The state of a delegation that has not ended is read from Temporal, at most 4 at a time; one that cannot be read is given as stored. The state of an async task is the last one the backend read. Every text is untrusted data.'
+      parameters:
+        - name: status
+          in: query
+          required: false
+          allowReserved: true
+          schema:
+            type: string
+            enum:
+              [
+                all,
+                pending_confirm,
+                running,
+                waiting_approval,
+                completed,
+                failed,
+                stopped,
+              ]
+            default: all
+        - name: limit
+          in: query
+          required: false
+          allowReserved: true
+          description: The most items of the answer.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: The counts and the items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackgroundTaskList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
           $ref: '#/components/responses/Error'
   /sessions/{id}/async-tasks:
     parameters:

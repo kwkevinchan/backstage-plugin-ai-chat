@@ -38,6 +38,7 @@ import {
   writeItems,
   type ItemRow,
 } from './itemRows';
+import { indexAsyncTaskItems } from './asyncTaskRows';
 import { markAttachmentsUsed } from './attachmentRows';
 import { isUniqueViolation } from './uniqueViolation';
 
@@ -281,6 +282,7 @@ export class KnexItemLog implements ItemLog, SessionPreviewReader {
           drafts,
           keys,
         });
+        await indexAsyncTaskItems(trx, sessionId, written);
         for (const item of written) {
           if (item.kind === 'user_message' && item.attachments?.length) {
             await markAttachmentsUsed(

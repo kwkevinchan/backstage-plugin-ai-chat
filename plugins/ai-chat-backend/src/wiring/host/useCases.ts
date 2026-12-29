@@ -32,6 +32,7 @@ import {
   GetExpiredSession,
   GetSession,
   InsertMessage,
+  ListBackgroundTasks,
   ListExpiredSessions,
   ListModelInputs,
   ListSessions,
@@ -91,6 +92,7 @@ export function createUseCases(deps: UseCaseDeps) {
     ...attachmentUseCases(deps),
     ...expiredSessionUseCases(deps),
     ...asyncTaskUseCases(deps),
+    ...backgroundTaskUseCases(deps),
     ...(deps.delegation && { delegations: deps.delegation }),
   };
 }
@@ -430,6 +432,28 @@ function asyncTaskUseCases({ ports, loop, settings }: UseCaseDeps) {
       refresher: asyncTasks?.refresher,
       limiter: asyncTasks?.limiter,
       refreshTimeoutMs: asyncTasks?.refreshTimeoutMs,
+      index: ports.asyncTaskIndex,
+    }),
+  };
+}
+
+function backgroundTaskUseCases({ ports, delegation }: UseCaseDeps) {
+  const { items, sessions, access, clock, dispatch } = ports;
+  return {
+    listBackgroundTasks: new ListBackgroundTasks({
+      sessions,
+      access,
+      items,
+      clock,
+      tasks: ports.asyncTaskIndex,
+      delegations: delegation,
+      sourceTitles: new Map(
+        (dispatch?.sources ?? []).flatMap(source =>
+          source.directStart?.title
+            ? [[source.id, source.directStart.title] as const]
+            : [],
+        ),
+      ),
     }),
   };
 }

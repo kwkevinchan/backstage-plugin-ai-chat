@@ -58,6 +58,7 @@ describe('chatPaths', () => {
       [chatPaths.share(ID, SUB), '/sessions/a%2Fb/shares/c%20d'],
       [chatPaths.forkSession(ID), '/sessions/a%2Fb/fork'],
       [chatPaths.tools(ID), '/sessions/a%2Fb/tools'],
+      [chatPaths.backgroundTasks(), '/background-tasks'],
       [chatPaths.asyncTasks(ID), '/sessions/a%2Fb/async-tasks'],
       [chatPaths.asyncTask(ID, SUB), '/sessions/a%2Fb/async-tasks/c%20d'],
       [

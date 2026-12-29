@@ -57,6 +57,7 @@ import {
 import {
   DeferredRunItemsReader,
   isPostgres,
+  KnexAsyncTaskIndex,
   KnexExternalThreadRepository,
   KnexModelCallLimiter,
   KnexModelInputLog,
@@ -404,6 +405,7 @@ export const aiChatPlugin = createBackendPlugin({
           shares,
           modelInputs: new KnexModelInputLog(db, clock),
           externalThreads: new KnexExternalThreadRepository(db),
+          asyncTaskIndex: new KnexAsyncTaskIndex(db, clock),
           agentRuntimes: harnessExtensions.agentRuntimes(),
           access,
           attachments,

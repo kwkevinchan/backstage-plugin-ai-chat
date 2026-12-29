@@ -44,6 +44,10 @@ import {
   type AsyncTaskUseCases,
 } from './controllers/asyncTasks';
 import {
+  BackgroundTasksController,
+  type BackgroundTaskUseCases,
+} from './controllers/backgroundTasks';
+import {
   DelegationsController,
   type DelegationUseCases,
 } from './controllers/delegations';
@@ -54,6 +58,7 @@ import {
 import { toHttpError } from './errorMapping';
 import { addAsyncTaskRoutes } from './routes/asyncTasks';
 import { addAttachmentRoutes } from './routes/attachments';
+import { addBackgroundTaskRoutes } from './routes/backgroundTasks';
 import { addDelegationRoutes } from './routes/delegations';
 import { addExpiredSessionRoutes } from './routes/expiredSessions';
 import { addInputOptionRoutes } from './routes/inputOptions';
@@ -89,6 +94,7 @@ export type RouterOptions = {
     ShareUseCases &
     ExpiredSessionUseCases &
     AsyncTaskUseCases &
+    BackgroundTaskUseCases &
     DelegationUseCases;
   /** Optional MCP OAuth 2.1 coordinator for `/mcp/*` endpoints. */
   mcpOAuth?: McpOAuthControllerService;
@@ -130,6 +136,7 @@ export function createRouter(options: RouterOptions): express.Router {
     options;
   const sessions = new SessionsController(useCases);
   const asyncTasks = new AsyncTasksController(useCases);
+  const backgroundTasks = new BackgroundTasksController(useCases);
   const runs = new RunsController(useCases, logger, keepAliveMs);
   const queue = new QueueController(useCases);
   const attachments = new AttachmentsController(useCases);
@@ -178,6 +185,7 @@ export function createRouter(options: RouterOptions): express.Router {
   const wrappers = { route, withDispatch };
   addSessionRoutes(router, wrappers, sessions);
   addAsyncTaskRoutes(router, wrappers, asyncTasks);
+  addBackgroundTaskRoutes(router, wrappers, backgroundTasks);
   addShareRoutes(router, wrappers, shares);
   addExpiredSessionRoutes(router, wrappers, expired);
   addInputOptionRoutes(router, wrappers, sessions, inputConfig);

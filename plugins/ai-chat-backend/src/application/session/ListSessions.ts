@@ -43,7 +43,8 @@ export type ListedSessionPage = {
   next?: SessionListCursor;
 };
 
-function previewOf(text: string): string | undefined {
+/** The title of a session that has none: the start of its first message. */
+export function previewOf(text: string): string | undefined {
   const collapsed = text.replace(/\s+/g, ' ').trim();
   if (!collapsed) return undefined;
   return collapsed.length > MAX_PREVIEW_TITLE_CHARS

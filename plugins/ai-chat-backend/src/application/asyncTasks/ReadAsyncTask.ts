@@ -28,6 +28,7 @@ import {
 import { latestAsyncTask } from './asyncTaskNotes';
 import type {
   AccessControl,
+  AsyncTaskIndex,
   AsyncTaskPollLimiter,
   AsyncTaskRefresher,
   SessionRepository,
@@ -55,6 +56,8 @@ export class ReadAsyncTask {
       refresher?: AsyncTaskRefresher;
       limiter?: AsyncTaskPollLimiter;
       refreshTimeoutMs?: (sourceId: string) => number | undefined;
+      /** Gets what the owner read, for the list across sessions. */
+      index?: Pick<AsyncTaskIndex, 'record'>;
     },
   ) {}
 
@@ -111,9 +114,26 @@ export class ReadAsyncTask {
         sessionId: input.sessionId,
         signal,
       });
+      if (next && reader.isOwner) await this.index(reader.session, next);
       return publicAsyncTask(next ?? stored);
     } catch {
       return publicAsyncTask(stored);
+    }
+  }
+
+  /** A failure to index never fails the read. */
+  private async index(
+    session: { id: string; ownerRef: string },
+    snapshot: AsyncTaskSnapshot,
+  ): Promise<void> {
+    try {
+      await this.deps.index?.record({
+        sessionId: session.id,
+        ownerRef: session.ownerRef,
+        snapshot,
+      });
+    } catch {
+      // The index catches up with the next read or note of the task.
     }
   }
 }
