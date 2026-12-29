@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
+import type { ChatDelegationStatus } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DelegationIdpTokenRequired } from '../../domain';
+import type { DelegationWorkflowRecord } from '../ports/DelegationStore';
 import * as authorize from './authorizeDelegation';
 import {
   assertNotDelegated,
@@ -74,6 +76,28 @@ export class DelegationService {
 
   async listDelegations(input: InSession) {
     return operate.listDelegations(this.deps, input);
+  }
+
+  /** The drafts of the owner, in every session, that wait for a decision. */
+  async listOwnerDrafts(input: { ownerRef: string; limit: number }) {
+    return this.deps.store.listAwaitingDraftsByOwner({
+      ...input,
+      nowIso: this.deps.clock.now().toISOString(),
+    });
+  }
+
+  /** The delegations of the owner in every session, as they are stored. */
+  async listOwnerRecords(input: {
+    ownerRef: string;
+    statuses: readonly ChatDelegationStatus[];
+    limit: number;
+  }) {
+    return this.deps.store.listRecordsByOwner(input);
+  }
+
+  /** See `refreshOwnerRecords`. */
+  async refreshOwnerRecords(records: readonly DelegationWorkflowRecord[]) {
+    return sync.refreshOwnerRecords(this.deps, records);
   }
 
   async approveStep(input: operate.ApproveStepInput) {

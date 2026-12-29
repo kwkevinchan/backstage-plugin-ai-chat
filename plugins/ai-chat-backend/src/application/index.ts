@@ -103,6 +103,7 @@ export { PurgeUnusedAttachments } from './attachments/PurgeUnusedAttachments';
 export { QueueService, queueViewOf } from './queue/QueueService';
 export type { QueueServiceDeps, QueueView } from './queue/QueueService';
 export { ReadAsyncTask } from './asyncTasks/ReadAsyncTask';
+export { ListBackgroundTasks } from './backgroundTasks/ListBackgroundTasks';
 export { ReauthAsyncTask } from './asyncTasks/ReauthAsyncTask';
 export { ReadAttachment, etagOf } from './attachments/ReadAttachment';
 export { ResumeRun } from './run/ResumeRun';

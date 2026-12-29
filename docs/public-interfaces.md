@@ -26,7 +26,7 @@ The export count is the number of lines starting with `export` in each API repor
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 170     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 91      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
@@ -368,12 +368,18 @@ Types, permissions, constants, and functions shared between frontend and backend
 
 ### Signals
 
-| Export                      | Kind  | Purpose                                             |
-| --------------------------- | ----- | --------------------------------------------------- |
-| `AI_CHAT_SIGNAL_CHANNEL`    | const | Signals channel notifying owners of Session changes |
-| `SESSION_SIGNAL_ACTIVITIES` | const | Activity names emitted on the channel               |
-| `SessionSignalActivity`     | type  | One activity name                                   |
-| `SessionActivitySignal`     | type  | Payload of one message on the channel               |
+| Export                      | Kind      | Purpose                                             |
+| --------------------------- | --------- | --------------------------------------------------- |
+| `AI_CHAT_SIGNAL_CHANNEL`    | const     | Signals channel notifying owners of Session changes |
+| `SESSION_SIGNAL_ACTIVITIES` | const     | Activity names emitted on the channel               |
+| `SessionSignalActivity`     | type      | One activity name                                   |
+| `SessionActivitySignal`     | type      | Payload of one message on the channel               |
+| `BACKGROUND_TASK_STATUSES`  | const     | The states of a background task                     |
+| `BackgroundTaskStatus`      | type      | State of a background task                          |
+| `BackgroundTaskList`        | interface | Response of `GET /background-tasks`                 |
+| `BackgroundTaskCounts`      | interface | How many background tasks wait or run               |
+| `BackgroundTaskItem`        | type      | A plan, a delegation or a long task of the list     |
+| `BackgroundTaskBase`        | interface | What every background task has                      |
 
 ### Long Tasks
 
@@ -832,6 +838,7 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | Read one long task                                                            |
 | `POST`   | `/sessions/{id}/async-tasks`                             | Start one long task from the direct-start form                                |
 | `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | Sign in again for a task waiting on authorization                             |
+| `GET`    | `/background-tasks`                                      | List the background tasks of the caller in all Sessions                       |
 | `GET`    | `/share-recipients`                                      | Search users and groups a Session may be shared with                          |
 | `GET`    | `/sessions/{id}/shares`                                  | List shares                                                                   |
 | `POST`   | `/sessions/{id}/shares`                                  | Create a share                                                                |

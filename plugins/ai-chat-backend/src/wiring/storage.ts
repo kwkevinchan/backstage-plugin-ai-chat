@@ -34,6 +34,7 @@ import {
   KnexShareRepository,
 } from '../adapters/persistence';
 import type { RunTelemetry } from '../application';
+import type { TaskDispatchCheck } from '../application/asyncTasks/taskDispatch';
 import type { AiChatConfig } from '../config';
 
 /** The database of the plugin, after its migrations. */
@@ -59,9 +60,11 @@ export function wireStores(deps: {
   ids: IdGenerator;
   telemetry: RunTelemetry;
   logger: LoggerService;
+  isTaskDispatch: TaskDispatchCheck;
 }) {
-  const { db, aiChat, clock, ids, telemetry, logger } = deps;
+  const { db, aiChat, clock, ids, telemetry, logger, isTaskDispatch } = deps;
   const items = new KnexItemLog(db, clock, {
+    isTaskDispatch,
     maxInsertsPerRun: aiChat.input.insertMaxPerRun,
     maxImageBytesPerInput: aiChat.input.images.maxBytesPerInput,
   });

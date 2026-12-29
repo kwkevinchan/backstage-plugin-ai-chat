@@ -114,6 +114,7 @@ Sending a message, inserting a message, and queueing a message use the same body
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | 200             | Owner, share recipients                                              |
 | `POST`   | `/sessions/{id}/async-tasks`                             | 201             | Owner                                                                |
 | `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | 202             | Owner who started the task                                           |
+| `GET`    | `/background-tasks`                                      | 200             | User (lists only their own work)                                     |
 | `GET`    | `/share-recipients`                                      | 200             | Any signed-in user                                                   |
 | `GET`    | `/sessions/{id}/shares`                                  | 200             | Owner                                                                |
 | `POST`   | `/sessions/{id}/shares`                                  | 201             | Owner                                                                |
@@ -406,6 +407,18 @@ Copies one of the caller's expired Sessions into a new Session.
 - Errors: 404 `ExpiredSessionNotFound`, same cases as `GET /expired-sessions/{id}`.
 
 ## Toolsets and Input Configuration
+
+### `GET /background-tasks`
+
+Lists the background work of the caller in all their Sessions: plans that wait for confirmation, delegations and long tasks.
+
+- Who can call: a signed-in user. Only rows of Sessions the caller owns and may read; never those of a shared Session.
+- Query: `status` (`all` by default, `pending_confirm`, `running`, `waiting_approval`, `completed`, `failed`, `stopped`) and `limit` (1 to 100, default 50).
+- Response 200: `{ counts, items }`. `counts` has `pendingConfirm`, `running`, `waitingApproval` and `totalAttention`, and does not depend on `status`. Each item has `kind` (`delegation_draft`, `delegation` or `async_task`) and the matching `draft`, `delegation` or `asyncTask`. What waits for approval comes first, then what waits for confirmation, then what runs, then the rest, each by the last change.
+- The state of an active delegation is read from the workflow, at most 4 at a time. The state of a long task is the last one the backend read; `GET /sessions/{id}/async-tasks/{taskId}` reads it again.
+- Every action on an item is the route of its Session.
+- The texts are untrusted data.
+- Errors: 400 `InputError` for another `status` or `limit`.
 
 ### `GET /toolsets`
 

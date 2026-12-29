@@ -114,6 +114,7 @@
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | 200             | 擁有者、被分享的人                                    |
 | `POST`   | `/sessions/{id}/async-tasks`                             | 201             | 擁有者                                                |
 | `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | 202             | 啟動該任務的擁有者                                    |
+| `GET`    | `/background-tasks`                                      | 200             | 使用者（只列出自己的）                                |
 | `GET`    | `/share-recipients`                                      | 200             | 任何登入者                                            |
 | `GET`    | `/sessions/{id}/shares`                                  | 200             | 擁有者                                                |
 | `POST`   | `/sessions/{id}/shares`                                  | 201             | 擁有者                                                |
@@ -406,6 +407,18 @@
 - 錯誤：404 `ExpiredSessionNotFound`，情況同 `GET /expired-sessions/{id}`。
 
 ## 工具集和輸入設定
+
+### `GET /background-tasks`
+
+列出呼叫者在所有對話的背景工作：待確認的計畫、委派和長任務。
+
+- 誰可以呼叫：登入的使用者。只列出呼叫者擁有且可讀的對話；分享給他的對話一律不列。
+- 查詢參數：`status`（預設 `all`，可為 `pending_confirm`、`running`、`waiting_approval`、`completed`、`failed`、`stopped`）和 `limit`（1 到 100，預設 50）。
+- 回應 200：`{ counts, items }`。`counts` 有 `pendingConfirm`、`running`、`waitingApproval`、`totalAttention`，不受 `status` 影響。每筆有 `kind`（`delegation_draft`、`delegation` 或 `async_task`）和對應的 `draft`、`delegation` 或 `asyncTask`。等核准的排最前，接著是待確認、進行中，其餘在後，各組依最後變動時間排序。
+- 進行中委派的狀態向 workflow 讀取，一次最多 4 個。長任務的狀態是後端最後一次讀到的值；`GET /sessions/{id}/async-tasks/{taskId}` 會重新讀取。
+- 每筆的操作都走它所屬對話的路由。
+- 文字內容是不可信的資料。
+- 錯誤：`status` 或 `limit` 不合規定時回 400 `InputError`。
 
 ### `GET /toolsets`
 

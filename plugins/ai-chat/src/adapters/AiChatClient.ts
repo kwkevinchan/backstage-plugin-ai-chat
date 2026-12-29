@@ -52,6 +52,9 @@ import {
   type ReorderQueueRequest,
   type ResumeChatRunRequest,
   type SendChatMessageRequest,
+  type AsyncTaskSnapshot,
+  type BackgroundTaskList,
+  type BackgroundTaskStatus,
   type StartAsyncTaskRequest,
   type StartAsyncTaskResponse,
   type StopDelegationRequest,
@@ -437,6 +440,25 @@ export class AiChatClient implements AiChatApi {
 
   async reauthAsyncTask(id: string, taskId: string): Promise<void> {
     await this.post(chatPaths.reauthAsyncTask(id, taskId), {}, undefined, true);
+  }
+
+  async getAsyncTask(id: string, taskId: string): Promise<AsyncTaskSnapshot> {
+    const response = await this.request(chatPaths.asyncTask(id, taskId));
+    return (await response.json()) as AsyncTaskSnapshot;
+  }
+
+  async listBackgroundTasks(options?: {
+    status?: BackgroundTaskStatus | 'all';
+    limit?: number;
+  }): Promise<BackgroundTaskList> {
+    const query = new URLSearchParams();
+    if (options?.status !== undefined) query.set('status', options.status);
+    if (options?.limit !== undefined) query.set('limit', String(options.limit));
+    const suffix = query.toString();
+    const response = await this.request(
+      `${chatPaths.backgroundTasks()}${suffix ? `?${suffix}` : ''}`,
+    );
+    return (await response.json()) as BackgroundTaskList;
   }
 
   async uploadAttachment(

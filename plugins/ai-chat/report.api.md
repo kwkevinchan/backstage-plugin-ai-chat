@@ -12,8 +12,11 @@ import type { AppendDelegationMessageRequest } from '@kwkevinchan/backstage-plug
 import type { AppendDelegationMessageResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ApproveDelegationStepRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ApproveDelegationStepResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { AsyncTaskSnapshot } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AuthorizeDelegationDraftRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AuthorizeDelegationDraftResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { BackgroundTaskList } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { BackgroundTaskStatus } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { BackstagePlugin } from '@backstage/core-plugin-api';
 import type { ChatAttachment } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatDelegationSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -116,6 +119,7 @@ export interface AiChatApi {
       upToSeq?: number;
     },
   ): Promise<ChatSession>;
+  getAsyncTask?(id: string, taskId: string): Promise<AsyncTaskSnapshot>;
   getExpiredSession(id: string): Promise<ChatExpiredSession>;
   getInputConfig(): Promise<ChatInputConfig>;
   getQueue(id: string): Promise<ChatQueue>;
@@ -132,6 +136,10 @@ export interface AiChatApi {
     request: InsertQueuedMessageRequest,
   ): Promise<ChatItem>;
   listA2ATargets?(): Promise<A2AOAuthTarget[]>;
+  listBackgroundTasks?(options?: {
+    status?: BackgroundTaskStatus | 'all';
+    limit?: number;
+  }): Promise<BackgroundTaskList>;
   listDelegationDrafts?(id: string): Promise<DelegationDraft[]>;
   listDelegations?(id: string): Promise<ChatDelegationSummary[]>;
   listExpiredSessions(options?: {

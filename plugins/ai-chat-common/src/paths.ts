@@ -77,6 +77,7 @@ export const chatPaths = {
     `/sessions/${encodeURIComponent(id)}/async-tasks/${encodeURIComponent(
       taskId,
     )}/reauth`,
+  backgroundTasks: () => '/background-tasks',
   toolsets: () => '/toolsets',
   expiredSessions: () => '/expired-sessions',
   expiredSession: (id: string) => `/expired-sessions/${encodeURIComponent(id)}`,

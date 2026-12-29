@@ -123,6 +123,10 @@ export interface ChatInputConfig {
   pageContext?: {
     routes: ChatPageContextRoute[];
   };
+  /** Present when a source of async tasks is configured (`aiChat.asyncTasks`). */
+  asyncTasks?: {
+    enabled: boolean;
+  };
   /** Whether delegated runs (Temporal delegation workflows) are active on this backend. */
   delegation?: {
     enabled: boolean;
