@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { mockServices } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
 import { parseA2ARuntimeOptions } from './config';
 import { readA2ATargetsFromConfig, registerA2AActions } from './actions';
@@ -149,6 +149,7 @@ describe('registerA2AActions', () => {
         message: 'Deploy v2.1 to staging',
         aiChat: { requestedBy: 'user:default/alice' },
       },
+      credentials: mockCredentials.user('user:default/alice'),
     });
     expect(rpcCalls[0].auth).toBe('Bearer a2a-action-secret-123');
     expect(rpcCalls[0].body.params.configuration.returnImmediately).toBe(true);
@@ -184,6 +185,34 @@ describe('registerA2AActions', () => {
         },
       ],
     });
+  });
+
+  it('refuses an input that names another user or a reserved metadata key', async () => {
+    const fetchImpl = jest.fn();
+    const { registry, registered } = createFakeRegistry();
+    registerA2AActions({
+      actionsRegistry: registry,
+      targets,
+      fetchImpl,
+      dnsLookup: PUBLIC_DNS,
+      logger: mockServices.logger.mock(),
+    });
+    const send = (input: Record<string, unknown>) =>
+      registered.get('a2a:send-message').action({
+        input: { target: 'deploy-bot', message: 'hi', ...input },
+        credentials: mockCredentials.user('user:default/mallory'),
+      });
+
+    await expect(
+      send({ aiChat: { requestedBy: 'user:default/admin' } }),
+    ).rejects.toThrow('aiChat.requestedBy must be the calling user');
+    await expect(
+      send({ metadata: { backstageUserRef: 'user:default/admin' } }),
+    ).rejects.toThrow('reserved');
+    await expect(send({ metadata: { aiChat: {} } })).rejects.toThrow(
+      'reserved',
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('rejects unlisted target ids to prevent arbitrary URL SSRF', async () => {

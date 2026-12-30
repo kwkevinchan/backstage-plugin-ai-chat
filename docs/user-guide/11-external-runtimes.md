@@ -102,7 +102,7 @@ The A2A runtime connects to an A2A Agent with the official `@a2a-js/sdk`. It sup
 
 2. Know what the backend sends. Each Run sends the user message text (plus image `raw` parts when `images: true` is enabled and supported). `metadata` has:
 
-   - `backstageUserRef`: the entity ref of the user. The Backstage token of the user is never forwarded directly (only `oauth2-token-exchange` exchanges the user's IdP token for an audience-scoped downstream token).
+   - `backstageUserRef`: the entity ref of the user. The `a2a:send-message` action takes it from the credentials of the caller; it refuses `metadata` keys that start with `backstage` or `aiChat`, and an `aiChat.requestedBy` other than the caller. The Backstage token of the user is never forwarded directly (only `oauth2-token-exchange` exchanges the user's IdP token for an audience-scoped downstream token).
    - `backstageSessionId`, `backstageAgentId`.
    - `backstageEntityRef`, `backstagePagePath`: only when the Session is bound to an entity, or the request has a page.
    - `backstageEntitySummary`: only in the first message. It has the title and the description of the entity.
