@@ -13,7 +13,7 @@
 ### 路徑和憑證
 
 - 路徑都相對於後端外掛的基底 URL。預設的後端是 `/api/ai-chat`。
-- 每條路由都需要已登入使用者的 Backstage 憑證（identity API 給的使用者 token）。`GET /delegations/oauth/callback` 與 `GET /mcp/oauth/callback` 是例外：身分提供者把瀏覽器導回來時不會帶 Backstage token。一次性的 OAuth `state` 把這次回呼綁到發起它的使用者。
+- 每條路由都需要已登入使用者的 Backstage 憑證（identity API 給的使用者 token）。`GET /delegations/oauth/callback` 與 `GET /mcp/oauth/callback` 是例外：身分提供者把瀏覽器導回來時不會帶 Backstage token。一次性的 OAuth `state` 記著發起流程的使用者。`GET /mcp/oauth/callback` 與 `GET /a2a/oauth/callback` 另外要求該使用者的 Backstage 使用者 cookie，這個 cookie 由開始授權的請求設定。`GET /delegations/oauth/callback` 則核對新 token 的擁有者。
 - 沒有憑證時，Backstage 回 401 `AuthenticationError`。`GET /delegations/oauth/callback` 與 `GET /mcp/oauth/callback` 不套用這條規則。
 - 服務 token 回 403 `NotAllowedError`。
 
@@ -869,7 +869,7 @@
 
 ### `POST /mcp/servers/{serverId}/oauth/start`
 
-為單一使用者與 MCP server 啟動 OAuth 2.1 Authorization Code + PKCE 授權流程。執行探索或套用靜態端點覆寫、驗證 `expectedIssuer` 與 SSRF 防護、儲存單次 256-bit `state`，並回傳授權網址。
+為單一使用者與 MCP server 啟動 OAuth 2.1 Authorization Code + PKCE 授權流程。執行探索或套用靜態端點覆寫、驗證 `expectedIssuer` 與 SSRF 防護、儲存單次 256-bit `state`、設定 Backstage 使用者 cookie，並回傳授權網址。這個請求要帶 cookie（`credentials: 'include'`），因為回呼需要它。
 
 - 誰可以呼叫：任何已登入使用者。
 - 請求本文可省略。有本文時：
@@ -886,11 +886,11 @@
 
 ### `GET /mcp/oauth/callback`
 
-完成 MCP OAuth 2.1 Authorization Code + PKCE 回呼。原子消耗單次 `state`、驗證 RFC 9207 `iss` 與 `expectedIssuer`、交換授權碼並將加密後的 token 綁定 `(user_ref, server_id, issuer)` 寫入資料庫、關閉該使用者的舊連線，然後以 302 導回前端。
+完成 MCP OAuth 2.1 Authorization Code + PKCE 回呼。原子消耗單次 `state`、確認使用者 cookie 屬於發起流程的使用者、驗證 RFC 9207 `iss` 與 `expectedIssuer`、交換授權碼並將加密後的 token 綁定 `(user_ref, server_id, issuer)` 寫入資料庫、關閉該使用者的舊連線，然後以 302 導回前端。
 
-- 誰可以呼叫：授權伺服器導回的瀏覽器，不需要 Backstage 使用者 token。
+- 誰可以呼叫：發起流程的使用者的瀏覽器。不需要 Backstage 使用者 token，但需要開始授權時設定的使用者 cookie。
 - 查詢參數：`state`、`code`、`iss`、`error`（皆為選填）。
-- 回應 302：導回 `redirectAfter`（或 `/`），若有設定 `aiChat.mcp.oauth.frontendReturnBaseUrl` 則加上前綴。驗證或換票失敗時附加 `?mcpAuthError=<code>`（如 `invalid_state`、`issuer_mismatch`、`issuer_missing`、`missing_code`、`token_exchange_failed`）。
+- 回應 302：導回 `redirectAfter`（或 `/`），若有設定 `aiChat.mcp.oauth.frontendReturnBaseUrl` 則加上前綴。驗證或換票失敗時附加 `?mcpAuthError=<code>`（如 `invalid_state`、`user_mismatch`、`issuer_mismatch`、`issuer_missing`、`missing_code`、`token_exchange_failed`）。
 - 錯誤：未啟用 MCP OAuth 時回 404 `NotFoundError`。
 
 ### `DELETE /mcp/servers/{serverId}/oauth`
@@ -932,9 +932,9 @@
 
 ### `GET /a2a/oauth/callback`
 
-完成 A2A OAuth 2.1 Authorization Code + PKCE 回呼。原子消耗單次 `state`、驗證 RFC 9207 `iss` 與 `expectedIssuer`、交換授權碼並將加密後的 token 綁定 `(user_ref, target_id, issuer)` 寫入資料庫，然後以 302 導回前端。
+完成 A2A OAuth 2.1 Authorization Code + PKCE 回呼。原子消耗單次 `state`、確認使用者 cookie 屬於發起流程的使用者、驗證 RFC 9207 `iss` 與 `expectedIssuer`、交換授權碼並將加密後的 token 綁定 `(user_ref, target_id, issuer)` 寫入資料庫，然後以 302 導回前端。
 
-- 誰可以呼叫：授權伺服器導回的瀏覽器，不需要 Backstage 使用者 token。
+- 誰可以呼叫：發起流程的使用者的瀏覽器。不需要 Backstage 使用者 token，但需要開始授權時設定的使用者 cookie。
 - 查詢參數：`state`、`code`、`iss`、`error`（皆為選填）。
 - 回應 302：導回 `redirectAfter`（或 `/`），若有設定 `aiChat.a2a.oauth.frontendReturnBaseUrl` 則加上前綴。成功時附加 `?a2aAuthConnected=<targetId>`（有綁定任務時一併附帶 `&externalTaskId=<id>`），失敗時附加 `?a2aAuthError=<code>`。
 

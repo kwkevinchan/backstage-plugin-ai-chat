@@ -24,6 +24,18 @@ export type RouteHandler = (
   res: Response,
 ) => Promise<void>;
 
+/**
+ * The sign-in of the browser itself, for the redirect back from an identity
+ * provider, which carries no token. A plugin sets it with the user cookie of
+ * Backstage.
+ */
+export type BrowserSignIn = {
+  /** Sets the cookie of the signed-in user on the response. */
+  remember(res: Response): Promise<void>;
+  /** The user of the cookie of the request, or `undefined`. */
+  userRef(req: Request): Promise<string | undefined>;
+};
+
 /** What `createRouter` puts around the handler of a route. */
 export type RouteWrappers = {
   route(handler: RouteHandler): RequestHandler;

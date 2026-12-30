@@ -405,12 +405,15 @@ export class A2AOAuthManager {
     return { authorizationUrl: authUrl.toString() };
   }
 
-  async handleCallback(query: {
-    state?: string;
-    code?: string;
-    iss?: string;
-    error?: string;
-  }): Promise<{ redirectUrl: string }> {
+  async handleCallback(
+    query: {
+      state?: string;
+      code?: string;
+      iss?: string;
+      error?: string;
+    },
+    browserUserRef: string | undefined,
+  ): Promise<{ redirectUrl: string }> {
     const baseUrl = this.deps.oauth.frontendReturnBaseUrl;
     const stateValue = query.state?.trim();
     if (!stateValue) {
@@ -429,6 +432,19 @@ export class A2AOAuthManager {
       return {
         redirectUrl: buildFrontendUrl(baseUrl, '/ai-chat', {
           a2aAuthError: 'invalid_state',
+        }),
+      };
+    }
+
+    // The tokens are stored for the user who started the flow, so only the
+    // browser of that user may finish it.
+    if (browserUserRef !== stateRecord.userRef) {
+      this.deps.logger?.warn(
+        `A2A OAuth callback rejected for target "${stateRecord.targetId}": not the browser of the user who started the sign-in`,
+      );
+      return {
+        redirectUrl: buildFrontendUrl(baseUrl, stateRecord.redirectAfter, {
+          a2aAuthError: 'user_mismatch',
         }),
       };
     }

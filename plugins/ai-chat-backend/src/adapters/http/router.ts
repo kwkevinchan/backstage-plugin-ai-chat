@@ -67,7 +67,7 @@ import { addQueueRoutes } from './routes/queue';
 import { addRunRoutes, addStreamRoute } from './routes/runs';
 import { addSessionRoutes } from './routes/sessions';
 import { addShareRoutes } from './routes/shares';
-import type { RouteHandler } from './routes/types';
+import type { BrowserSignIn, RouteHandler } from './routes/types';
 import {
   dispatchAuth,
   readIdpToken,
@@ -98,6 +98,11 @@ export type RouterOptions = {
     DelegationUseCases;
   /** Optional MCP OAuth 2.1 coordinator for `/mcp/*` endpoints. */
   mcpOAuth?: McpOAuthControllerService;
+  /**
+   * Ties an OAuth callback to the browser that started the sign-in. Without
+   * it every MCP OAuth callback is refused.
+   */
+  browserSignIn?: BrowserSignIn;
   /** The answer of `GET /input-config`. */
   inputConfig: ChatInputConfig;
   logger: Logger;
@@ -194,7 +199,12 @@ export function createRouter(options: RouterOptions): express.Router {
   addQueueRoutes(router, wrappers, queue, runs);
   addStreamRoute(router, wrappers, runs);
   addDelegationRoutes(router, wrappers, delegations);
-  addMcpOAuthRoutes(router, wrappers, mcpOAuthController);
+  addMcpOAuthRoutes(
+    router,
+    wrappers,
+    mcpOAuthController,
+    options.browserSignIn,
+  );
 
   return router;
 }

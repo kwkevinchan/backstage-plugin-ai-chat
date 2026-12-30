@@ -497,8 +497,9 @@ export const aiChatPlugin = createBackendPlugin({
           false;
         const guestUserRef = guestUserRefFromConfig(config);
         // Browser OAuth redirect from the IdP cannot attach a Backstage Bearer
-        // header; security is enforced by the single-use 256-bit PKCE state
-        // bound to the initiating owner and verified on token exchange.
+        // header. Both callbacks check the single-use 256-bit PKCE state. The
+        // delegation callback then checks the owner of the new token; the MCP
+        // callback checks the user cookie that the start of the flow set.
         httpRouter.addAuthPolicy({
           path: '/delegations/oauth/callback',
           allow: 'unauthenticated',
@@ -517,6 +518,22 @@ export const aiChatPlugin = createBackendPlugin({
               ),
             useCases: host.useCases,
             mcpOAuth,
+            browserSignIn: {
+              remember: async res => {
+                await httpAuth.issueUserCookie(res);
+              },
+              userRef: async req => {
+                try {
+                  const credentials = await httpAuth.credentials(req, {
+                    allow: ['user'],
+                    allowLimitedAccess: true,
+                  });
+                  return credentials.principal.userEntityRef;
+                } catch {
+                  return undefined;
+                }
+              },
+            },
             inputConfig: wireInputConfig({
               aiChat,
               models: host.models,

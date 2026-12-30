@@ -807,6 +807,7 @@ describe('AiChatClient', () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
       redirectAfter: '/ai-chat/s1',
     });
+    expect(fetch.mock.calls[1][1].credentials).toBe('include');
   });
 
   it('returns an empty list from listMcpServers on 404 and throws on server errors', async () => {
@@ -859,6 +860,7 @@ describe('AiChatClient', () => {
       redirectAfter: '/ai-chat/s1',
       externalTaskId: 'task-42',
     });
+    expect(fetch.mock.calls[1][1].credentials).toBe('include');
 
     const missing = setup(new Response('Not Found', { status: 404 }));
     expect(await missing.client.listA2ATargets()).toEqual([]);

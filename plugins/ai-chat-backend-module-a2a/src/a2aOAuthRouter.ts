@@ -42,6 +42,22 @@ async function requireUserRef(
   return principal.userEntityRef;
 }
 
+/** The user of the cookie of the browser; the redirect carries no token. */
+async function browserUserRef(
+  httpAuth: HttpAuthService,
+  req: express.Request,
+): Promise<string | undefined> {
+  try {
+    const credentials = await httpAuth.credentials(req, {
+      allow: ['user'],
+      allowLimitedAccess: true,
+    });
+    return credentials.principal.userEntityRef;
+  } catch {
+    return undefined;
+  }
+}
+
 function readOptionalString(value: unknown, field: string): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string') {
@@ -55,7 +71,8 @@ function readOptionalString(value: unknown, field: string): string | undefined {
  * Mounts the per-user A2A OAuth 2.1 HTTP routes under `/api/ai-chat`:
  * - `GET /a2a/targets`
  * - `POST /a2a/targets/:targetId/oauth/start`
- * - `GET /a2a/oauth/callback` (unauthenticated; validated by single-use PKCE state + `iss`)
+ * - `GET /a2a/oauth/callback` (no token; validated by single-use PKCE state,
+ *   `iss` and the user cookie that the start of the flow set)
  * - `DELETE /a2a/targets/:targetId/oauth`
  */
 export function createA2AOAuthRouter(deps: {
@@ -92,6 +109,7 @@ export function createA2AOAuthRouter(deps: {
         body.externalTaskId,
         'externalTaskId',
       );
+      await deps.httpAuth.issueUserCookie(res);
       const result = await deps.manager.startAuthorization(targetId, userRef, {
         ...(redirectAfter ? { redirectAfter } : {}),
         ...(sessionId ? { sessionId } : {}),
@@ -107,12 +125,15 @@ export function createA2AOAuthRouter(deps: {
     try {
       const query = req.query as Record<string, unknown>;
       const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
-      const result = await deps.manager.handleCallback({
-        state: str(query.state),
-        code: str(query.code),
-        iss: str(query.iss),
-        error: str(query.error),
-      });
+      const result = await deps.manager.handleCallback(
+        {
+          state: str(query.state),
+          code: str(query.code),
+          iss: str(query.iss),
+          error: str(query.error),
+        },
+        await browserUserRef(deps.httpAuth, req),
+      );
       res.redirect(302, result.redirectUrl);
     } catch (error) {
       next(error);

@@ -17,13 +17,14 @@
 import type { Router } from 'express';
 import type { McpOAuthController } from '../controllers/mcpOAuth';
 import { toHttpError } from '../errorMapping';
-import type { RouteWrappers } from './types';
+import type { BrowserSignIn, RouteWrappers } from './types';
 
 /** Personal MCP OAuth 2.1 server status, authorization start, callback, and disconnect routes. */
 export function addMcpOAuthRoutes(
   router: Router,
   { route }: RouteWrappers,
   mcpOAuth: McpOAuthController,
+  browser?: BrowserSignIn,
 ): void {
   router.get(
     '/mcp/servers',
@@ -35,18 +36,22 @@ export function addMcpOAuthRoutes(
   router.post(
     '/mcp/servers/:serverId/oauth/start',
     route(async (user, req, res) => {
+      await browser?.remember(res);
       res.json(await mcpOAuth.startOAuth(user, req.params.serverId, req.body));
     }),
   );
 
   router.get('/mcp/oauth/callback', async (req, res) => {
     try {
-      const result = await mcpOAuth.completeCallback({
-        state: req.query.state,
-        code: req.query.code,
-        iss: req.query.iss,
-        error: req.query.error,
-      });
+      const result = await mcpOAuth.completeCallback(
+        {
+          state: req.query.state,
+          code: req.query.code,
+          iss: req.query.iss,
+          error: req.query.error,
+        },
+        await browser?.userRef(req),
+      );
       res.redirect(302, result.redirectUrl);
     } catch (error) {
       throw toHttpError(error);

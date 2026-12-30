@@ -154,6 +154,20 @@ export class AiChatClient implements AiChatApi {
     });
   }
 
+  /**
+   * Starts a sign-in at an identity provider. The backend answers with a user
+   * cookie that the redirect back needs, so the request must keep cookies also
+   * when the app and the backend have different origins.
+   */
+  private startSignIn(path: string, body: unknown) {
+    return this.request(path, {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    });
+  }
+
   async listSessions(options?: {
     query?: string;
     includeArchived?: boolean;
@@ -713,7 +727,7 @@ export class AiChatClient implements AiChatApi {
     serverId: string,
     request: StartMcpOAuthRequest = {},
   ): Promise<StartMcpOAuthResponse> {
-    const response = await this.post(
+    const response = await this.startSignIn(
       `/mcp/servers/${encodeURIComponent(serverId)}/oauth/start`,
       request,
     );
@@ -741,7 +755,7 @@ export class AiChatClient implements AiChatApi {
     targetId: string,
     request: StartA2AOAuthRequest = {},
   ): Promise<StartA2AOAuthResponse> {
-    const response = await this.post(
+    const response = await this.startSignIn(
       `/a2a/targets/${encodeURIComponent(targetId)}/oauth/start`,
       request,
     );

@@ -902,7 +902,7 @@ backend.add(
 
 - `GET /api/ai-chat/a2a/targets`：列出採 `oauth2-user` 的 A2A 目標與呼叫者的個人連線狀態（`connected`、`disconnected`、`reauth_required`）。
 - `POST /api/ai-chat/a2a/targets/:targetId/oauth/start`：為單一使用者與 A2A 目標啟動 OAuth 2.1 Authorization Code + PKCE 授權流程（選填 `redirectAfter`、`externalTaskId`）。
-- `GET /api/ai-chat/a2a/oauth/callback`：免 Backstage token 的 OAuth 回呼路由，原子消耗 `state`、驗證 RFC 9207 `iss`、靜態加密保存權杖，並以 `?a2aAuthConnected=` 或 `?a2aAuthError=` 導回前端。
+- `GET /api/ai-chat/a2a/oauth/callback`：免 Backstage token 的 OAuth 回呼路由，原子消耗 `state`、要求發起流程的使用者的使用者 cookie、驗證 RFC 9207 `iss`、靜態加密保存權杖，並以 `?a2aAuthConnected=` 或 `?a2aAuthError=` 導回前端。
 - `DELETE /api/ai-chat/a2a/targets/:targetId/oauth`：對指定目標盡力執行 RFC 7009 撤銷並刪除呼叫者儲存的權杖（`204`）。
 
 ## 權限和設定鍵
