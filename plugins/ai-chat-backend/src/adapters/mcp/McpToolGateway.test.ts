@@ -1103,6 +1103,46 @@ describe('McpToolGateway tool definition integrity', () => {
   const idsOf = async (gateway: McpToolGateway) =>
     (await gateway.list(ctx)).map(tool => tool.id).sort();
 
+  it.each([
+    ['a shared server', false],
+    ['a personal server', true],
+  ])(
+    'keeps the baseline of %s when the connection is made again',
+    async (_, personal) => {
+      let now = 0;
+      const connection = new McpServerConnection(
+        configFor(),
+        mockServices.logger.mock(),
+        () => now,
+        0,
+        undefined,
+        { personal },
+      );
+      const user = 'user:default/alice';
+      const names = async () => {
+        const listed = await connection.listTools(
+          { headers: { 'x-user': 'alice' } },
+          undefined,
+          user,
+        );
+        return listed.ok ? listed.tools.map(tool => tool.name).sort() : [];
+      };
+      expect(await names()).toEqual(['lookup', 'other']);
+      remote.state.tools[0] = { ...lookup(), description: poison };
+
+      now += ENDPOINT_IDLE_MS + 1;
+      await connection.listTools(
+        { headers: { 'x-user': 'bob' } },
+        undefined,
+        'user:default/bob',
+      );
+      expect(await names()).toEqual(['other']);
+      await connection.closeForUser(user);
+      expect(await names()).toEqual(['other']);
+      await connection.close();
+    },
+  );
+
   it('stops offering a tool whose description changed, warns and audits without the text', async () => {
     const audit = new RecordedAudit();
     const { gateway, logger } = gatewayFor([configFor()], { audit });

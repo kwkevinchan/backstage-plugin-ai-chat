@@ -129,7 +129,7 @@ Code: `plugins/ai-chat-backend/src/adapters/tools/untrustedBoundary.ts#wrapUntru
   - Tools absent from `toolHashes` are not offered to the model.
   - `onToolChange` has no effect in either case.
 - When `toolHashes` is unset:
-  - The backend records the first definition seen in the process and logs its hash.
+  - The backend records the first definition seen in the process and logs its hash. The record stays when the connection is closed and opened again. A personal server has one record for each user, for up to 1000 users.
   - On later changes, `onToolChange` decides: `block` (default) hides the tool; `warn` accepts the new definition.
   - After a restart, the backend baselines from the newly seen definition.
 - Every change writes an `mcp-tool-change` audit event containing only hashes, never tool content.

@@ -75,6 +75,21 @@ const DESCRIPTIONS: Record<McpToolIntegrityKind, string> = {
 };
 
 /**
+ * What one MCP server has served so far: the first definition of each tool and
+ * the problems already reported. It outlives a connection, so that a new
+ * connection does not take a changed definition for the first one.
+ */
+export type McpToolHistory = {
+  baseline: Map<string, string>;
+  reported: Map<string, string>;
+};
+
+/** A history that has seen nothing yet. */
+export function emptyMcpToolHistory(): McpToolHistory {
+  return { baseline: new Map(), reported: new Map() };
+}
+
+/**
  * Compares the tool definitions one connection serves with what it served
  * before, and with the hashes the administrator pinned (Tool Poisoning and
  * rug pull defence).
@@ -90,8 +105,6 @@ const DESCRIPTIONS: Record<McpToolIntegrityKind, string> = {
  *   schema do not.
  */
 export class McpToolIntegrity {
-  private readonly baseline = new Map<string, string>();
-  private readonly reported = new Map<string, string>();
   private offered = new Set<string>();
 
   constructor(
@@ -103,6 +116,8 @@ export class McpToolIntegrity {
     private readonly report: (event: McpToolIntegrityEvent) => void,
     /** False for a tool the allow and deny lists never offer. Skipped. */
     private readonly relevant: (name: string) => boolean,
+    /** Shared by the connections that must agree on the baseline. */
+    private readonly history: McpToolHistory = emptyMcpToolHistory(),
   ) {}
 
   /** The tools that may be offered. Replaces the answer of `allows`. */
@@ -150,9 +165,9 @@ export class McpToolIntegrity {
       }
       return true;
     }
-    const known = this.baseline.get(tool.name);
+    const known = this.history.baseline.get(tool.name);
     if (known === undefined) {
-      this.baseline.set(tool.name, hash);
+      this.history.baseline.set(tool.name, hash);
       this.logger.info(
         `MCP server ${this.server.id} tool ${tool.name} definition sha256:${hash}`,
       );
@@ -160,7 +175,7 @@ export class McpToolIntegrity {
     }
     if (known === hash) return true;
     if (this.server.onToolChange === 'warn') {
-      this.baseline.set(tool.name, hash);
+      this.history.baseline.set(tool.name, hash);
       this.say(tool.name, hash, {
         kind: 'changed',
         decision: 'accepted',
@@ -182,8 +197,8 @@ export class McpToolIntegrity {
     detail: Pick<McpToolIntegrityEvent, 'kind' | 'decision' | 'expected'>,
   ): void {
     const key = `${detail.kind}:${detail.decision}:${hash}`;
-    if (this.reported.get(toolName) === key) return;
-    this.reported.set(toolName, key);
+    if (this.history.reported.get(toolName) === key) return;
+    this.history.reported.set(toolName, key);
     const text = DESCRIPTIONS[detail.kind];
     this.logger.warn(
       `MCP server ${this.server.id} tool ${toolName} ${text}; ${
