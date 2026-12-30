@@ -188,7 +188,7 @@ Content-Security-Policy: img-src 'self' data:
 - IPv6 位址不能是 `::`、`::1`、IPv4-mapped 位址（套用 IPv4 的規則）、`fc00::/7`、`fe80::/10`、`ff00::/8`。
 - 主機名稱查 DNS 後，每一個位址都要通過檢查。
 - 重新導向由後端自己處理，預設最多 3 次。每一次都重新檢查 URL。
-- 認證標頭只送給第一個 URL 的 origin。重新導向到別的 origin 時不送。
+- 認證標頭，以及請求裡的 `Authorization`、`Cookie`、`Proxy-Authorization`、`X-API-Key` 標頭，只送給第一個 URL 的 origin。重新導向到別的 origin 時拿掉。會把請求本文送到別的 origin 的重新導向直接失敗。
 - `allowPrivateNetwork: true` 時，跳過主機和位址的檢查。協定和帳號密碼的檢查仍然有效。
 
 使用這些檢查的地方：

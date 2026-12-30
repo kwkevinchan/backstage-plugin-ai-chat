@@ -192,7 +192,7 @@ Add an image host to the list only when the portal needs it.
 - IPv6 addresses must not be `::`, `::1`, IPv4-mapped addresses (checked against IPv4 rules), `fc00::/7`, `fe80::/10`, or `ff00::/8`.
 - Every resolved DNS address for a hostname must pass the check.
 - Redirects are followed manually up to 3 hops by default, re-checking every target URL.
-- Auth headers are sent only to the initial URL's origin and dropped on cross-origin redirects.
+- Auth headers, and the `Authorization`, `Cookie`, `Proxy-Authorization` and `X-API-Key` headers of the request, are sent only to the initial URL's origin and dropped on cross-origin redirects. A redirect that would send a request body to another origin fails.
 - `allowPrivateNetwork: true` skips host and address checks; scheme and credential checks still apply.
 
 Where these checks apply:
