@@ -19,6 +19,35 @@ import type { Knex } from 'knex';
 export const TABLE = 'ai_chat_knowledge_chunks';
 
 /**
+ * The schema that holds the `pgvector` extension, as a quoted identifier, or
+ * `undefined` when the extension is not installed. That schema does not have to
+ * be on the `search_path` of the connection (for example with
+ * `backend.database.pluginDivisionMode: schema`), so every `pgvector` type,
+ * function and operator is written with it.
+ */
+export async function findPgVectorSchema(
+  db: Knex,
+): Promise<string | undefined> {
+  const res = await db.raw(
+    `SELECT n.nspname
+     FROM pg_extension e
+     JOIN pg_namespace n ON n.oid = e.extnamespace
+     WHERE e.extname = 'vector'`,
+  );
+  const name = res.rows?.[0]?.nspname;
+  return typeof name === 'string' ? `"${name.replace(/"/g, '""')}"` : undefined;
+}
+
+/** Like {@link findPgVectorSchema}, but fails when the extension is missing. */
+export async function requirePgVectorSchema(db: Knex): Promise<string> {
+  const schema = await findPgVectorSchema(db);
+  if (!schema) {
+    throw new Error('The PostgreSQL pgvector extension is not installed.');
+  }
+  return schema;
+}
+
+/**
  * Returns `true` when the `pgvector` extension is installed in the current
  * database and the `embedding` column exists on `ai_chat_knowledge_chunks`.
  *
@@ -77,10 +106,8 @@ export async function ensurePgVectorSchema(
     );
   }
 
-  const extRes = await db.raw(
-    "SELECT 1 FROM pg_extension WHERE extname = 'vector'",
-  );
-  if (!extRes.rows || extRes.rows.length === 0) {
+  let vectorSchema = await findPgVectorSchema(db);
+  if (!vectorSchema) {
     try {
       await db.raw('CREATE EXTENSION IF NOT EXISTS vector');
     } catch (err) {
@@ -90,6 +117,7 @@ export async function ensurePgVectorSchema(
         )}). Ask a database administrator to run \`CREATE EXTENSION IF NOT EXISTS vector\`, or omit aiChat.knowledge.embedding to run in full-text-only mode.`,
       );
     }
+    vectorSchema = await requirePgVectorSchema(db);
   }
 
   const colRes = await db.raw(
@@ -107,11 +135,11 @@ export async function ensurePgVectorSchema(
 
   if (!colRes.rows || colRes.rows.length === 0) {
     await db.raw(
-      `ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS embedding vector(${dimensions})`,
+      `ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS embedding ${vectorSchema}.vector(${dimensions})`,
     );
   } else {
     const colType = String(colRes.rows[0]?.col_type ?? '');
-    const dimMatch = colType.match(/^vector\((\d+)\)$/);
+    const dimMatch = colType.match(/(?:^|\.)vector\((\d+)\)$/);
     if (dimMatch && Number(dimMatch[1]) !== dimensions) {
       throw new Error(
         `Existing ${TABLE}.embedding column has type ${colType}, which does not match configured aiChat.knowledge.embedding.dimensions=${dimensions}. Alter or drop the column and re-index to change dimensions.`,

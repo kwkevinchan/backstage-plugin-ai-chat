@@ -41,7 +41,7 @@ import {
   formatPgVector,
 } from '../../domain/searchTokens';
 import { paginateSection } from '../../domain/sectionPage';
-import { TABLE } from './pgVectorSchema';
+import { requirePgVectorSchema, TABLE } from './pgVectorSchema';
 
 /**
  * Migration history table dedicated to the knowledge module so it never
@@ -173,6 +173,7 @@ export class PgKnowledgeStore implements KnowledgeStore {
   private readonly embeddingClient?: EmbeddingClient;
   private readonly embeddingSources?: readonly KnowledgeSourceType[];
   private readonly logger?: Pick<LoggerService, 'warn'>;
+  private quotedVectorSchema?: string;
 
   constructor(options: PgKnowledgeStoreOptions) {
     assertPostgresDatabase(options.db);
@@ -185,6 +186,11 @@ export class PgKnowledgeStore implements KnowledgeStore {
     this.embeddingClient = options.embeddingClient;
     this.embeddingSources = options.embeddingSources;
     this.logger = options.logger;
+  }
+
+  private async vectorSchema(): Promise<string> {
+    this.quotedVectorSchema ??= await requirePgVectorSchema(this.db);
+    return this.quotedVectorSchema;
   }
 
   async index(chunks: readonly KnowledgeChunk[]): Promise<void> {
@@ -215,6 +221,11 @@ export class PgKnowledgeStore implements KnowledgeStore {
 
     const docRefs = Array.from(new Set(chunks.map(c => c.docRef)));
     const now = new Date().toISOString();
+    // Looked up outside the transaction so it never waits for a second
+    // connection while one is held.
+    const vectorSchema = vectors.some(Boolean)
+      ? await this.vectorSchema()
+      : undefined;
 
     await this.db.transaction(async trx => {
       await trx(TABLE).whereIn('doc_ref', docRefs).delete();
@@ -245,7 +256,9 @@ export class PgKnowledgeStore implements KnowledgeStore {
         };
 
         if (vec) {
-          row.embedding = trx.raw('?::vector', [formatPgVector(vec)]);
+          row.embedding = trx.raw(`?::${vectorSchema}.vector`, [
+            formatPgVector(vec),
+          ]);
         }
 
         await trx(TABLE).insert(row);
@@ -277,7 +290,8 @@ export class PgKnowledgeStore implements KnowledgeStore {
     // sync re-indexes them while still tracking the docRef for deletion.
     // Documents of a source without vectors are always ready.
     const { dimensions } = this.embeddingClient;
-    const hasVector = 'embedding IS NOT NULL AND vector_dims(embedding) = ?';
+    const vectorSchema = await this.vectorSchema();
+    const hasVector = `embedding IS NOT NULL AND ${vectorSchema}.vector_dims(embedding) = ?`;
     const embeddingsReady = this.embeddingSources
       ? this.db.raw(
           `BOOL_AND(NOT (source_type = ANY(?::text[])) OR (${hasVector})) AS embeddings_ready`,
@@ -379,20 +393,21 @@ export class PgKnowledgeStore implements KnowledgeStore {
     vectorLiteral: string,
     filter: KnowledgeSearchFilter | undefined,
   ): Promise<ScoredChunk[]> {
+    const vectorSchema = await this.vectorSchema();
+    const distance = `embedding OPERATOR(${vectorSchema}.<=>) ?::${vectorSchema}.vector`;
     const qb = this.db(TABLE)
       .select<ChunkRow[]>(
         ...SELECT_COLUMNS,
-        this.db.raw(
-          '(1 - (embedding <=> ?::vector))::double precision AS score',
-          [vectorLiteral],
-        ),
+        this.db.raw(`(1 - (${distance}))::double precision AS score`, [
+          vectorLiteral,
+        ]),
       )
       .whereNotNull('embedding');
 
     applyKnowledgeFilters(qb, filter);
 
     const rows: ChunkRow[] = await qb
-      .orderByRaw('embedding <=> ?::vector ASC', [vectorLiteral])
+      .orderByRaw(`${distance} ASC`, [vectorLiteral])
       .orderBy('id', 'asc')
       .limit(this.topN);
     return rows.map(rowToScoredChunk);

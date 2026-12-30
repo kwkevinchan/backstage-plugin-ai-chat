@@ -77,11 +77,15 @@ export function formatVectorLiteral(vector: readonly number[]): string {
   return `[${vector.join(',')}]`;
 }
 
-/** The columns that depend on the content of a memory. */
+/**
+ * The columns that depend on the content of a memory. `vectorSchema` is the
+ * quoted schema of the `pgvector` extension, needed to write an embedding.
+ */
 export function contentColumns(
   db: Knex,
   content: string,
   embedding?: readonly number[] | null,
+  vectorSchema?: string,
 ) {
   const searchTokens = buildMemorySearchTokens(content);
   return {
@@ -93,7 +97,10 @@ export function contentColumns(
           embedding:
             embedding === null
               ? null
-              : db.raw('?::vector', [formatVectorLiteral(embedding)]),
+              : db.raw(
+                  vectorSchema ? `?::${vectorSchema}.vector` : '?::vector',
+                  [formatVectorLiteral(embedding)],
+                ),
         }
       : {}),
   };

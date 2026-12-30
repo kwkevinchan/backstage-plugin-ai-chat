@@ -18,14 +18,20 @@ import { mockServices } from '@backstage/backend-test-utils';
 import type { Knex } from 'knex';
 import { ensureMemoryPgVectorSchema } from './pgMemoryVectorSchema';
 
-/** A database with the extension installed and no embedding column yet. */
-function fakeDb() {
+/**
+ * A database with the extension installed in `schema`. `columnType` is the type
+ * of an existing embedding column; without it the table has no column yet.
+ */
+function fakeDb({ schema = 'public', columnType = '' } = {}) {
   const statements: string[] = [];
-  let hasColumn = false;
+  let hasColumn = Boolean(columnType);
   const db = {
     raw: async (sql: string) => {
       statements.push(sql);
-      if (sql.includes('pg_extension')) return { rows: [{}] };
+      if (sql.includes('pg_extension')) return { rows: [{ nspname: schema }] };
+      if (sql.includes('format_type') && columnType) {
+        return { rows: [{ col_type: columnType }] };
+      }
       if (sql.includes('ADD COLUMN')) hasColumn = true;
       if (sql.includes('information_schema.columns')) {
         return { rows: hasColumn ? [{}] : [] };
@@ -34,7 +40,7 @@ function fakeDb() {
     },
   } as unknown as Knex;
   const hnsw = () => statements.filter(sql => sql.includes('USING hnsw'));
-  return { db, hnsw };
+  return { db, hnsw, statements };
 }
 
 describe('ensureMemoryPgVectorSchema', () => {
@@ -52,5 +58,24 @@ describe('ensureMemoryPgVectorSchema', () => {
     ).resolves.toBeUndefined();
     expect(hnsw()).toHaveLength(0);
     expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('3072'));
+  });
+
+  it('writes the type and the operator class with the schema of pgvector', async () => {
+    const { db, statements } = fakeDb({ schema: 'extensions' });
+    await ensureMemoryPgVectorSchema(db, 1024);
+    expect(statements).toContainEqual(
+      expect.stringContaining('embedding "extensions".vector(1024)'),
+    );
+    expect(statements).toContainEqual(
+      expect.stringContaining('embedding "extensions".vector_cosine_ops'),
+    );
+  });
+
+  it('checks the dimensions of a column type that names its schema', async () => {
+    const { db } = fakeDb({ columnType: 'public.vector(1024)' });
+    await expect(ensureMemoryPgVectorSchema(db, 1024)).resolves.toBeUndefined();
+    await expect(ensureMemoryPgVectorSchema(db, 1536)).rejects.toThrow(
+      /does not match configured/,
+    );
   });
 });

@@ -73,6 +73,7 @@ import {
   type MemoryRow,
 } from './memoryRow';
 import { applyOrganizationChanges } from './pgMemoryOrganization';
+import { requirePgVectorSchema } from './pgMemoryVectorSchema';
 
 /**
  * Migration history table dedicated to the memory module so it never collides
@@ -160,6 +161,7 @@ export class PgMemoryStore implements MemoryStore {
   private readonly embeddingClient?: MemoryEmbeddingClient;
   private readonly vectorMinSimilarity: number;
   private readonly logger?: Pick<LoggerService, 'warn' | 'debug'>;
+  private quotedVectorSchema?: string;
 
   constructor(options: PgMemoryStoreOptions) {
     assertPostgresMemoryDatabase(options.db);
@@ -177,6 +179,11 @@ export class PgMemoryStore implements MemoryStore {
     this.vectorMinSimilarity =
       options.vectorMinSimilarity ?? DEFAULT_VECTOR_MIN_SIMILARITY;
     this.logger = options.logger;
+  }
+
+  private async vectorSchema(): Promise<string> {
+    this.quotedVectorSchema ??= await requirePgVectorSchema(this.db);
+    return this.quotedVectorSchema;
   }
 
   private async embedBestEffort(
@@ -218,6 +225,9 @@ export class PgMemoryStore implements MemoryStore {
     // Compute optional embedding outside the per-user advisory lock so network
     // latency never holds database locks.
     const embedding = await this.embedBestEffort(content);
+    // Looked up outside the transaction so it never waits for a second
+    // connection while one is held.
+    const vectorSchema = embedding ? await this.vectorSchema() : undefined;
     const now = this.clock.now();
 
     return this.db.transaction(async trx => {
@@ -261,7 +271,7 @@ export class PgMemoryStore implements MemoryStore {
         await trx(TABLE)
           .where({ user_ref: user, id: existingId })
           .update({
-            ...contentColumns(trx, content, embedding),
+            ...contentColumns(trx, content, embedding, vectorSchema),
             source,
             kind,
             pinned,
@@ -297,7 +307,7 @@ export class PgMemoryStore implements MemoryStore {
       await trx(TABLE).insert({
         id,
         user_ref: user,
-        ...contentColumns(trx, content, embedding),
+        ...contentColumns(trx, content, embedding, vectorSchema),
         source: input.source,
         kind,
         pinned,
@@ -346,6 +356,7 @@ export class PgMemoryStore implements MemoryStore {
       nextContentInput !== undefined
         ? await this.embedBestEffort(nextContentInput)
         : undefined;
+    const vectorSchema = embedding ? await this.vectorSchema() : undefined;
 
     const now = this.clock.now();
     return this.db.transaction(async trx => {
@@ -364,7 +375,7 @@ export class PgMemoryStore implements MemoryStore {
         last_used_at: now,
         expires_at: expiryOf(kind, now, this.shortTermTtlDays) ?? null,
         ...(nextContentInput !== undefined
-          ? contentColumns(trx, nextContentInput, embedding)
+          ? contentColumns(trx, nextContentInput, embedding, vectorSchema)
           : {}),
       };
 
@@ -466,18 +477,20 @@ export class PgMemoryStore implements MemoryStore {
       if (queryVector) {
         try {
           const vecLiteral = formatVectorLiteral(queryVector);
+          const vectorSchema = await this.vectorSchema();
+          const distance = `embedding OPERATOR(${vectorSchema}.<=>) ?::${vectorSchema}.vector`;
           const vecQb = this.db<MemoryRow>(TABLE)
             .select(
               '*',
               this.db.raw(
-                '(1 - (embedding <=> ?::vector))::double precision AS similarity',
+                `(1 - (${distance}))::double precision AS similarity`,
                 [vecLiteral],
               ),
             )
             .where('user_ref', user)
             .whereNotNull('embedding')
             .andWhere(notExpired(now))
-            .whereRaw('(1 - (embedding <=> ?::vector)) >= ?', [
+            .whereRaw(`(1 - (${distance})) >= ?`, [
               vecLiteral,
               this.vectorMinSimilarity,
             ]);
@@ -490,7 +503,7 @@ export class PgMemoryStore implements MemoryStore {
           }
 
           vectorRows = (await vecQb
-            .orderByRaw('embedding <=> ?::vector ASC', [vecLiteral])
+            .orderByRaw(`${distance} ASC`, [vecLiteral])
             .orderBy('id', 'asc')
             .limit(candidateLimit)) as VectorRow[];
         } catch (err) {
@@ -689,9 +702,20 @@ export class PgMemoryStore implements MemoryStore {
       }
     }
 
+    const vectorSchema = [...(embeddingsByIndex?.values() ?? [])].some(Boolean)
+      ? await this.vectorSchema()
+      : undefined;
+
     const now = this.clock.now();
     return this.db.transaction(trx =>
-      applyOrganizationChanges(trx, user, changes, now, embeddingsByIndex),
+      applyOrganizationChanges(
+        trx,
+        user,
+        changes,
+        now,
+        embeddingsByIndex,
+        vectorSchema,
+      ),
     );
   }
 }
