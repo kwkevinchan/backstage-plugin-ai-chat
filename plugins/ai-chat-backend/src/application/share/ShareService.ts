@@ -215,6 +215,7 @@ export class ShareService {
       hours?: number;
     } & ShareChange,
   ): Promise<ShareView> {
+    assertNotDelegated(input.principal);
     const { sessions, shares, items, audit, clock, live } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
@@ -275,7 +276,6 @@ export class ShareService {
     sessionId: string;
     shareId: string;
   }): Promise<void> {
-    assertNotDelegated(input.principal);
     assertNotDelegated(input.principal);
     const { sessions, shares, audit } = this.deps;
     const session = await sessions.get(input.sessionId);

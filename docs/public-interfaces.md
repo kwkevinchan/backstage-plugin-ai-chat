@@ -27,7 +27,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 139     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 172     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 92      |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 93      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 9       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 31      |
@@ -513,6 +513,7 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `SafeExternalUrlOptions`             | type      | Options for URL safety checks                                                                               |
 | `SafeExternalFetchOptions`           | type      | Options for `safeExternalFetch`                                                                             |
 | `DnsLookupFn`                        | type      | DNS lookup function used by `assertSafeExternalUrl`                                                         |
+| `isDelegatedRequest`                 | function  | Whether a verified user request comes with a delegated credential, which must not change anything           |
 | `isBlockedIpAddress`                 | function  | Whether an IP address is loopback, private, link-local, or reserved                                         |
 | `urlForLog`                          | function  | Strips credentials, query, and fragment from a URL before logging                                           |
 | `sanitizeErrorForLog`                | function  | Masks secrets and Bearer tokens in errors before logging                                                    |

@@ -143,6 +143,10 @@ export const aiChatA2AModule = createBackendModule({
             createA2AOAuthRouter({
               httpAuth,
               manager: oauthManager,
+              requireOwnershipClaim:
+                config.getOptionalBoolean(
+                  'auth.omitIdentityTokenOwnershipClaim',
+                ) === false,
             }),
           );
         }

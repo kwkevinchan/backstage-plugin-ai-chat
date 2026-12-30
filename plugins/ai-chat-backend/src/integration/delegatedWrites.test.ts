@@ -99,4 +99,17 @@ describe('the routes for a delegated credential', () => {
     ).rejects.toMatchObject({ code: 'DELEGATED_APPROVAL_FORBIDDEN' });
     expect(world.actions.count('demo:write')).toBe(0);
   });
+
+  it('refuses a change of a share in the use case too', async () => {
+    const b = backend([]);
+
+    await expect(
+      b.useCases.updateShare.execute({
+        principal: { ...(await principal(JANE)), delegated: true },
+        sessionId: 's1',
+        shareId: 'x',
+        includeToolOutputs: true,
+      }),
+    ).rejects.toMatchObject({ code: 'DELEGATED_APPROVAL_FORBIDDEN' });
+  });
 });

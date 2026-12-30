@@ -21,10 +21,18 @@ import {
   InputError,
   NotAllowedError,
 } from '@backstage/errors';
+import { isDelegatedRequest } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { assertValidTargetId, type A2AOAuthManager } from './A2AOAuthManager';
 
+type A2AOAuthRouterDeps = {
+  httpAuth: HttpAuthService;
+  manager: A2AOAuthManager;
+  /** True when `auth.omitIdentityTokenOwnershipClaim` is explicitly false. */
+  requireOwnershipClaim?: boolean;
+};
+
 async function requireUserRef(
-  httpAuth: HttpAuthService,
+  { httpAuth, requireOwnershipClaim }: A2AOAuthRouterDeps,
   req: express.Request,
 ): Promise<string> {
   const credentials = await httpAuth.credentials(req, {
@@ -37,6 +45,18 @@ async function requireUserRef(
   if (principal.type !== 'user' || !principal.userEntityRef) {
     throw new NotAllowedError(
       'A2A OAuth routes require signed-in user credentials',
+    );
+  }
+  // A delegated credential reads only, as on the routes of the plugin.
+  if (
+    req.method !== 'GET' &&
+    isDelegatedRequest(req, credentials, { requireOwnershipClaim })
+  ) {
+    throw Object.assign(
+      new NotAllowedError(
+        'Delegated credentials cannot change data, confirm plans or approve actions',
+      ),
+      { name: 'DelegatedApprovalForbidden', statusCode: 403 },
     );
   }
   return principal.userEntityRef;
@@ -75,16 +95,13 @@ function readOptionalString(value: unknown, field: string): string | undefined {
  *   `iss` and the user cookie that the start of the flow set)
  * - `DELETE /a2a/targets/:targetId/oauth`
  */
-export function createA2AOAuthRouter(deps: {
-  httpAuth: HttpAuthService;
-  manager: A2AOAuthManager;
-}): express.Router {
+export function createA2AOAuthRouter(deps: A2AOAuthRouterDeps): express.Router {
   const router = express.Router();
   router.use('/a2a', express.json({ limit: '16kb' }));
 
   router.get('/a2a/targets', async (req, res, next) => {
     try {
-      const userRef = await requireUserRef(deps.httpAuth, req);
+      const userRef = await requireUserRef(deps, req);
       const targets = await deps.manager.listTargets(userRef);
       res.status(200).json({ targets });
     } catch (error) {
@@ -94,7 +111,7 @@ export function createA2AOAuthRouter(deps: {
 
   router.post('/a2a/targets/:targetId/oauth/start', async (req, res, next) => {
     try {
-      const userRef = await requireUserRef(deps.httpAuth, req);
+      const userRef = await requireUserRef(deps, req);
       const targetId = assertValidTargetId(req.params.targetId);
       const body =
         req.body && typeof req.body === 'object' && !Array.isArray(req.body)
@@ -142,7 +159,7 @@ export function createA2AOAuthRouter(deps: {
 
   router.delete('/a2a/targets/:targetId/oauth', async (req, res, next) => {
     try {
-      const userRef = await requireUserRef(deps.httpAuth, req);
+      const userRef = await requireUserRef(deps, req);
       const targetId = assertValidTargetId(req.params.targetId);
       await deps.manager.disconnect(targetId, userRef);
       res.status(204).end();
