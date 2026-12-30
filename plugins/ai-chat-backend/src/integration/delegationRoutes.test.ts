@@ -197,9 +197,15 @@ describe('aiChatPlugin Temporal delegation HTTP routes', () => {
           `/api/ai-chat/sessions/${sessionId}/delegations/del-http-1/approve-step`,
         )
         .set('Authorization', alice)
-        .send({ stepId: 'step-1', decision: 'approve', reason: 'ok' })
+        .send({
+          stepId: 'step-1',
+          decision: 'approve',
+          reason: 'ok',
+          inputHash: 'hash-1',
+        })
         .expect(200);
       expect(wf.approvals).toHaveLength(1);
+      expect(wf.approvals[0]).toMatchObject({ inputHash: 'hash-1' });
 
       // Archiving while delegation is running must also fail with 409 DelegationAlreadyActive.
       wf.statuses.set('delegation-del-http-1', {

@@ -31,6 +31,7 @@ export const approveDelegationStepBody =
       stepId: id,
       decision: z.enum(['approve', 'reject']),
       reason: noNulString(1000, { trim: true }).optional(),
+      inputHash: noNulString(128, { min: 1 }).optional(),
     }),
   );
 

@@ -224,11 +224,12 @@ export function useBackgroundTasks(options: {
     decideStep: (item, decision) =>
       act(item, async () => {
         if (item.kind !== 'delegation') return;
-        const stepId = item.delegation.waitingForApproval?.stepId;
+        const { stepId, inputHash } = item.delegation.waitingForApproval ?? {};
         if (!stepId) return;
         await api.approveDelegationStep?.(item.sessionId, item.id, {
           stepId,
           decision,
+          ...(inputHash ? { inputHash } : {}),
         });
       }),
     stop: item =>

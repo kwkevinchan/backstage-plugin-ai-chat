@@ -377,6 +377,7 @@ export class TemporalDelegationClient implements DelegationWorkflowClient {
     decision: 'approve' | 'reject';
     reason?: string;
     decidedBy?: string;
+    inputHash?: string;
   }): Promise<{
     accepted: true;
     stepId: string;
@@ -392,6 +393,7 @@ export class TemporalDelegationClient implements DelegationWorkflowClient {
             decision: params.decision,
             ...(params.reason ? { reason: params.reason } : {}),
             ...(params.decidedBy ? { decidedBy: params.decidedBy } : {}),
+            ...(params.inputHash ? { inputHash: params.inputHash } : {}),
           },
         ],
       });

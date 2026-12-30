@@ -87,6 +87,9 @@ describe('DelegationsPanel', () => {
               title: 'Run canary workflow',
               entityRef: 'temporalworkflow:default/deploy-canary',
               dod: 'Canary healthy',
+              input: { repo: 'octo/demo' },
+              inputHash: 'hash-1',
+              selfAdded: true,
               requestedAt: '2026-06-15T10:01:00.000Z',
               expiresAt: '2026-06-16T10:01:00.000Z',
             },
@@ -128,10 +131,20 @@ describe('DelegationsPanel', () => {
       'd-waiting',
       'step-2',
       'approve',
+      'hash-1',
+    );
+    expect(screen.getByText(/"repo": "octo\/demo"/)).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Added by the agent after you confirmed the plan',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Reject step' }));
-    expect(onApproveStep).toHaveBeenCalledWith('d-waiting', 'step-2', 'reject');
+    expect(onApproveStep).toHaveBeenCalledWith(
+      'd-waiting',
+      'step-2',
+      'reject',
+      'hash-1',
+    );
 
     const input = screen.getByLabelText(
       'Send follow-up to delegation d-waiting',

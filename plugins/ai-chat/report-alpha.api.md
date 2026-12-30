@@ -172,6 +172,7 @@ export const aiChatTranslationRef: TranslationRef<
     readonly 'delegationProposal.noPlan': 'No delegation plan was created';
     readonly 'delegationProposal.noPlanMissing': 'No delegation plan was created — more information needed';
     readonly 'delegations.stepWaits': 'Step awaiting approval: {{title}}';
+    readonly 'delegations.addedByAgent': 'Added by the agent after you confirmed the plan';
     readonly 'delegations.authorizationFailed': 'Delegation authorization failed: {{error}}';
     readonly 'delegations.childWaits': 'Child workflow awaiting approval';
     readonly 'delegations.childWaitsNamed': 'Child workflow awaiting approval: {{name}}';

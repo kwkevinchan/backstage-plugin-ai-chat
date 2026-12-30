@@ -121,6 +121,12 @@ export interface DelegationPendingApproval {
   title: string;
   entityRef?: string;
   dod?: string;
+  /** Input of a workflow step, with secrets redacted. */
+  input?: unknown;
+  /** Hash of the input of a workflow step, sent back with the decision. */
+  inputHash?: string;
+  /** True when the step was added after the plan was confirmed. */
+  selfAdded?: boolean;
   requestedAt: string;
   expiresAt: string;
 }
@@ -222,6 +228,8 @@ export interface ApproveDelegationStepRequest {
   stepId: string;
   decision: 'approve' | 'reject';
   reason?: string;
+  /** `inputHash` of the pending approval that was shown. */
+  inputHash?: string;
 }
 
 /** Response of `POST /sessions/:id/delegations/:delegationId/approve-step`. @public */

@@ -111,9 +111,19 @@ describe('toPublicSummary step progress', () => {
       waitingForApproval: {
         stepId: 'step-2',
         title: 'Deploy',
+        input: { env: 'prod' },
+        inputHash: 'hash-1',
+        selfAdded: true,
         requestedAt: Date.parse(NOW),
         expiresAt: Date.parse(NOW),
       },
+    });
+    expect(
+      toPublicSummary(record, snapshot, plan).waitingForApproval,
+    ).toMatchObject({
+      input: { env: 'prod' },
+      inputHash: 'hash-1',
+      selfAdded: true,
     });
     expect(states(snapshot)).toEqual([
       'completed',

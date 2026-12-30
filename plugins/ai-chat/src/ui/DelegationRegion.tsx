@@ -55,8 +55,8 @@ export function DelegationRegion({
         workflowUiBaseUrl={workflowUiBaseUrl}
         busyDelegationId={busyDelegationId}
         error={drafts.length === 0 ? error : undefined}
-        onApproveStep={(id, stepId, decision) =>
-          void delegation.approveStep(id, stepId, decision)
+        onApproveStep={(id, stepId, decision, inputHash) =>
+          void delegation.approveStep(id, stepId, decision, inputHash)
         }
         onAppendMessage={(id, msg) => delegation.appendMessage(id, msg)}
         onStop={id => void delegation.stopDelegation(id)}

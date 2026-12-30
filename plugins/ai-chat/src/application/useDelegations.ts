@@ -295,12 +295,14 @@ export function useDelegations(options: {
       delegationId: string,
       stepId: string,
       decision: 'approve' | 'reject',
+      inputHash?: string,
     ) => {
       if (!api.approveDelegationStep) return;
       await runAction(setBusyDelegationId, delegationId, async () => {
         await api.approveDelegationStep!(sessionId, delegationId, {
           stepId,
           decision,
+          ...(inputHash ? { inputHash } : {}),
         });
         await refresh();
       });

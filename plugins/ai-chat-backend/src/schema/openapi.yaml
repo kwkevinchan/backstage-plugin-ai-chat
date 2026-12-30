@@ -1737,6 +1737,14 @@ components:
           type: string
         dod:
           type: string
+        input:
+          description: Input of a workflow step, with secrets redacted. Any JSON value.
+        inputHash:
+          type: string
+          description: Send it back with the decision.
+        selfAdded:
+          type: boolean
+          description: True when the step was added after the plan was confirmed.
         requestedAt:
           type: string
           format: date-time
@@ -3515,6 +3523,11 @@ paths:
                 reason:
                   type: string
                   maxLength: 1000
+                inputHash:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  description: inputHash of the pending approval that was shown.
               required: [stepId, decision]
       responses:
         '200':

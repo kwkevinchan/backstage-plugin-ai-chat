@@ -202,6 +202,7 @@ export const aiChatTranslationRef = createTranslationRef({
       noPlanMissing: 'No delegation plan was created — more information needed',
     },
     delegations: {
+      addedByAgent: 'Added by the agent after you confirmed the plan',
       authorizationFailed: 'Delegation authorization failed: {{error}}',
       childWaits: 'Child workflow awaiting approval',
       childWaitsNamed: 'Child workflow awaiting approval: {{name}}',

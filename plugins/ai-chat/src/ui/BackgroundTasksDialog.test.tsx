@@ -88,6 +88,9 @@ const items: BackgroundTaskItem[] = [
         stepId: 'b',
         title: 'Restart the pod',
         dod: 'Pod is ready',
+        input: { pod: 'web-1' },
+        inputHash: 'hash-1',
+        selfAdded: true,
         requestedAt: at,
         expiresAt: at,
       },
@@ -261,7 +264,12 @@ describe('BackgroundTasksDialog', () => {
     expect(api.approveDelegationStep).toHaveBeenCalledWith('s-9', 'del-wait', {
       stepId: 'b',
       decision: 'approve',
+      inputHash: 'hash-1',
     });
+    expect(row('del-wait').getByRole('note')).toHaveTextContent(
+      'Added by the agent after you confirmed the plan',
+    );
+    expect(row('del-wait').getByText(/"pod": "web-1"/)).toBeInTheDocument();
     await userEvent.click(row('del-1').getByRole('button', { name: 'Stop' }));
     expect(api.stopDelegation).toHaveBeenCalledWith('s-9', 'del-1');
     await userEvent.click(

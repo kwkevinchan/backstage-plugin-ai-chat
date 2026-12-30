@@ -26,6 +26,7 @@ import { textOf, type UiText } from '../domain/uiText';
 import { delegationEndText } from '../domain/delegationEnd';
 import { formatBudgetLimit } from './formatBudgetLimit';
 import { formatTime } from './formatTime';
+import { ApprovalInput } from './ApprovalInput';
 import { cx } from './styles';
 
 export interface DelegationsPanelProps {
@@ -37,6 +38,7 @@ export interface DelegationsPanelProps {
     delegationId: string,
     stepId: string,
     decision: 'approve' | 'reject',
+    inputHash?: string,
   ): void;
   onAppendMessage?(delegationId: string, message: string): Promise<void> | void;
   onStop(delegationId: string): void;
@@ -347,6 +349,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                       DoD: {item.waitingForApproval.dod}
                     </div>
                   )}
+                  <ApprovalInput approval={item.waitingForApproval} />
                   <div className={cx('delegation-card-expiry')}>
                     Expires {formatTime(item.waitingForApproval.expiresAt)}
                   </div>
@@ -361,6 +364,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                             item.id,
                             item.waitingForApproval!.stepId,
                             'reject',
+                            item.waitingForApproval!.inputHash,
                           )
                         }
                       >
@@ -375,6 +379,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                             item.id,
                             item.waitingForApproval!.stepId,
                             'approve',
+                            item.waitingForApproval!.inputHash,
                           )
                         }
                       >
