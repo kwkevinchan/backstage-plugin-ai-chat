@@ -16,7 +16,7 @@
 
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { TestDatabases } from '@backstage/backend-test-utils';
-import type { Knex } from 'knex';
+import knexFactory, { type Knex } from 'knex';
 import type { EmbeddingClient } from '../../application/ports';
 import { MemoryKnowledgeStore } from '../inMemory/MemoryKnowledgeStore';
 import {
@@ -675,6 +675,75 @@ if (POSTGRES_URL) {
         await db.destroy();
       },
     };
+  });
+
+  describe('PgKnowledgeStore with pgvector outside the search_path', () => {
+    it('creates the column, writes embeddings and searches them', async () => {
+      const admin: Knex = await pgVectorDbs.init('POSTGRES_18');
+      try {
+        await admin.raw('CREATE EXTENSION IF NOT EXISTS vector');
+      } catch {
+        await admin.destroy();
+        return; // Skip if PG server lacks pgvector.
+      }
+      await admin.raw('CREATE SCHEMA "ai-chat"');
+      // What `backend.database.pluginDivisionMode: schema` sets up.
+      const db = knexFactory({
+        client: admin.client.config.client,
+        connection: admin.client.config.connection,
+        searchPath: ['ai-chat'],
+      });
+      try {
+        await db.migrate.latest({
+          directory: resolvePackagePath(
+            '@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge',
+            'migrations',
+          ),
+          tableName: KNOWLEDGE_MIGRATIONS_TABLE,
+        });
+
+        await ensurePgVectorSchema(db, 3);
+        await ensurePgVectorSchema(db, 3);
+        await expect(ensurePgVectorSchema(db, 5)).rejects.toThrow(
+          /does not match configured/i,
+        );
+
+        const store = new PgKnowledgeStore({
+          db,
+          embeddingClient: makeDeterministicEmbeddingClient(
+            { Canary: [1, 0, 0], rollout: [1, 0, 0] },
+            [0, 1, 0],
+          ),
+        });
+        await store.index(
+          ['Canary', 'Billing'].map(title => ({
+            id: `catalog:component:default/${title}#root#0`,
+            docRef: `catalog:component:default/${title}`,
+            entityRef: `component:default/${title}`,
+            sourceType: 'catalog' as const,
+            title,
+            sectionId: 'root',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: title,
+            content: `${title} guide`,
+            parentContent: `${title} guide`,
+            contentHash: `hash-${title}`,
+          })),
+        );
+
+        const hashes = await store.getDocumentHashes();
+        expect(hashes.get('catalog:component:default/Canary')).toBe(
+          'hash-Canary',
+        );
+        // No word of the query is in a document: only the vectors match.
+        const results = await store.search('rollout');
+        expect(results[0]?.title).toBe('Canary');
+      } finally {
+        await db.destroy();
+        await admin.destroy();
+      }
+    });
   });
 
   describe('PgKnowledgeStore pgvector schema & backfill', () => {

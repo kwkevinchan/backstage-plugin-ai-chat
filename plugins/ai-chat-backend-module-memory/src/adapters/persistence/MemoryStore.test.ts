@@ -16,7 +16,7 @@
 
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { TestDatabases } from '@backstage/backend-test-utils';
-import type { Knex } from 'knex';
+import knexFactory, { type Knex } from 'knex';
 import { LlmMemoryOrganizer } from '../../application/organizeMemories';
 import { MemoryMemoryStore } from '../inMemory/MemoryMemoryStore';
 import { addDays, computeMemoryRevision } from '../../domain/memory';
@@ -26,6 +26,7 @@ import {
   PgMemoryStore,
   assertPostgresMemoryDatabase,
 } from './PgMemoryStore';
+import { ensureMemoryPgVectorSchema } from './pgMemoryVectorSchema';
 
 class FakeClock implements MemoryClock {
   private current: Date;
@@ -963,6 +964,67 @@ if (POSTGRES_URL) {
         await db.destroy();
       },
     };
+  });
+
+  describe('PgMemoryStore with pgvector outside the search_path', () => {
+    it('creates the column and the HNSW index, writes embeddings and searches them', async () => {
+      const user = 'user:default/alice';
+      const admin: Knex = await databases.init('POSTGRES_18');
+      try {
+        await admin.raw('CREATE EXTENSION IF NOT EXISTS vector');
+      } catch {
+        await admin.destroy();
+        return; // Skip if PG server lacks pgvector.
+      }
+      await admin.raw('CREATE SCHEMA "ai-chat"');
+      // What `backend.database.pluginDivisionMode: schema` sets up.
+      const db = knexFactory({
+        client: admin.client.config.client,
+        connection: admin.client.config.connection,
+        searchPath: ['ai-chat'],
+      });
+      try {
+        await db.migrate.latest({
+          directory: resolvePackagePath(
+            '@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory',
+            'migrations',
+          ),
+          tableName: MEMORY_MIGRATIONS_TABLE,
+        });
+
+        await ensureMemoryPgVectorSchema(db, 3);
+        await ensureMemoryPgVectorSchema(db, 3);
+        await expect(ensureMemoryPgVectorSchema(db, 5)).rejects.toThrow(
+          /does not match configured/i,
+        );
+        const indexes = await db.raw(
+          "SELECT 1 FROM pg_indexes WHERE schemaname = 'ai-chat' AND indexname = 'ai_chat_user_memories_embedding_hnsw_idx'",
+        );
+        expect(indexes.rows).toHaveLength(1);
+
+        const store = new PgMemoryStore({
+          db,
+          embeddingClient: {
+            dimensions: 3,
+            embed: async texts =>
+              texts.map(text =>
+                /k8s|orchestrator/i.test(text) ? [1, 0, 0] : [0, 1, 0],
+              ),
+          },
+        });
+        await store.upsert(user, {
+          id: 'semantic-k8s',
+          content: 'Manages production k8s clusters',
+          source: 'stated',
+        });
+        // No word of the query is in the memory: only the vectors match.
+        const results = await store.search(user, 'orchestrator');
+        expect(results.map(m => m.id)).toEqual(['semantic-k8s']);
+      } finally {
+        await db.destroy();
+        await admin.destroy();
+      }
+    });
   });
 
   describe('PgMemoryStore FOR UPDATE row-locking guarantees', () => {

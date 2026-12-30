@@ -39,6 +39,7 @@ export async function applyOrganizationChanges(
   changes: readonly OrganizeChangeInput[],
   now: Date,
   embeddingsByIndex?: ReadonlyMap<number, readonly number[] | null>,
+  vectorSchema?: string,
 ): Promise<ApplyOrganizationResult> {
   const allIds = Array.from(
     new Set(changes.flatMap(c => c.sources.map(s => s.id))),
@@ -89,7 +90,7 @@ export async function applyOrganizationChanges(
       await trx(TABLE)
         .where({ user_ref: user, id: keeperId })
         .update({
-          ...contentColumns(trx, merged.content, nextEmbedding),
+          ...contentColumns(trx, merged.content, nextEmbedding, vectorSchema),
           source: merged.source,
           kind: merged.kind,
           pinned: merged.pinned,
@@ -102,7 +103,9 @@ export async function applyOrganizationChanges(
       const targetId = change.sources[0].id;
       await trx(TABLE)
         .where({ user_ref: user, id: targetId })
-        .update(contentColumns(trx, change.content, nextEmbedding));
+        .update(
+          contentColumns(trx, change.content, nextEmbedding, vectorSchema),
+        );
     } else {
       const targetId = change.sources[0].id;
       await trx(TABLE).where({ user_ref: user, id: targetId }).delete();

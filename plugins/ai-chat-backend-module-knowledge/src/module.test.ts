@@ -63,7 +63,7 @@ function emptyPostgres(): Knex {
         : () => query,
   });
   const raw = () => {
-    const result = Promise.resolve({ rows: [{}] });
+    const result = Promise.resolve({ rows: [{ nspname: 'public' }] });
     return Object.assign(result, { as: () => result });
   };
   return Object.assign(() => query, {
