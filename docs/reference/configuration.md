@@ -647,6 +647,9 @@ aiChat:
       # Only include AiResource Skills whose spec.lifecycle matches one of these values.
       # Default: unset (no lifecycle filter).
       lifecycle: [production]
+      # URL prefixes that skill files may be read from besides the repository of the entity file.
+      # Default: unset (only that repository).
+      allowedUrls: [https://github.com/acme/skills/]
       # Seconds to cache SKILL.md contents fetched via UrlReader. 0 disables caching. Integer 0–86400. Default: 300.
       cacheTtlSeconds: 300
 ```
