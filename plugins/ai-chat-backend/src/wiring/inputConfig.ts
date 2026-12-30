@@ -71,7 +71,15 @@ export function wireInputConfig(deps: {
           ]
         : [],
     ),
-    memories: { enabled: extensions.hasContextProvider('personal-memory') },
+    memories: {
+      // The memory module registers the first two; `personal-memory` is the
+      // single provider of its earlier versions.
+      enabled: [
+        'personal-memory-core',
+        'personal-memory-recall',
+        'personal-memory',
+      ].some(id => extensions.hasContextProvider(id)),
+    },
     sharing: { signedInUsers: aiChat.sharing.signedInUsers.enabled },
     ...(sources.length > 0 && { asyncTasks: { enabled: true } }),
     ...(deps.delegationActive && {

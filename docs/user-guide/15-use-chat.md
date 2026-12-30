@@ -205,7 +205,7 @@ Pinning or archiving counts as a change and restarts the retention period from t
 
 ### Follow background tasks
 
-The **Background tasks** button is at the bottom of the Session list, in the top bar when the list is collapsed, and in the bar of the floating panel. It is shown when delegation or async tasks are configured, or when you already have a task.
+The **Background tasks** button is above the Session list, in the same row as **Personal memories**, in the top bar when the list is collapsed, and in the bar of the floating panel. It is shown when delegation or async tasks are configured, or when you already have a task.
 
 1. The badge counts your tasks that are running or waiting. It has a stronger color when one waits for your confirmation or approval.
 2. Select the button. The view lists the plans, delegations and async tasks of all your Sessions. What waits for you comes first.

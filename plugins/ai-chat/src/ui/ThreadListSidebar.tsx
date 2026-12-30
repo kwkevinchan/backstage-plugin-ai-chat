@@ -94,12 +94,12 @@ export interface ThreadListSidebarProps {
   onCollapse?(): void;
   /** Called after selecting any conversation (active, archived, expired, or New chat). */
   onSelectConversation?(): void;
-  /** When provided, renders a Personal memories button in the sidebar footer. */
+  /** When provided, renders a Personal memories button above the lists. */
   memories?: {
     count: number;
     onOpen(): void;
   };
-  /** When provided, renders a Background tasks button in the sidebar footer. */
+  /** When provided, renders a Background tasks button above the lists. */
   backgroundTasks?: {
     counts?: BackgroundTaskCounts;
     onOpen(): void;
@@ -191,6 +191,46 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
         ) : (
           newChatButton
         )}
+        {(memories || backgroundTasks) && (
+          <div className={cx('chat-sidebar-actions')}>
+            {backgroundTasks && (
+              <button
+                type="button"
+                className={cx('chat-sidebar-memory-btn')}
+                onClick={() => {
+                  onClearError();
+                  backgroundTasks.onOpen();
+                  onSelectConversation?.();
+                }}
+              >
+                <span className={cx('chat-sidebar-memory-btn-label')}>
+                  <RiTaskLine size="1em" aria-hidden="true" />
+                  <span>Background tasks</span>
+                </span>
+                <BackgroundTasksBadge counts={backgroundTasks.counts} />
+              </button>
+            )}
+            {memories && (
+              <button
+                type="button"
+                className={cx('chat-sidebar-memory-btn')}
+                onClick={() => {
+                  onClearError();
+                  memories.onOpen();
+                  onSelectConversation?.();
+                }}
+              >
+                <span className={cx('chat-sidebar-memory-btn-label')}>
+                  <RiBrainLine size="1em" aria-hidden="true" />
+                  <span>Personal memories</span>
+                </span>
+                <span className={cx('chat-sidebar-memory-count')}>
+                  {memories.count}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
         {tabs && (
           <div
             className={cx('chat-sidebar-tabs')}
@@ -229,17 +269,19 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
                 {textOf(t, expired.error)}
               </div>
             )}
-            <ExpiredSessionList
-              items={expired.items}
-              openId={expired.openId}
-              onOpen={id => {
-                expired.onOpen(id);
-                onSelectConversation?.();
-              }}
-            />
-            {expired.hasMore && expired.onLoadMore && (
-              <LoadMore onLoadMore={expired.onLoadMore} />
-            )}
+            <div className={cx('chat-sidebar-body')}>
+              <ExpiredSessionList
+                items={expired.items}
+                openId={expired.openId}
+                onOpen={id => {
+                  expired.onOpen(id);
+                  onSelectConversation?.();
+                }}
+              />
+              {expired.hasMore && expired.onLoadMore && (
+                <LoadMore onLoadMore={expired.onLoadMore} />
+              )}
+            </div>
           </>
         ) : (
           <>
@@ -274,62 +316,24 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
                 {textOf(t, errorText)}
               </div>
             )}
-            <ThreadListPrimitive.Root className={cx('chat-sidebar-list')}>
-              <ThreadListPrimitive.Items
-                components={{ ThreadListItem: ThreadListItemRow }}
-              />
-              {showArchived && archivedCount > 0 && (
-                <>
-                  <div className={cx('chat-sidebar-section')}>Archived</div>
-                  <ThreadListPrimitive.Items
-                    archived
-                    components={{ ThreadListItem: ThreadListItemRow }}
-                  />
-                </>
-              )}
-            </ThreadListPrimitive.Root>
-            {hasMore && onLoadMore && <LoadMore onLoadMore={onLoadMore} />}
+            <div className={cx('chat-sidebar-body')}>
+              <ThreadListPrimitive.Root className={cx('chat-sidebar-list')}>
+                <ThreadListPrimitive.Items
+                  components={{ ThreadListItem: ThreadListItemRow }}
+                />
+                {showArchived && archivedCount > 0 && (
+                  <>
+                    <div className={cx('chat-sidebar-section')}>Archived</div>
+                    <ThreadListPrimitive.Items
+                      archived
+                      components={{ ThreadListItem: ThreadListItemRow }}
+                    />
+                  </>
+                )}
+              </ThreadListPrimitive.Root>
+              {hasMore && onLoadMore && <LoadMore onLoadMore={onLoadMore} />}
+            </div>
           </>
-        )}
-        {(memories || backgroundTasks) && (
-          <div className={cx('chat-sidebar-footer')}>
-            {backgroundTasks && (
-              <button
-                type="button"
-                className={cx('chat-sidebar-memory-btn')}
-                onClick={() => {
-                  onClearError();
-                  backgroundTasks.onOpen();
-                  onSelectConversation?.();
-                }}
-              >
-                <span className={cx('chat-sidebar-memory-btn-label')}>
-                  <RiTaskLine size="1em" aria-hidden="true" />
-                  <span>Background tasks</span>
-                </span>
-                <BackgroundTasksBadge counts={backgroundTasks.counts} />
-              </button>
-            )}
-            {memories && (
-              <button
-                type="button"
-                className={cx('chat-sidebar-memory-btn')}
-                onClick={() => {
-                  onClearError();
-                  memories.onOpen();
-                  onSelectConversation?.();
-                }}
-              >
-                <span className={cx('chat-sidebar-memory-btn-label')}>
-                  <RiBrainLine size="1em" aria-hidden="true" />
-                  <span>Personal memories</span>
-                </span>
-                <span className={cx('chat-sidebar-memory-count')}>
-                  {memories.count}
-                </span>
-              </button>
-            )}
-          </div>
         )}
       </nav>
       {confirm && (
