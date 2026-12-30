@@ -156,6 +156,9 @@ export interface DelegationPendingApprovalSnapshot {
   title: string;
   entityRef?: string;
   dod?: string;
+  input?: unknown;
+  inputHash?: string;
+  selfAdded?: boolean;
   requestedAt: number;
   expiresAt: number;
 }
@@ -300,6 +303,7 @@ export interface DelegationWorkflowClient {
     decision: 'approve' | 'reject';
     reason?: string;
     decidedBy?: string;
+    inputHash?: string;
   }): Promise<{
     accepted: true;
     stepId: string;

@@ -164,6 +164,7 @@ export class DelegationsController {
       stepId: parsed.stepId,
       decision: parsed.decision,
       ...(parsed.reason !== undefined && { reason: parsed.reason }),
+      ...(parsed.inputHash !== undefined && { inputHash: parsed.inputHash }),
       principal,
     });
   }

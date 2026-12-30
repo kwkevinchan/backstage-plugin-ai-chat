@@ -141,6 +141,7 @@ const messages = {
   'delegationProposal.noPlanMissing': '沒有建立委派計畫 — 還需要更多資訊',
   'delegations.authorizationFailed': '委派授權失敗：{{error}}',
   'delegations.childWaits': '子 workflow 正在等待核准',
+  'delegations.addedByAgent': '這一步是 agent 在你確認計畫之後加的',
   'delegations.childWaitsNamed': '子 workflow 正在等待核准：{{name}}',
   'delegations.draftsReadError': '無法載入委派草稿：{{error}}',
   'delegations.followUpHint': '輸入後續指示…',

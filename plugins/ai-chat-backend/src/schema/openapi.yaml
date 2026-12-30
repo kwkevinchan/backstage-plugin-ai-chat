@@ -3515,6 +3515,11 @@ paths:
                 reason:
                   type: string
                   maxLength: 1000
+                inputHash:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  description: inputHash of the pending approval that was shown.
               required: [stepId, decision]
       responses:
         '200':

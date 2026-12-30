@@ -34,6 +34,7 @@ export type ApproveStepInput = OnDelegation & {
   stepId: string;
   decision: 'approve' | 'reject';
   reason?: string;
+  inputHash?: string;
 };
 
 /**
@@ -73,6 +74,7 @@ export async function approveStep(
       stepId: input.stepId,
       decision: input.decision,
       ...(input.reason ? { reason: input.reason } : {}),
+      ...(input.inputHash ? { inputHash: input.inputHash } : {}),
       decidedBy: input.principal.userRef,
     });
   } catch (error) {

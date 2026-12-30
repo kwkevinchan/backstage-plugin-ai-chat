@@ -152,6 +152,13 @@ export function toPublicSummary(
             ...(live.waitingForApproval.dod
               ? { dod: live.waitingForApproval.dod }
               : {}),
+            ...(live.waitingForApproval.input !== undefined
+              ? { input: live.waitingForApproval.input }
+              : {}),
+            ...(live.waitingForApproval.inputHash
+              ? { inputHash: live.waitingForApproval.inputHash }
+              : {}),
+            ...(live.waitingForApproval.selfAdded ? { selfAdded: true } : {}),
             requestedAt: new Date(
               live.waitingForApproval.requestedAt,
             ).toISOString(),

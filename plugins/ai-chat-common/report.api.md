@@ -41,6 +41,7 @@ export interface AppendDelegationMessageResponse {
 export interface ApproveDelegationStepRequest {
   // (undocumented)
   decision: 'approve' | 'reject';
+  inputHash?: string;
   // (undocumented)
   reason?: string;
   // (undocumented)
@@ -1208,8 +1209,11 @@ export interface DelegationPendingApproval {
   entityRef?: string;
   // (undocumented)
   expiresAt: string;
+  input?: unknown;
+  inputHash?: string;
   // (undocumented)
   requestedAt: string;
+  selfAdded?: boolean;
   // (undocumented)
   stepId: string;
   // (undocumented)

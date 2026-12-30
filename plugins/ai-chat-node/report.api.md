@@ -295,7 +295,13 @@ export interface DelegationPendingApprovalSnapshot {
   // (undocumented)
   expiresAt: number;
   // (undocumented)
+  input?: unknown;
+  // (undocumented)
+  inputHash?: string;
+  // (undocumented)
   requestedAt: number;
+  // (undocumented)
+  selfAdded?: boolean;
   // (undocumented)
   stepId: string;
   // (undocumented)
@@ -383,6 +389,7 @@ export interface DelegationWorkflowClient {
     decision: 'approve' | 'reject';
     reason?: string;
     decidedBy?: string;
+    inputHash?: string;
   }): Promise<{
     accepted: true;
     stepId: string;

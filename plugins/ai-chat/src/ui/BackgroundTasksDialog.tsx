@@ -39,6 +39,7 @@ import { textOf } from '../domain/uiText';
 import { buildWorkflowUiUrl, ChildApprovalNotice } from './DelegationsPanel';
 import { formatDuration, formatTime } from './formatTime';
 import { isUnhandledEscape } from './overlays';
+import { ApprovalInput } from './ApprovalInput';
 import { cx } from './styles';
 
 const STATUS_LABELS: Record<BackgroundTaskStatus, string> = {
@@ -173,6 +174,7 @@ function Actions({
           {approval.dod && (
             <div className={cx('delegation-step-dod')}>DoD: {approval.dod}</div>
           )}
+          <ApprovalInput approval={approval} />
           <div className={cx('delegation-card-expiry')}>
             Expires {formatTime(approval.expiresAt)}
           </div>
