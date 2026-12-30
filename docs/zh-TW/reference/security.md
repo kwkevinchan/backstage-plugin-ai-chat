@@ -163,6 +163,18 @@
 
 程式：`packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`、`packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`、`packages/ai-chat-harness/src/domain/modelInput/segments.ts#toSegments`、`plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`、`plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`、`plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`。
 
+## 瀏覽器端渲染
+
+模型和工具給的 Markdown，渲染時不處理原始 HTML，也不顯示圖片。`mermaid` 區塊只有在原始碼不會載入外部資源時才畫出來：含圖片節點、會載入檔案的標籤、CSS 網址、`init` 指令、frontmatter，或能拼出上述內容的跳脫字元時，只顯示程式碼。標籤用 SVG 文字呈現，圖也不能改 Mermaid 的樣式設定。
+
+第二道防線是保留能阻止頁面載入外站圖片的 Content Security Policy。Backstage 後端預設送出 `img-src 'self' data:`（`backend.csp`）。App 由 nginx、CDN 或其他伺服器提供時，要在那邊送出同樣的標頭：
+
+```
+Content-Security-Policy: img-src 'self' data:
+```
+
+入口網站需要時，才把圖片主機加進清單。
+
 ## SSRF
 
 **防止：** 外部執行環境（A2A、workflow webhook、Dify）的設定或回應讓後端連到內部網路。

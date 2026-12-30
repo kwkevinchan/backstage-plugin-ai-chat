@@ -167,6 +167,18 @@ Code: `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#containsCre
 
 Code: `packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`, `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`, `packages/ai-chat-harness/src/domain/modelInput/segments.ts#toSegments`, `plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`, `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`, `plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`.
 
+## Rendering in the Browser
+
+Markdown from the model or a tool is rendered without raw HTML and without images. A `mermaid` block is drawn only when its source cannot load an outside resource: source with an image shape, a tag that loads a file, a CSS URL, an `init` directive, frontmatter, or an escape that could spell one of these is shown as code. Labels are SVG text, and a diagram cannot change the style settings of Mermaid.
+
+Keep a Content Security Policy that stops the page from loading images from other sites, as a second line of defense. The Backstage backend sends `img-src 'self' data:` by default (`backend.csp`). When nginx, a CDN or another server serves the app, send the same header from there:
+
+```
+Content-Security-Policy: img-src 'self' data:
+```
+
+Add an image host to the list only when the portal needs it.
+
 ## SSRF
 
 **Prevents:** External runtime (A2A, workflow webhook, Dify) configuration or responses making the backend connect to internal networks.
