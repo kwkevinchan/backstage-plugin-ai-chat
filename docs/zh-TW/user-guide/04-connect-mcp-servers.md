@@ -145,6 +145,7 @@
    - 若使用 Keycloak 26.8.2（預設未啟用 RFC 8707 `resource` indicators），請在 `scopes` 填入附掛 Audience Mapper 的 Keycloak Client Scope；Docker／K8s split-horizon 環境可額外設定 `authorizationUrl` 與 `tokenUrl`，同時鎖定 `expectedIssuer`。
    - Discovery、token、registration 與 revocation 網址預設強制 HTTPS 並封鎖私網位址（`allowHttp: false`、`allowPrivateNetwork: false`），僅在受信任的內網或本機開發環境開啟。
    - 只要後端設定了至少一個 OAuth MCP server，聊天工具列就會顯示 **MCP accounts** 面板，呈現各 server 狀態（`Not connected`、`Connected`、`Reconnect required`）與 **Connect**／**Reconnect**／**Disconnect** 操作；授權返回後會自動重整對話工具清單，授權失敗（`?mcpAuthError=`）會顯示可關閉的警示橫幅。若後端沒有 OAuth MCP 設定，前端畫面維持零變動。
+   - 授權必須在發起它的瀏覽器完成：開始授權的請求會設定 Backstage 使用者 cookie，回呼時核對。`redirectUri` 的主機要和後端相同。App 和後端不同 origin 時，`backend.cors.credentials` 要是 `true`（Backstage 預設值）。A2A agent 的個人授權也一樣。
 
 9. 重新啟動後端，確認連線。連不上時，記錄會出現 `MCP server <id> could not connect: <原因>`。靜態 server 依需要連線；OAuth server 採嚴格 fail-closed，不會在沒有使用者權杖時預連。第一次有人列出工具（例如開啟對話）時，記錄印出每個工具的雜湊行（見步驟 5）。
 
@@ -206,6 +207,7 @@
 | 後端啟動失敗，訊息是 `aiChat.mcpServers.<id> must not set headers on a stdio server`                                    | stdio server 不能設 `headers`。改用 `env`                                                                                                                                                        |
 | 後端啟動失敗，提示缺少或無效的 `aiChat.mcp.oauth.encryptionKey`                                                         | 至少一個 server 設為 `auth.mode: oauth`，但缺少 32 位元組加密金鑰。請透過環境變數提供 32 位元組 base64 或 64 字元 hex 金鑰                                                                       |
 | 畫面警示 `MCP authorization failed issuer verification`（`?mcpAuthError=issuer_mismatch`）                              | discovery metadata 或回呼 `iss` 與 `expectedIssuer` 不符。請確認 `expectedIssuer` 與授權伺服器實際回傳的 issuer 字串完全一致                                                                     |
+| 畫面警示 `MCP 授權失敗（user_mismatch）`                                                                                | 回呼沒有帶到發起者的使用者 cookie。請在同一個瀏覽器重新連接，並檢查 `redirectUri` 與 `backend.cors.credentials`                                                                                  |
 | MCP 帳號狀態顯示 `Reconnect required`                                                                                   | 使用者的 refresh token 已失效或遭撤銷。請在 **MCP accounts** 面板點選 **Reconnect** 重新授權                                                                                                     |
 | 記錄有 `MCP server <id> could not connect: ...`                                                                         | 連不上 server。檢查 `url`、網路、`headers` 的憑證。指令啟動的 server，原因若是 `ENOENT`，表示 `command` 找不到                                                                                   |
 | 記錄有 `MCP server <id> did not accept Streamable HTTP; trying SSE`                                                     | server 不支援 Streamable HTTP，後端改用 SSE。如果接著連線成功，這是正常的                                                                                                                        |

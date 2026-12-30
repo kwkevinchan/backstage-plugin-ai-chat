@@ -465,11 +465,14 @@ describe('McpOAuthManager & KnexMcpOAuthStore', () => {
     expect(state.length).toBeGreaterThanOrEqual(40);
 
     // Complete callback with RFC 9207 iss matching expectedIssuer.
-    const cb = await manager.completeCallback({
-      state,
-      code: 'code-alice',
-      iss: env.baseUrl,
-    });
+    const cb = await manager.completeCallback(
+      {
+        state,
+        code: 'code-alice',
+        iss: env.baseUrl,
+      },
+      'user:default/alice',
+    );
     expect(cb.redirectUrl).toBe(
       'https://backstage.example.com/ai-chat/session-1',
     );
@@ -483,11 +486,14 @@ describe('McpOAuthManager & KnexMcpOAuthStore', () => {
     expect(rawRow.issuer).toBe(env.baseUrl);
 
     // Single-use state replay is rejected.
-    const replay = await manager.completeCallback({
-      state,
-      code: 'code-alice',
-      iss: env.baseUrl,
-    });
+    const replay = await manager.completeCallback(
+      {
+        state,
+        code: 'code-alice',
+        iss: env.baseUrl,
+      },
+      'user:default/alice',
+    );
     expect(replay.redirectUrl).toContain('mcpAuthError=invalid_state');
 
     const connected = await manager.listServersForUser('user:default/alice');
@@ -547,11 +553,14 @@ describe('McpOAuthManager & KnexMcpOAuthStore', () => {
       'https://backstage.example.com/.well-known/oauth-client.json',
     );
     expect(cimdEnv.dcrRequests).toHaveLength(0);
-    const cimdCb = await manager.completeCallback({
-      state: cimdUrl.searchParams.get('state')!,
-      code: 'code-alice',
-      iss: cimdEnv.baseUrl,
-    });
+    const cimdCb = await manager.completeCallback(
+      {
+        state: cimdUrl.searchParams.get('state')!,
+        code: 'code-alice',
+        iss: cimdEnv.baseUrl,
+      },
+      'user:default/alice',
+    );
     expect(cimdCb.redirectUrl).toBe('https://backstage.example.com/');
 
     // DCR flow registers once, encrypts client_secret in mcp_oauth_clients, and reuses for second user.
@@ -574,11 +583,16 @@ describe('McpOAuthManager & KnexMcpOAuthStore', () => {
     expect(clientRow.metadata_json).not.toContain('dcr-val-1');
 
     // Complete DCR callback and revoke via RFC 7009 endpoint on disconnect.
-    const dcrCb = await manager.completeCallback({
-      state: new URL(dcrAliceStart.authorizationUrl).searchParams.get('state')!,
-      code: 'code-alice',
-      iss: dcrEnv.baseUrl,
-    });
+    const dcrCb = await manager.completeCallback(
+      {
+        state: new URL(dcrAliceStart.authorizationUrl).searchParams.get(
+          'state',
+        )!,
+        code: 'code-alice',
+        iss: dcrEnv.baseUrl,
+      },
+      'user:default/alice',
+    );
     expect(dcrCb.redirectUrl).toBe('https://backstage.example.com/');
     await manager.disconnect('dcr', 'user:default/alice');
     expect(dcrEnv.revocations).toHaveLength(1);
@@ -636,21 +650,27 @@ describe('McpOAuthManager & KnexMcpOAuthStore', () => {
     });
 
     const start1 = await validManager.startOAuth('kc', 'user:default/alice');
-    const badIss = await validManager.completeCallback({
-      state: new URL(start1.authorizationUrl).searchParams.get('state')!,
-      code: 'code-alice',
-      iss: 'https://evil-idp.example.com',
-    });
+    const badIss = await validManager.completeCallback(
+      {
+        state: new URL(start1.authorizationUrl).searchParams.get('state')!,
+        code: 'code-alice',
+        iss: 'https://evil-idp.example.com',
+      },
+      'user:default/alice',
+    );
     expect(badIss.redirectUrl).toContain('mcpAuthError=issuer_mismatch');
     expect(
       await validManager.getCredentialsForUser('kc', 'user:default/alice'),
     ).toBeUndefined();
 
     const start2 = await validManager.startOAuth('kc', 'user:default/alice');
-    const missingIss = await validManager.completeCallback({
-      state: new URL(start2.authorizationUrl).searchParams.get('state')!,
-      code: 'code-alice',
-    });
+    const missingIss = await validManager.completeCallback(
+      {
+        state: new URL(start2.authorizationUrl).searchParams.get('state')!,
+        code: 'code-alice',
+      },
+      'user:default/alice',
+    );
     expect(missingIss.redirectUrl).toContain('mcpAuthError=issuer_missing');
   });
 
@@ -672,11 +692,14 @@ describe('McpOAuthManager & KnexMcpOAuthStore', () => {
     // Authorize both Alice and Bob.
     for (const name of ['alice', 'bob']) {
       const started = await manager.startOAuth('corp', `user:default/${name}`);
-      const cb = await manager.completeCallback({
-        state: new URL(started.authorizationUrl).searchParams.get('state')!,
-        code: `code-${name}`,
-        iss: env.baseUrl,
-      });
+      const cb = await manager.completeCallback(
+        {
+          state: new URL(started.authorizationUrl).searchParams.get('state')!,
+          code: `code-${name}`,
+          iss: env.baseUrl,
+        },
+        `user:default/${name}`,
+      );
       expect(cb.redirectUrl).toBe('https://backstage.example.com/');
     }
 

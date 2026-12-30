@@ -50,6 +50,7 @@ import type {
   RunRepository,
   SessionRepository,
 } from '../ports';
+import { assertNotDelegated } from '../delegation/checks';
 
 const DEFAULT_HEARTBEAT_MS = 10_000;
 
@@ -128,6 +129,7 @@ export class StartAsyncTask {
     sourceId: string;
     input: PlainObject;
   }): Promise<StartAsyncTaskResult> {
+    assertNotDelegated(input.principal);
     const session = await this.deps.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
     const source = this.deps.sources.find(item => item.id === input.sourceId);

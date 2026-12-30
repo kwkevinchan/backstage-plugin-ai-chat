@@ -21,6 +21,7 @@ import type {
   RootConfigService,
 } from '@backstage/backend-plugin-api';
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
+import { InputError } from '@backstage/errors';
 import type { AiChatTokenExchangeHandle } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   Role,
@@ -235,6 +236,30 @@ function userRefFromCredentials(
   return undefined;
 }
 
+/** The metadata keys that tell the remote agent about Backstage itself. */
+const RESERVED_METADATA_KEY = /^(backstage|aichat)/i;
+
+/** Refuses an input that speaks for Backstage or for another user. */
+function assertOwnIdentity(
+  metadata: Record<string, unknown> | undefined,
+  envelope: Record<string, unknown> | undefined,
+  userRef: string | undefined,
+): void {
+  const reserved = Object.keys(metadata ?? {}).filter(key =>
+    RESERVED_METADATA_KEY.test(key),
+  );
+  if (reserved.length > 0) {
+    throw new InputError(
+      `metadata cannot set ${reserved.join(
+        ', ',
+      )}: keys that start with "backstage" or "aiChat" are reserved`,
+    );
+  }
+  if (envelope?.requestedBy !== undefined && envelope.requestedBy !== userRef) {
+    throw new InputError('aiChat.requestedBy must be the calling user');
+  }
+}
+
 /**
  * Registers the `a2a:send-message` (write), `a2a:get-task` (read-only), and
  * `a2a:cancel-task` (write) Backstage Actions backed by `@a2a-js/sdk` with
@@ -332,6 +357,8 @@ export function registerA2AActionsWithAuth(
       const secrets = collectSecrets(target.auth);
       const callerSignal = (ctx as { signal?: AbortSignal }).signal;
       const userRef = userRefFromCredentials(ctx.credentials);
+      const envelope = input.aiChat as Record<string, unknown> | undefined;
+      assertOwnIdentity(input.metadata, envelope, userRef);
       const { signal, cleanup } = createActionTimeout(
         target.timeoutSeconds ?? 30,
         callerSignal,
@@ -343,16 +370,14 @@ export function registerA2AActionsWithAuth(
           userRef,
           signal,
         });
-        const envelope = input.aiChat as Record<string, unknown> | undefined;
         const metadata: Record<string, unknown> = {
           ...(input.metadata ?? {}),
-          ...(typeof envelope?.requestedBy === 'string' && {
-            backstageUserRef: envelope.requestedBy,
-          }),
           ...(envelope !== undefined && { aiChat: envelope }),
           ...(input.aiChatGrant !== undefined && {
             aiChatGrant: input.aiChatGrant,
           }),
+          // Who calls comes from the credentials, never from the input.
+          ...(userRef !== undefined && { backstageUserRef: userRef }),
         };
 
         const request: SendMessageRequest = {

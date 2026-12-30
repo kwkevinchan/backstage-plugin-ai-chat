@@ -66,6 +66,7 @@ import type {
   RunRepository,
   SessionRepository,
 } from '../ports';
+import { assertNotDelegated } from '../delegation/checks';
 
 /**
  * The message of the user starts a run, and the loop works on it in the
@@ -127,6 +128,7 @@ export class SendMessage {
     /** The language of the app that the message was sent from. */
     language?: string;
   }): Promise<RunHandle> {
+    assertNotDelegated(input.principal);
     const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);

@@ -198,9 +198,44 @@ describe('aiChatPlugin MCP OAuth 2.1 HTTP routes', () => {
       expect(authUrl.searchParams.get('scope')).toBe('repo read:user');
       const state = authUrl.searchParams.get('state')!;
 
-      // GET /mcp/oauth/callback succeeds WITHOUT Authorization header!
+      // The callback stores tokens only for the browser that started the flow.
+      expect(String(started.headers['set-cookie'])).toContain(
+        mockCredentials.limitedUser.cookie('user:default/alice'),
+      );
+      for (const cookie of [
+        undefined,
+        mockCredentials.limitedUser.cookie('user:default/bob'),
+      ]) {
+        const other = await request(backend.server)
+          .post('/api/ai-chat/mcp/servers/github/oauth/start')
+          .set('Authorization', alice)
+          .send({ redirectAfter: '/ai-chat/s1' })
+          .expect(200);
+        const call = request(backend.server)
+          .get('/api/ai-chat/mcp/oauth/callback')
+          .query({
+            state: new URL(other.body.authorizationUrl).searchParams.get(
+              'state',
+            )!,
+            code: 'demo-code',
+            iss: idp.baseUrl,
+          });
+        if (cookie) void call.set('Cookie', cookie);
+        const refused = await call.expect(302);
+        expect(refused.headers.location).toBe(
+          'https://portal.example.com/ai-chat/s1?mcpAuthError=user_mismatch',
+        );
+      }
+      const notConnected = await request(backend.server)
+        .get('/api/ai-chat/mcp/servers')
+        .set('Authorization', alice)
+        .expect(200);
+      expect(notConnected.body.servers[0].status).toBe('disconnected');
+
+      // GET /mcp/oauth/callback succeeds with the cookie, without a token.
       const cb = await request(backend.server)
         .get('/api/ai-chat/mcp/oauth/callback')
+        .set('Cookie', mockCredentials.limitedUser.cookie('user:default/alice'))
         .query({ state, code: 'demo-code', iss: idp.baseUrl })
         .expect(302);
       expect(cb.headers.location).toBe('https://portal.example.com/ai-chat/s1');

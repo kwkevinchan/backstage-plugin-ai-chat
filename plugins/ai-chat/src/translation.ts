@@ -268,6 +268,8 @@ export const aiChatTranslationRef = createTranslationRef({
         'Reviewing your saved memories for duplicates and wording improvements. Nothing is changed until you apply.',
     },
     mermaid: {
+      blocked:
+        'This diagram is shown as code, because drawing it could load an outside resource.',
       error: 'Mermaid syntax error: {{error}}',
       invalid: 'Invalid Mermaid syntax',
     },

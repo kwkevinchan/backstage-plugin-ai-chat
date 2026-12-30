@@ -25,8 +25,40 @@ import { useThemeMode, type ThemeMode } from './useThemeMode';
 
 type RenderState =
   | { status: 'idle' }
+  | { status: 'blocked' }
   | { status: 'ready'; svg: string }
   | { status: 'error'; message?: string };
+
+/**
+ * Source that could make the browser fetch something while Mermaid draws it,
+ * or from the drawn SVG: image shapes, HTML that loads a file, CSS URLs, and
+ * configuration set by the diagram itself (a directive or frontmatter). The
+ * last pattern is an escape that could spell one of these in another way.
+ */
+const LOADS_OUTSIDE: readonly RegExp[] = [
+  /img["']?\s*:/i,
+  /<\s*(img|image|video|audio|source|picture|iframe|object|embed|link|input|style)\b/i,
+  /(url|image-set)\s*\(|@import/i,
+  /%%\s*\{\s*["']?\s*init/i,
+  /^---/,
+  /\\[0-9a-fux]/i,
+];
+
+/** Settings a diagram cannot change. Mermaid adds them to its own list. */
+const SECURE_KEYS = [
+  'secure',
+  'securityLevel',
+  'startOnLoad',
+  'maxTextSize',
+  'suppressErrorRendering',
+  'maxEdges',
+  'themeCSS',
+  'themeVariables',
+  'fontFamily',
+  'altFontFamily',
+  'htmlLabels',
+  'dompurifyConfig',
+];
 
 let renderQueue: Promise<unknown> = Promise.resolve();
 
@@ -47,6 +79,10 @@ function renderMermaidSvg(
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
+      // Labels are SVG text, not HTML that the browser would load files for.
+      htmlLabels: false,
+      flowchart: { htmlLabels: false },
+      secure: SECURE_KEYS,
       theme: themeMode === 'dark' ? 'dark' : 'default',
     });
     const result = await mermaid.render(id, source);
@@ -71,7 +107,8 @@ function shortError(error: unknown): string | undefined {
 /**
  * Renders fenced `mermaid` code blocks lazily after streaming ends, with
  * `securityLevel: 'strict'`, Backstage light/dark theme tracking, error
- * fallback to raw code, Diagram/Code view toggle, and Copy button.
+ * fallback to raw code, Diagram/Code view toggle, and Copy button. Source
+ * that could load an outside resource is shown as code and never drawn.
  */
 export function MermaidDiagram({
   code,
@@ -97,6 +134,10 @@ export function MermaidDiagram({
     const trimmed = code.trim();
     if (!trimmed) {
       setState({ status: 'idle' });
+      return undefined;
+    }
+    if (LOADS_OUTSIDE.some(pattern => pattern.test(trimmed))) {
+      setState({ status: 'blocked' });
       return undefined;
     }
     let cancelled = false;
@@ -178,6 +219,11 @@ export function MermaidDiagram({
           {t('mermaid.error', {
             error: state.message ?? t('mermaid.invalid'),
           })}
+        </div>
+      )}
+      {state.status === 'blocked' && !streaming && (
+        <div className={cx('chat-mermaid-error')} role="status">
+          {t('mermaid.blocked')}
         </div>
       )}
       {showingDiagram ? (

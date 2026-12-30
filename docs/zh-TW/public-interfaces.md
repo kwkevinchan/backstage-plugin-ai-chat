@@ -27,7 +27,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 139    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 172    |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 92     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 93     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 9      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 31     |
@@ -513,6 +513,7 @@ const path = chatPaths.session('s1');
 | `SafeExternalUrlOptions`             | type      | URL 檢查的選項                                                                                 |
 | `SafeExternalFetchOptions`           | type      | `safeExternalFetch` 的選項                                                                     |
 | `DnsLookupFn`                        | type      | `assertSafeExternalUrl` 用的 DNS 查詢函式                                                      |
+| `isDelegatedRequest`                 | function  | 已驗證的使用者請求是否帶委派憑證（委派憑證不能改變任何資料）                                   |
 | `isBlockedIpAddress`                 | function  | IP 位址是否屬於 loopback、私有、link-local 或保留的範圍                                        |
 | `urlForLog`                          | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段                                                    |
 | `sanitizeErrorForLog`                | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                                                         |
@@ -902,7 +903,7 @@ backend.add(
 
 - `GET /api/ai-chat/a2a/targets`：列出採 `oauth2-user` 的 A2A 目標與呼叫者的個人連線狀態（`connected`、`disconnected`、`reauth_required`）。
 - `POST /api/ai-chat/a2a/targets/:targetId/oauth/start`：為單一使用者與 A2A 目標啟動 OAuth 2.1 Authorization Code + PKCE 授權流程（選填 `redirectAfter`、`externalTaskId`）。
-- `GET /api/ai-chat/a2a/oauth/callback`：免 Backstage token 的 OAuth 回呼路由，原子消耗 `state`、驗證 RFC 9207 `iss`、靜態加密保存權杖，並以 `?a2aAuthConnected=` 或 `?a2aAuthError=` 導回前端。
+- `GET /api/ai-chat/a2a/oauth/callback`：免 Backstage token 的 OAuth 回呼路由，原子消耗 `state`、要求發起流程的使用者的使用者 cookie、驗證 RFC 9207 `iss`、靜態加密保存權杖，並以 `?a2aAuthConnected=` 或 `?a2aAuthError=` 導回前端。
 - `DELETE /api/ai-chat/a2a/targets/:targetId/oauth`：對指定目標盡力執行 RFC 7009 撤銷並刪除呼叫者儲存的權杖（`204`）。
 
 ## 權限和設定鍵

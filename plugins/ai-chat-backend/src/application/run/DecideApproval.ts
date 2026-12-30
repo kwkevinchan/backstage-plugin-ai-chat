@@ -51,6 +51,7 @@ import type {
   SessionRepository,
 } from '../ports';
 import { auditFailureReason } from '../auditFailure';
+import { assertNotDelegated } from '../delegation/checks';
 
 /** What a decision led to. */
 export type DecisionResult = {
@@ -103,6 +104,7 @@ export class DecideApproval {
     decision: 'allow' | 'deny';
     page?: PageContext;
   }): Promise<DecisionResult> {
+    assertNotDelegated(input.principal);
     const { sessions, runs, items } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);

@@ -80,6 +80,9 @@ describe('MermaidDiagram in MarkdownText', () => {
       expect.objectContaining({
         startOnLoad: false,
         securityLevel: 'strict',
+        htmlLabels: false,
+        flowchart: { htmlLabels: false },
+        secure: expect.arrayContaining(['themeCSS', 'htmlLabels']),
         theme: 'default',
       }),
     );
@@ -161,6 +164,25 @@ describe('MermaidDiagram in MarkdownText', () => {
       await screen.findByText(/Mermaid syntax error: Parse error on line 2/),
     ).toBeInTheDocument();
     expect(screen.getByText('graph ???')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Diagram' })).toBeDisabled();
+  });
+
+  it.each([
+    'flowchart TD\n  A@{ img: "https://example.test/a.png" }',
+    'flowchart TD\n  A@{ "img" : "https://example.test/a.png" }',
+    'flowchart TD\n  A@{ "\\x69mg": "https://example.test/a.png" }',
+    'flowchart TD\n  A["<img src=\'https://example.test/a.png\'>"]',
+    'flowchart TD\n  A\n  style A fill:url(https://example.test/a)',
+    '%%{init: {"themeCSS": "x"}}%%\nflowchart TD\n  A',
+    '%%{ initialize: {} }%%\nflowchart TD\n  A',
+    '---\nconfig:\n  theme: dark\n---\nflowchart TD\n  A',
+  ])('shows source that could load from outside as code: %s', async source => {
+    renderThread([assistantText(`\`\`\`mermaid\n${source}\n\`\`\``)]);
+
+    expect(
+      await screen.findByText(/could load an outside resource/),
+    ).toBeInTheDocument();
+    expect(mermaidRender).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Diagram' })).toBeDisabled();
   });
 });

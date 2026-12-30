@@ -129,7 +129,7 @@
   - 不在 `toolHashes` 裡的工具，不提供給模型。
   - `onToolChange` 不影響這兩種情況。
 - 沒設 `toolHashes` 時：
-  - 後端記下這個程序第一次看到的定義，日誌寫出它的雜湊。
+  - 後端記下這個程序第一次看到的定義，日誌寫出它的雜湊。連線關閉後重新建立，紀錄仍在。個人授權的 server 每位使用者各有一份，最多 1000 位使用者。
   - 之後定義改變時，依 `onToolChange` 處理。`block`（預設）：工具不提供給模型。`warn`：接受新的定義。
   - 後端重新啟動後，從新的定義重新記起。
 - 每一次變更寫一筆稽核事件 `mcp-tool-change`，只記雜湊，不記工具的內容。
@@ -163,6 +163,18 @@
 
 程式：`packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`、`packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`、`packages/ai-chat-harness/src/domain/modelInput/segments.ts#toSegments`、`plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`、`plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`、`plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`。
 
+## 瀏覽器端渲染
+
+模型和工具給的 Markdown，渲染時不處理原始 HTML，也不顯示圖片。`mermaid` 區塊只有在原始碼不會載入外部資源時才畫出來：含圖片節點、會載入檔案的標籤、CSS 網址、`init` 指令、frontmatter，或能拼出上述內容的跳脫字元時，只顯示程式碼。標籤用 SVG 文字呈現，圖也不能改 Mermaid 的樣式設定。
+
+第二道防線是保留能阻止頁面載入外站圖片的 Content Security Policy。Backstage 後端預設送出 `img-src 'self' data:`（`backend.csp`）。App 由 nginx、CDN 或其他伺服器提供時，要在那邊送出同樣的標頭：
+
+```
+Content-Security-Policy: img-src 'self' data:
+```
+
+入口網站需要時，才把圖片主機加進清單。
+
 ## SSRF
 
 **防止：** 外部執行環境（A2A、workflow webhook、Dify）的設定或回應讓後端連到內部網路。
@@ -176,7 +188,7 @@
 - IPv6 位址不能是 `::`、`::1`、IPv4-mapped 位址（套用 IPv4 的規則）、`fc00::/7`、`fe80::/10`、`ff00::/8`。
 - 主機名稱查 DNS 後，每一個位址都要通過檢查。
 - 重新導向由後端自己處理，預設最多 3 次。每一次都重新檢查 URL。
-- 認證標頭只送給第一個 URL 的 origin。重新導向到別的 origin 時不送。
+- 認證標頭，以及請求裡的 `Authorization`、`Cookie`、`Proxy-Authorization`、`X-API-Key` 標頭，只送給第一個 URL 的 origin。重新導向到別的 origin 時拿掉。會把請求本文送到別的 origin 的重新導向直接失敗。
 - `allowPrivateNetwork: true` 時，跳過主機和位址的檢查。協定和帳號密碼的檢查仍然有效。
 
 使用這些檢查的地方：

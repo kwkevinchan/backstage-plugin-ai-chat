@@ -768,9 +768,13 @@ describe('A2AAuthResolver & A2AOAuthManager enterprise authentication', () => {
         expect(authUrl.searchParams.get('scope')).toBe('openid a2a-audience');
         const state = authUrl.searchParams.get('state')!;
 
-        // Callback succeeds WITHOUT Authorization header!
+        // Callback succeeds with the cookie of the start, without a token.
         const cb = await request(backend!.server)
           .get('/api/ai-chat/a2a/oauth/callback')
+          .set(
+            'Cookie',
+            mockCredentials.limitedUser.cookie(`user:default/${ownerName}`),
+          )
           .query({ state, code: `code-${ownerName}`, iss: env.baseUrl })
           .expect(302);
         return { state, location: cb.headers.location };
@@ -801,6 +805,7 @@ describe('A2AAuthResolver & A2AOAuthManager enterprise authentication', () => {
       ).searchParams.get('state')!;
       const badIssCb = await request(backend.server)
         .get('/api/ai-chat/a2a/oauth/callback')
+        .set('Cookie', mockCredentials.limitedUser.cookie('user:default/bob'))
         .query({
           state: badState,
           code: 'code-bob',
@@ -810,6 +815,36 @@ describe('A2AAuthResolver & A2AOAuthManager enterprise authentication', () => {
       expect(badIssCb.headers.location).toBe(
         'https://portal.example.com/backstage/ai-chat/s-2?a2aAuthError=issuer_mismatch',
       );
+
+      // A browser of another user, or without the cookie, cannot finish the
+      // sign-in that Bob started.
+      for (const cookie of [
+        undefined,
+        mockCredentials.limitedUser.cookie('user:default/alice'),
+      ]) {
+        const otherStart = await request(backend.server)
+          .post('/api/ai-chat/a2a/targets/corp-agent/oauth/start')
+          .set('Authorization', bobAuth)
+          .send({ redirectAfter: '/ai-chat/s-2' })
+          .expect(200);
+        const call = request(backend.server)
+          .get('/api/ai-chat/a2a/oauth/callback')
+          .query({
+            state: new URL(otherStart.body.authorizationUrl).searchParams.get(
+              'state',
+            )!,
+            code: 'code-alice',
+            iss: env.baseUrl,
+          });
+        if (cookie) void call.set('Cookie', cookie);
+        const refused = await call.expect(302);
+        expect(refused.headers.location).toBe(
+          'https://portal.example.com/backstage/ai-chat/s-2?a2aAuthError=user_mismatch',
+        );
+      }
+      expect(
+        await db('a2a_oauth_tokens').where({ user_ref: 'user:default/bob' }),
+      ).toEqual([]);
 
       // Now connect Bob properly.
       await connectUser(bobAuth, 'bob');

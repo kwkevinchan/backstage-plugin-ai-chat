@@ -55,19 +55,25 @@ export class McpOAuthController {
     return service.startOAuth(serverId, principal.userRef, redirectAfter);
   }
 
-  async completeCallback(query: {
-    state?: unknown;
-    code?: unknown;
-    iss?: unknown;
-    error?: unknown;
-  }): Promise<CompleteMcpOAuthCallbackResult> {
+  async completeCallback(
+    query: {
+      state?: unknown;
+      code?: unknown;
+      iss?: unknown;
+      error?: unknown;
+    },
+    browserUserRef: string | undefined,
+  ): Promise<CompleteMcpOAuthCallbackResult> {
     const service = this.requireService();
-    return service.completeCallback({
-      state: typeof query.state === 'string' ? query.state : undefined,
-      code: typeof query.code === 'string' ? query.code : undefined,
-      iss: typeof query.iss === 'string' ? query.iss : undefined,
-      error: typeof query.error === 'string' ? query.error : undefined,
-    });
+    return service.completeCallback(
+      {
+        state: typeof query.state === 'string' ? query.state : undefined,
+        code: typeof query.code === 'string' ? query.code : undefined,
+        iss: typeof query.iss === 'string' ? query.iss : undefined,
+        error: typeof query.error === 'string' ? query.error : undefined,
+      },
+      browserUserRef,
+    );
   }
 
   async disconnect(principal: Principal, serverId: string): Promise<void> {

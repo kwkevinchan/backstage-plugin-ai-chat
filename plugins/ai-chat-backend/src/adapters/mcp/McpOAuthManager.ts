@@ -311,16 +311,19 @@ export class McpOAuthManager {
 
   /**
    * Completes `GET /mcp/oauth/callback`: atomically consumes single-use state,
-   * verifies RFC 9207 `iss` and `expectedIssuer`, exchanges the authorization
+   * requires that `browserUserRef` is the user who started the flow, verifies RFC 9207 `iss` and `expectedIssuer`, exchanges the authorization
    * code, saves encrypted tokens, tears down any stale user connection, and
    * returns the safe 302 redirect URL.
    */
-  async completeCallback(query: {
-    state?: string;
-    code?: string;
-    iss?: string;
-    error?: string;
-  }): Promise<CompleteMcpOAuthCallbackResult> {
+  async completeCallback(
+    query: {
+      state?: string;
+      code?: string;
+      iss?: string;
+      error?: string;
+    },
+    browserUserRef: string | undefined,
+  ): Promise<CompleteMcpOAuthCallbackResult> {
     const { oauth, store } = this.requireOAuthDeps();
     const defaultReturn = this.buildReturnUrl(oauth, undefined);
     const state = query.state?.trim();
@@ -340,6 +343,17 @@ export class McpOAuthManager {
     }
 
     const returnUrl = this.buildReturnUrl(oauth, stored.redirectAfter);
+    // The tokens are stored for the user who started the flow, so only the
+    // browser of that user may finish it.
+    if (browserUserRef !== stored.userRef) {
+      this.options.logger.warn(
+        `MCP OAuth callback rejected for server ${stored.serverId}: not the browser of the user who started the sign-in`,
+      );
+      return {
+        redirectUrl: this.withAuthError(returnUrl, oauth, 'user_mismatch'),
+      };
+    }
+
     const server = this.oauthServers.get(stored.serverId);
     if (!server) {
       return {

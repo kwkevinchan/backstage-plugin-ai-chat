@@ -203,6 +203,7 @@ export const aiChatTranslationRef: TranslationRef<
     readonly 'memoryOrganize.runningDescription': 'Reviewing your saved memories for duplicates and wording improvements. Nothing is changed until you apply.';
     readonly 'mermaid.error': 'Mermaid syntax error: {{error}}';
     readonly 'mermaid.invalid': 'Invalid Mermaid syntax';
+    readonly 'mermaid.blocked': 'This diagram is shown as code, because drawing it could load an outside resource.';
     readonly 'recipientSearch.error': 'Could not search the recipients: {{error}}';
     readonly 'recipientSearch.empty': 'No match. You can only find entities that you can see in the catalog.';
     readonly 'recipientSearch.truncated': 'More matches exist. Type more of the name to narrow the search.';

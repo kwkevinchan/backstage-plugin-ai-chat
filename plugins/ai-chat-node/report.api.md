@@ -5,12 +5,14 @@
 ```ts
 import { AgentDefinition } from '@kwkevinchan/ai-chat-harness';
 import { AiChatHarnessExtensionPoint } from '@kwkevinchan/ai-chat-harness';
+import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import { BeforeToolCallDecision } from '@kwkevinchan/ai-chat-harness';
 import type { Config } from '@backstage/config';
 import { ContextProvider } from '@kwkevinchan/ai-chat-harness';
 import { ExtensionPoint } from '@backstage/backend-plugin-api';
 import { HookName } from '@kwkevinchan/ai-chat-harness';
 import { Hooks } from '@kwkevinchan/ai-chat-harness';
+import type { IncomingHttpHeaders } from 'node:http';
 import { Item } from '@kwkevinchan/ai-chat-harness';
 import { ModelChunk } from '@kwkevinchan/ai-chat-harness';
 import { ModelClient } from '@kwkevinchan/ai-chat-harness';
@@ -730,6 +732,17 @@ export { Hooks };
 
 // @public
 export function isBlockedIpAddress(address: string): boolean;
+
+// @public
+export function isDelegatedRequest(
+  req: {
+    headers: IncomingHttpHeaders;
+  },
+  credentials: BackstageCredentials,
+  options?: {
+    requireOwnershipClaim?: boolean;
+  },
+): boolean;
 
 export { Item };
 

@@ -64,6 +64,7 @@ function makeEntity(overrides: {
         description: overrides.description,
       }),
       annotations: overrides.annotations ?? {
+        'backstage.io/managed-by-location': `url:https://github.com/example/skills/blob/main/${overrides.name}/catalog-info.yaml`,
         'backstage.io/source-location': `url:https://github.com/example/skills/tree/main/${overrides.name}`,
       },
     },
@@ -327,7 +328,7 @@ describe('createCatalogSkillProvider', () => {
     );
   });
 
-  it('deduplicates duplicate entity names across namespaces deterministically with a warning', async () => {
+  it('skips every entity of a name that two namespaces share, with a warning', async () => {
     const logger = mockServices.logger.mock();
     const creds = mockCredentials.user('user:default/jane');
     const catalog = {
@@ -355,14 +356,13 @@ describe('createCatalogSkillProvider', () => {
     });
 
     const skills = await provider.provide(stepContext(creds));
-    expect(skills).toHaveLength(1);
-    expect(skills[0].description).toBe('From default');
+    expect(skills).toEqual([]);
     expect(logger.warn).toHaveBeenCalledWith(
       'Skipping duplicate catalog AiResource skill id',
-      expect.objectContaining({
+      {
         skillId: 'shared',
-        entityRef: 'airesource:team-b/shared',
-      }),
+        entityRefs: 'airesource:default/shared, airesource:team-b/shared',
+      },
     );
   });
 
@@ -440,6 +440,8 @@ describe('resolveSkillUrl', () => {
         makeEntity({
           name: 's1',
           annotations: {
+            'backstage.io/managed-by-location':
+              'url:https://github.com/org/repo/blob/main/catalog-info.yaml',
             'backstage.io/source-location':
               'url:https://github.com/org/repo/tree/main/skills/s1',
           },
@@ -483,8 +485,70 @@ describe('resolveSkillUrl', () => {
               'https://raw.githubusercontent.com/org/repo/main/SKILL.md',
           },
         }),
+        ['https://raw.githubusercontent.com/org/'],
       ),
     ).toBe('https://raw.githubusercontent.com/org/repo/main/SKILL.md');
+  });
+
+  it('reads only the repository of the entity file, unless a URL is allowed', () => {
+    const entityFile =
+      'url:https://github.com/org/repo/blob/main/catalog-info.yaml';
+    const other = 'https://github.com/org/private/blob/main/SKILL.md';
+    const bySourceLocation = makeEntity({
+      name: 'other-source',
+      annotations: {
+        'backstage.io/managed-by-location': entityFile,
+        'backstage.io/source-location':
+          'url:https://github.com/org/private/tree/main/',
+      },
+    });
+    const bySkillPath = (path: string) =>
+      makeEntity({
+        name: 'other-path',
+        annotations: {
+          'backstage.io/managed-by-location': entityFile,
+          [SKILL_PATH_ANNOTATION]: path,
+        },
+      });
+
+    expect(resolveSkillUrl(bySourceLocation)).toBeUndefined();
+    expect(resolveSkillUrl(bySkillPath(other))).toBeUndefined();
+    // An absolute URL needs the allowed list also for the own repository.
+    expect(
+      resolveSkillUrl(
+        bySkillPath('https://github.com/org/repo/blob/main/SKILL.md'),
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveSkillUrl(bySkillPath('%2E%2E/%2E%2E/%2E%2E/private/blob/a.md')),
+    ).toBeUndefined();
+
+    const allowed = ['https://github.com/org/private'];
+    expect(resolveSkillUrl(bySourceLocation, allowed)).toBe(
+      'https://github.com/org/private/tree/main/SKILL.md',
+    );
+    expect(resolveSkillUrl(bySkillPath(other), allowed)).toBe(other);
+    expect(
+      resolveSkillUrl(
+        bySkillPath('https://github.com/org/private-2/blob/main/SKILL.md'),
+        allowed,
+      ),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    'https://gitlab.example.com/group/sub/repo/-/blob/main/catalog-info.yaml',
+    'https://bitbucket.org/workspace/repo/src/main/catalog-info.yaml',
+    'https://bitbucket.example.com/projects/P/repos/R/browse/catalog-info.yaml',
+    'https://gitea.example.com/org/repo/src/branch/main/catalog-info.yaml',
+  ])('knows the repository of %s', location => {
+    const url = resolveSkillUrl(
+      makeEntity({
+        name: 'skill',
+        annotations: { 'backstage.io/managed-by-location': `url:${location}` },
+      }),
+    );
+    expect(url).toBe(location.replace('catalog-info.yaml', 'SKILL.md'));
   });
 
   it('rejects non-http(s) locations and path traversal', () => {

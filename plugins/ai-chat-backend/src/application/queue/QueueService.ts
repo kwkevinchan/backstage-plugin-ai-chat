@@ -59,6 +59,7 @@ import {
 import type { RunHandle } from '../run/RunSupervisor';
 import { assertOwnerCanRead, authorizeOwnerRead } from '../session/sessionRead';
 import type { StartNextQueued } from '../run/StartNextQueued';
+import { assertNotDelegated } from '../delegation/checks';
 
 /** The queue of a session, and whether it waits for the user. */
 export type QueueView = { items: QueuedMessage[]; paused: boolean };
@@ -157,6 +158,7 @@ export class QueueService {
     page?: PageContext;
     references?: ReferenceInput[];
   }): Promise<QueuedMessage> {
+    assertNotDelegated(input.principal);
     const { sessions, queue, maxMessages } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
@@ -195,6 +197,7 @@ export class QueueService {
     queuedId: string;
     runId: string;
   }): Promise<Item> {
+    assertNotDelegated(input.principal);
     const { sessions, queue, maxInsertsPerRun, maxImageBytesPerInput } =
       this.deps;
     const session = await sessions.get(input.sessionId);
@@ -247,6 +250,7 @@ export class QueueService {
       references?: ReferenceInput[];
     };
   }): Promise<QueuedMessage> {
+    assertNotDelegated(input.principal);
     const { sessions, queue } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
@@ -291,6 +295,7 @@ export class QueueService {
     sessionId: string;
     queuedId: string;
   }): Promise<void> {
+    assertNotDelegated(input.principal);
     const { sessions, queue } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
@@ -306,6 +311,7 @@ export class QueueService {
     sessionId: string;
     ids: string[];
   }): Promise<QueueView> {
+    assertNotDelegated(input.principal);
     const { sessions, queue } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
@@ -321,6 +327,7 @@ export class QueueService {
     principal: Principal;
     sessionId: string;
   }): Promise<RunHandle | undefined> {
+    assertNotDelegated(input.principal);
     const { sessions, startNext } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);

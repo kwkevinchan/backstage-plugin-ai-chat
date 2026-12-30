@@ -20,6 +20,7 @@ import type { Logger } from '../../application/ports';
 import {
   AsyncTaskPollLimited,
   BackendBusy,
+  DelegatedApprovalForbidden,
   ShuttingDown,
   type Principal,
 } from '../../domain';
@@ -67,7 +68,7 @@ import { addQueueRoutes } from './routes/queue';
 import { addRunRoutes, addStreamRoute } from './routes/runs';
 import { addSessionRoutes } from './routes/sessions';
 import { addShareRoutes } from './routes/shares';
-import type { RouteHandler } from './routes/types';
+import type { BrowserSignIn, RouteHandler } from './routes/types';
 import {
   dispatchAuth,
   readIdpToken,
@@ -98,6 +99,11 @@ export type RouterOptions = {
     DelegationUseCases;
   /** Optional MCP OAuth 2.1 coordinator for `/mcp/*` endpoints. */
   mcpOAuth?: McpOAuthControllerService;
+  /**
+   * Ties an OAuth callback to the browser that started the sign-in. Without
+   * it every MCP OAuth callback is refused.
+   */
+  browserSignIn?: BrowserSignIn;
   /** The answer of `GET /input-config`. */
   inputConfig: ChatInputConfig;
   logger: Logger;
@@ -111,6 +117,9 @@ export type RouterOptions = {
  * then reaches a backend that is up.
  */
 const SHUTTING_DOWN_RETRY_AFTER_SECONDS = 1;
+
+/** The methods of the routes that change nothing. */
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
  * `Retry-After` of a refusal of a full backend or of one that shuts down. A
@@ -153,6 +162,11 @@ export function createRouter(options: RouterOptions): express.Router {
     async (req: express.Request, res: express.Response) => {
       const user = await principal(req);
       try {
+        // A delegated credential reads only. A new route that changes
+        // something is refused to it without more code.
+        if (user.delegated && !READ_METHODS.has(req.method)) {
+          throw new DelegatedApprovalForbidden();
+        }
         await handler(user, req, res);
       } catch (error) {
         // After the first byte the response is a stream and cannot change.
@@ -194,7 +208,12 @@ export function createRouter(options: RouterOptions): express.Router {
   addQueueRoutes(router, wrappers, queue, runs);
   addStreamRoute(router, wrappers, runs);
   addDelegationRoutes(router, wrappers, delegations);
-  addMcpOAuthRoutes(router, wrappers, mcpOAuthController);
+  addMcpOAuthRoutes(
+    router,
+    wrappers,
+    mcpOAuthController,
+    options.browserSignIn,
+  );
 
   return router;
 }

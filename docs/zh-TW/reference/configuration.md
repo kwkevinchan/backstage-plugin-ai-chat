@@ -633,6 +633,8 @@ aiChat:
       agents: [sre]
       # 只載入 spec.lifecycle 符合其中一個值的 AiResource Skill。預設：不設（不依 lifecycle 篩選）。
       lifecycle: [production]
+      # 除了實體檔案所在儲存庫外，允許讀取 Skill 檔案的網址前綴。預設：不設（只讀該儲存庫）。
+      allowedUrls: [https://github.com/acme/skills/]
       # 透過 UrlReader 讀取 SKILL.md 內容的快取秒數。0 表示不快取。整數 0–86400。預設：300。
       cacheTtlSeconds: 300
 ```
