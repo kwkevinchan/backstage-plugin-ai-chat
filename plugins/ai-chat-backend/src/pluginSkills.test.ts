@@ -439,6 +439,8 @@ describe('aiChatPlugin', () => {
         name: 'catalog-deploy',
         description: 'Catalog deploy runbook.',
         annotations: {
+          'backstage.io/managed-by-location':
+            'url:https://github.com/example/skills/blob/main/catalog-deploy/catalog-info.yaml',
           'backstage.io/source-location':
             'url:https://github.com/example/skills/tree/main/catalog-deploy',
         },

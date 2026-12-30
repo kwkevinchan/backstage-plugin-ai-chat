@@ -15,7 +15,6 @@
  */
 
 import {
-  DelegatedApprovalForbidden,
   DelegationAlreadyActive,
   DelegationDisabled,
   UnknownToolset,
@@ -36,6 +35,7 @@ import type {
   SessionRepository,
 } from '../ports';
 import { usableToolsets } from '../ToolsetScope';
+import { assertNotDelegated } from '../delegation/checks';
 
 /**
  * Renames, pins or archives a session, or switches its toolsets (SE-03, T-11).
@@ -66,15 +66,13 @@ export class UpdateSession {
     sessionId: string;
     patch: SessionPatch;
   }): Promise<Session> {
+    assertNotDelegated(input.principal);
     const { sessions, agents, models } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
     if (input.patch.autoApproveDelegation !== undefined) {
       if (!this.deps.delegationEnabled) {
         throw new DelegationDisabled();
-      }
-      if (input.principal.delegated) {
-        throw new DelegatedApprovalForbidden();
       }
     }
     if (

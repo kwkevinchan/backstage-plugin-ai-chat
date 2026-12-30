@@ -16,6 +16,7 @@ This page lists the 46 HTTP routes of the AI Chat backend. Each route states its
 - Every route requires signed-in user Backstage credentials (a user token from the identity API). `GET /delegations/oauth/callback` and `GET /mcp/oauth/callback` are the exceptions: the identity provider redirects the browser without a Backstage token. The single-use OAuth `state` names the user who started the flow. `GET /mcp/oauth/callback` and `GET /a2a/oauth/callback` also require the Backstage user cookie of that user, which the start request sets. `GET /delegations/oauth/callback` checks the owner of the new token.
 - Requests without credentials receive 401 `AuthenticationError`. `GET /delegations/oauth/callback` and `GET /mcp/oauth/callback` do not use this rule.
 - Service tokens receive 403 `NotAllowedError`.
+- A delegated credential (for example `delegated: true`, a limited user token or a token on behalf of the user) reads only. Every `POST`, `PATCH`, `PUT` and `DELETE` route returns 403 `DelegatedApprovalForbidden` to it. The `ai-chat:deliver-delegation-result` action is not a route and is not affected.
 
 ### Ownership and 404
 
@@ -1001,7 +1002,7 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | 404    | `DelegationDraftNotFound`           | This Session has no draft with this id                                                                                                                      |
 | 409    | `DelegationAlreadyActive`           | The Session still has an active delegation. Stop or wait for it to finish before deleting or archiving the Session                                          |
 | 409    | `DelegationDraftConflict`           | The draft is no longer awaiting confirmation                                                                                                                |
-| 403    | `DelegatedApprovalForbidden`        | Delegated credentials cannot draft, authorize, confirm, reject, approve a step, append a message, or stop                                                   |
+| 403    | `DelegatedApprovalForbidden`        | A delegated credential called a route that changes data, approvals included                                                                                 |
 | 400    | `DelegationIdpTokenRequired`        | Direct confirmation is disabled. Use authorize and the OAuth callback                                                                                       |
 | 400    | `DelegationDraftUserMessageMissing` | The Session has no user message of its own to draft a plan from                                                                                             |
 | 400    | `DelegationDraftInformationMissing` | The plan still needs information the user has not given                                                                                                     |

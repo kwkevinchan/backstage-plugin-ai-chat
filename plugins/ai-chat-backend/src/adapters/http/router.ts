@@ -20,6 +20,7 @@ import type { Logger } from '../../application/ports';
 import {
   AsyncTaskPollLimited,
   BackendBusy,
+  DelegatedApprovalForbidden,
   ShuttingDown,
   type Principal,
 } from '../../domain';
@@ -117,6 +118,9 @@ export type RouterOptions = {
  */
 const SHUTTING_DOWN_RETRY_AFTER_SECONDS = 1;
 
+/** The methods of the routes that change nothing. */
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 /**
  * `Retry-After` of a refusal of a full backend or of one that shuts down. A
  * frontend on another origin reads the header only when the response exposes
@@ -158,6 +162,11 @@ export function createRouter(options: RouterOptions): express.Router {
     async (req: express.Request, res: express.Response) => {
       const user = await principal(req);
       try {
+        // A delegated credential reads only. A new route that changes
+        // something is refused to it without more code.
+        if (user.delegated && !READ_METHODS.has(req.method)) {
+          throw new DelegatedApprovalForbidden();
+        }
         await handler(user, req, res);
       } catch (error) {
         // After the first byte the response is a stream and cannot change.

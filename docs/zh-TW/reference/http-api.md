@@ -16,6 +16,7 @@
 - 每條路由都需要已登入使用者的 Backstage 憑證（identity API 給的使用者 token）。`GET /delegations/oauth/callback` 與 `GET /mcp/oauth/callback` 是例外：身分提供者把瀏覽器導回來時不會帶 Backstage token。一次性的 OAuth `state` 記著發起流程的使用者。`GET /mcp/oauth/callback` 與 `GET /a2a/oauth/callback` 另外要求該使用者的 Backstage 使用者 cookie，這個 cookie 由開始授權的請求設定。`GET /delegations/oauth/callback` 則核對新 token 的擁有者。
 - 沒有憑證時，Backstage 回 401 `AuthenticationError`。`GET /delegations/oauth/callback` 與 `GET /mcp/oauth/callback` 不套用這條規則。
 - 服務 token 回 403 `NotAllowedError`。
+- 委派憑證（例如 `delegated: true`、limited user token、代表使用者的 token）只能讀。所有 `POST`、`PATCH`、`PUT`、`DELETE` 路由都回 403 `DelegatedApprovalForbidden`。`ai-chat:deliver-delegation-result` 是 action，不是路由，不受影響。
 
 ### 擁有者和 404
 
@@ -996,7 +997,7 @@
 | 404  | `DelegationDraftNotFound`           | 這個對話沒有這個草稿                                                                                                               |
 | 409  | `DelegationAlreadyActive`           | 對話還有進行中的委派。刪除或封存對話前要先停止或等待它完成                                                                         |
 | 409  | `DelegationDraftConflict`           | 草稿已不是等待確認                                                                                                                 |
-| 403  | `DelegatedApprovalForbidden`        | 委派憑證不能起草、授權、確認、拒絕、核准步驟、補訊息或停止                                                                         |
+| 403  | `DelegatedApprovalForbidden`        | 委派憑證呼叫了會改變資料的路由（包含核准）                                                                                         |
 | 400  | `DelegationIdpTokenRequired`        | 直接確認已停用。請改走 authorize 與 OAuth 回呼                                                                                     |
 | 400  | `DelegationDraftUserMessageMissing` | 對話沒有自己的使用者訊息可以起草計畫                                                                                               |
 | 400  | `DelegationDraftInformationMissing` | 計畫還缺使用者沒給的資訊                                                                                                           |

@@ -30,6 +30,7 @@ import type {
   SessionRepository,
 } from '../ports';
 import type { Clock, ItemLog } from '@kwkevinchan/ai-chat-harness';
+import { assertNotDelegated } from '../delegation/checks';
 
 /**
  * Carries on a run that waits for an approval although every call has a
@@ -66,6 +67,7 @@ export class ResumeRun {
     sessionId: string;
     page?: { path: string; entityRef?: string };
   }): Promise<RunHandle | undefined> {
+    assertNotDelegated(input.principal);
     const session = await this.deps.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
     const run = await this.deps.runs.findActive(session.id);
