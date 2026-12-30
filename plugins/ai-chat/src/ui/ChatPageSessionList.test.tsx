@@ -628,7 +628,10 @@ describe('session list controls and live status', () => {
       expect(await screen.findByText('Alpha chat')).toBeInTheDocument();
       expect(listSessionPage).toHaveBeenLastCalledWith({});
 
-      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      const loadMore = screen.getByRole('button', { name: 'Load more' });
+      // It scrolls with the list it extends.
+      expect(loadMore.closest('.chat-sidebar-body')).not.toBeNull();
+      await userEvent.click(loadMore);
 
       expect(await screen.findByText('Beta chat')).toBeInTheDocument();
       expect(screen.getByText('Alpha chat')).toBeInTheDocument();

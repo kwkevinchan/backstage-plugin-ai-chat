@@ -62,6 +62,14 @@ describe('chat.module.css layout invariants', () => {
     );
   });
 
+  it('scrolls only the conversation lists of the sidebar, not the whole sidebar', () => {
+    expect(css).toMatch(/\n\.chat-sidebar\s*\{[^}]*overflow:\s*hidden\s*;/s);
+    expect(css).toMatch(
+      /\.chat-sidebar-body\s*\{[^}]*flex:\s*1\s*;[^}]*min-height:\s*0\s*;[^}]*overflow-y:\s*auto\s*;/s,
+    );
+    expect(css).toMatch(/\.chat-sidebar-list\s*\{[^}]*flex-shrink:\s*0\s*;/s);
+  });
+
   it('exposes the message typography as --ai-chat-* custom properties', () => {
     expect(css).toMatch(
       /font-size:\s*var\(--ai-chat-message-font-size,\s*var\(--bui-font-size-3\)\)/,

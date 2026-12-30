@@ -157,7 +157,7 @@
   padding: var(--bui-space-3);
   border-right: 1px solid var(--bui-border-1);
   background: var(--bui-bg-neutral-1);
-  overflow-y: auto;
+  overflow: hidden;
 }
 .chat-sidebar-header {
   display: flex;
@@ -229,11 +229,20 @@
   outline: 2px solid var(--bui-ring);
   outline-offset: 2px;
 }
+/* The only part of the sidebar that scrolls: the footer stays below it. */
+.chat-sidebar-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-2);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
 .chat-sidebar-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 2px;
-  min-height: 0;
 }
 .chat-sidebar-section {
   margin-top: var(--bui-space-3);
@@ -2746,11 +2755,25 @@
   font-size: var(--bui-font-size-1);
 }
 
-/* Sidebar footer entry for personal memories */
-.chat-sidebar-footer {
-  margin-top: auto;
-  padding-top: var(--bui-space-2);
-  border-top: 1px solid var(--bui-border-1);
+/* Background tasks and personal memories, side by side above the lists. */
+.chat-sidebar-actions {
+  display: flex;
+  gap: var(--bui-space-1);
+  flex-shrink: 0;
+}
+/* Half the sidebar each: tighter than a full-width row, the labels may wrap. */
+.chat-sidebar-actions > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.chat-sidebar-actions .chat-sidebar-memory-btn {
+  gap: var(--bui-space-1);
+  padding: var(--bui-space-2) var(--bui-space-1);
+}
+.chat-sidebar-actions .chat-sidebar-memory-btn-label {
+  gap: var(--bui-space-1);
+}
+.chat-sidebar-actions svg {
   flex-shrink: 0;
 }
 .chat-sidebar-memory-btn {

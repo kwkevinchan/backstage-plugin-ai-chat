@@ -256,6 +256,11 @@ describe('expired sessions on the chat page (SE-07)', () => {
     expect(await screen.findByText('Old deploy notes')).toBeInTheDocument();
     expect(listExpiredSessions).toHaveBeenLastCalledWith();
 
+    expect(
+      screen
+        .getByRole('button', { name: 'Load more' })
+        .closest('.chat-sidebar-body'),
+    ).not.toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
 
     expect(await screen.findByText('Older notes')).toBeInTheDocument();

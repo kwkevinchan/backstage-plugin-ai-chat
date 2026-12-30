@@ -85,6 +85,20 @@ describe('Personal memories management panel', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('shows the entry above the conversation lists, outside the part that scrolls', async () => {
+    const api = mockApi({
+      listMemories: jest.fn().mockResolvedValue([LONG_MEMORY]),
+    });
+
+    await renderChatPage(api);
+
+    const entry = await screen.findByRole('button', {
+      name: /Personal memories/i,
+    });
+    expect(entry.closest('.chat-sidebar-actions')).not.toBeNull();
+    expect(entry.closest('.chat-sidebar-body')).toBeNull();
+  });
+
   it('hides the Personal memories entry without errors when backend returns 404 (undefined)', async () => {
     const api = mockApi({
       listMemories: jest.fn().mockResolvedValue(undefined),
