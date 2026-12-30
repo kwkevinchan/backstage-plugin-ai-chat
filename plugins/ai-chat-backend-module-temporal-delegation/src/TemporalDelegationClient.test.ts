@@ -225,8 +225,10 @@ describe('TemporalDelegationClient', () => {
         stepId: 's1',
         decision: 'approve',
         decidedBy: 'user:default/alice',
+        inputHash: 'hash-1',
       }),
     ).toEqual({ accepted: true, stepId: 's1', decision: 'approve' });
+    expect(updates.at(-1)?.args[0]).toMatchObject({ inputHash: 'hash-1' });
 
     expect(
       await client.appendMessage({
