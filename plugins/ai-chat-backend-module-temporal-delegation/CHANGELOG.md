@@ -1,5 +1,15 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation
 
+## 0.2.1
+
+### Patch Changes
+
+- b208409: The approval of a delegation step shows the input of a workflow step and says when the agent added the step. The decision sends back `inputHash`, so that a workflow that supports it rejects a decision for other input.
+- Updated dependencies [f610514]
+- Updated dependencies [b208409]
+- Updated dependencies [f610514]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.7.1
+
 ## 0.2.0
 
 ### Minor Changes

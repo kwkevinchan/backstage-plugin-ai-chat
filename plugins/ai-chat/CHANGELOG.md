@@ -1,5 +1,22 @@
 # @kwkevinchan/backstage-plugin-ai-chat
 
+## 0.7.1
+
+### Patch Changes
+
+- f610514: A `mermaid` block whose source could load an outside resource (an image shape, a tag that loads a file, a CSS URL, an `init` directive or frontmatter) is shown as code instead of a diagram. Diagram labels are drawn as SVG text. The security reference now says which Content Security Policy to keep.
+- 0b3fec3: Fixed the **Personal memories** button, which was hidden with the current memory
+  module because the backend looked for the ID of an earlier context provider.
+
+  Moved the **Background tasks** and **Personal memories** buttons from the bottom
+  of the conversation sidebar to one row above the lists. Only the list scrolls
+  now, so a long list no longer overlaps the buttons.
+
+- b208409: The approval of a delegation step shows the input of a workflow step and says when the agent added the step. The decision sends back `inputHash`, so that a workflow that supports it rejects a decision for other input.
+- f610514: A personal MCP or A2A sign-in now finishes only in the browser that started it. The start request sets the Backstage user cookie and the OAuth callback checks it; a callback without that cookie ends with `user_mismatch`. The chat sends the start request with cookies, so an app on another origin than the backend needs `backend.cors.credentials: true`. A client of its own must keep the cookie of the start response.
+- Updated dependencies [b208409]
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.7.1
+
 ## 0.7.0
 
 ### Minor Changes

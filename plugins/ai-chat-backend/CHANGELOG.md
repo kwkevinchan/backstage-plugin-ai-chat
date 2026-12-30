@@ -1,5 +1,27 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend
 
+## 0.7.1
+
+### Patch Changes
+
+- f610514: Catalog skills are read only from the repository that their entity file comes from. An absolute URL in `ai-chat.backstage.io/skill-path`, and a source location in another repository, now need an entry in the new `aiChat.skills.catalog.allowedUrls`. When two catalog entities have the same skill name, neither is loaded.
+- f610514: A delegated credential now reads only. Every `POST`, `PATCH`, `PUT` and `DELETE` route of the plugin, the A2A sign-in routes included, returns 403 `DelegatedApprovalForbidden` to it. A script or a service that sends messages or changes sessions on behalf of a user with such a token no longer can. `ai-chat-node` exports `isDelegatedRequest` for modules that add routes of their own.
+- f610514: The MCP tool baseline of `onToolChange` now lasts as long as the process. A connection that is closed for idleness or by the user and opened again compares with the same baseline.
+- 0b3fec3: Fixed the **Personal memories** button, which was hidden with the current memory
+  module because the backend looked for the ID of an earlier context provider.
+
+  Moved the **Background tasks** and **Personal memories** buttons from the bottom
+  of the conversation sidebar to one row above the lists. Only the list scrolls
+  now, so a long list no longer overlaps the buttons.
+
+- b208409: The approval of a delegation step shows the input of a workflow step and says when the agent added the step. The decision sends back `inputHash`, so that a workflow that supports it rejects a decision for other input.
+- f610514: A personal MCP or A2A sign-in now finishes only in the browser that started it. The start request sets the Backstage user cookie and the OAuth callback checks it; a callback without that cookie ends with `user_mismatch`. The chat sends the start request with cookies, so an app on another origin than the backend needs `backend.cors.credentials: true`. A client of its own must keep the cookie of the start response.
+- Updated dependencies [f610514]
+- Updated dependencies [b208409]
+- Updated dependencies [f610514]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.7.1
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.7.1
+
 ## 0.7.0
 
 ### Minor Changes
