@@ -1,5 +1,58 @@
 # @kwkevinchan/backstage-plugin-ai-chat
 
+## 0.7.0
+
+### Minor Changes
+
+- 9643d2f: In an app in Traditional Chinese (`zh-TW`), the texts that come from the backend
+  are in it too: the errors of the API that a user can act on, the fixed results
+  of a tool call that failed, and why a delegation ended.
+
+  - The `error` of an answer and a `tool_result` have the new optional fields
+    `code` and `params`, which the page finds its text by. `name` and `message`
+    are unchanged, and a code that the page does not know shows the message.
+    Records from before this version keep their English text.
+  - `endReason` of a delegation is now a code in three more cases:
+    `workflow_not_found`, `workflow_closed_without_result` and
+    `workflow_ended_without_result`. They were English sentences.
+  - The notification about an interrupted reply is in the language of the app when
+    the owner last sent a message: Traditional Chinese for `zh-TW`, English for any
+    other. The page sends the optional `language` with a message, and the backend
+    keeps it in the new column `language` of the table `sessions`.
+  - A card of `aiChat.quickPrompts` takes the optional `translations`, by the
+    language of the app. A card without them works as before.
+
+- 1a8c3f7: Add a **Background tasks** view that lists the delegation plans, delegations
+  and async tasks of the signed-in user across all their conversations, with a
+  badge for what waits or runs and actions to authorize, discard, approve, stop,
+  refresh and sign in again. The backend serves it from
+  `GET /api/ai-chat/background-tasks`.
+
+  The backend adds the table `ai_chat_async_tasks`, filled from now on: an async
+  task that was started before the upgrade appears once its status is read.
+
+- bc6377d: The chat is available in Traditional Chinese. An app that offers the language
+  `zh-TW` shows the descriptions, empty states, messages and questions of the
+  chat in it, with nothing to register. Buttons, column headers and other short
+  labels stay in English. An app without the language looks the same as before,
+  except that a delegation that ended now says why in a sentence, such as "The
+  delegation used up its token budget.", instead of the code
+  `token_budget_exceeded`.
+
+  `aiChatTranslationRef` and `aiChatReactTranslationRef` from `/alpha` let an app
+  change the texts or add another language.
+
+- e6a53f7: Show on the delegation card that a child workflow waits for approval. When a running delegation has a pending child workflow whose search attribute `ApprovalPending` is true, the card says **Waiting for approval** and links to that child workflow. The workflows and the worker do not change.
+
+### Patch Changes
+
+- Updated dependencies [9643d2f]
+- Updated dependencies [1a8c3f7]
+- Updated dependencies [bc6377d]
+- Updated dependencies [e6a53f7]
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.7.0
+  - @kwkevinchan/backstage-plugin-ai-chat-react@0.6.0
+
 ## 0.6.1
 
 ### Patch Changes

@@ -1,5 +1,27 @@
 # @kwkevinchan/backstage-plugin-ai-chat-react
 
+## 0.6.0
+
+### Minor Changes
+
+- bc6377d: The chat is available in Traditional Chinese. An app that offers the language
+  `zh-TW` shows the descriptions, empty states, messages and questions of the
+  chat in it, with nothing to register. Buttons, column headers and other short
+  labels stay in English. An app without the language looks the same as before,
+  except that a delegation that ended now says why in a sentence, such as "The
+  delegation used up its token budget.", instead of the code
+  `token_budget_exceeded`.
+
+  `aiChatTranslationRef` and `aiChatReactTranslationRef` from `/alpha` let an app
+  change the texts or add another language.
+
+### Patch Changes
+
+- Updated dependencies [9643d2f]
+- Updated dependencies [1a8c3f7]
+- Updated dependencies [e6a53f7]
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.7.0
+
 ## 0.5.0
 
 ### Minor Changes
