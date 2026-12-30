@@ -1,5 +1,15 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge
 
+## 0.1.6
+
+### Patch Changes
+
+- 9287324: Vector search now works when the `pgvector` extension is in a schema that is not on the `search_path` of the plugin, for example with `backend.database.pluginDivisionMode: schema`. Before, the start failed with `type "vector" does not exist`. The modules look up the schema of the extension and use it for the type, the functions and the operators.
+- Updated dependencies [f610514]
+- Updated dependencies [b208409]
+- Updated dependencies [f610514]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.7.1
+
 ## 0.1.5
 
 ### Patch Changes

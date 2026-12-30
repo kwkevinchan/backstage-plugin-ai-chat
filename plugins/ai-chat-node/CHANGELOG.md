@@ -1,5 +1,13 @@
 # @kwkevinchan/backstage-plugin-ai-chat-node
 
+## 0.7.1
+
+### Patch Changes
+
+- f610514: A delegated credential now reads only. Every `POST`, `PATCH`, `PUT` and `DELETE` route of the plugin, the A2A sign-in routes included, returns 403 `DelegatedApprovalForbidden` to it. A script or a service that sends messages or changes sessions on behalf of a user with such a token no longer can. `ai-chat-node` exports `isDelegatedRequest` for modules that add routes of their own.
+- b208409: The approval of a delegation step shows the input of a workflow step and says when the agent added the step. The decision sends back `inputHash`, so that a workflow that supports it rejects a decision for other input.
+- f610514: `safeExternalFetch` removes the `Authorization`, `Cookie`, `Proxy-Authorization` and `X-API-Key` headers of a request on a redirect to another origin, and fails a redirect that would send a request body there.
+
 ## 0.7.0
 
 ### Minor Changes

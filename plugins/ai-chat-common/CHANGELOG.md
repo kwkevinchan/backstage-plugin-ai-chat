@@ -1,5 +1,11 @@
 # @kwkevinchan/backstage-plugin-ai-chat-common
 
+## 0.7.1
+
+### Patch Changes
+
+- b208409: The approval of a delegation step shows the input of a workflow step and says when the agent added the step. The decision sends back `inputHash`, so that a workflow that supports it rejects a decision for other input.
+
 ## 0.7.0
 
 ### Minor Changes

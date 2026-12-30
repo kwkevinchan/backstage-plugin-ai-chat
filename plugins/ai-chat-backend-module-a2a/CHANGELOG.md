@@ -1,5 +1,17 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a
 
+## 0.4.3
+
+### Patch Changes
+
+- f610514: A delegated credential now reads only. Every `POST`, `PATCH`, `PUT` and `DELETE` route of the plugin, the A2A sign-in routes included, returns 403 `DelegatedApprovalForbidden` to it. A script or a service that sends messages or changes sessions on behalf of a user with such a token no longer can. `ai-chat-node` exports `isDelegatedRequest` for modules that add routes of their own.
+- f610514: A personal MCP or A2A sign-in now finishes only in the browser that started it. The start request sets the Backstage user cookie and the OAuth callback checks it; a callback without that cookie ends with `user_mismatch`. The chat sends the start request with cookies, so an app on another origin than the backend needs `backend.cors.credentials: true`. A client of its own must keep the cookie of the start response.
+- f610514: `a2a:send-message` sends the user of the calling credentials as `backstageUserRef`. It now refuses `metadata` keys that start with `backstage` or `aiChat`, and an `aiChat.requestedBy` that is not the calling user.
+- Updated dependencies [f610514]
+- Updated dependencies [b208409]
+- Updated dependencies [f610514]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.7.1
+
 ## 0.4.2
 
 ### Patch Changes
