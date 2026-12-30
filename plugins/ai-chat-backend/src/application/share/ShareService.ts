@@ -49,6 +49,7 @@ import {
   shareViewOf,
   type ShareView,
 } from './shareChanges';
+import { assertNotDelegated } from '../delegation/checks';
 
 export interface ShareServiceDeps {
   sessions: SessionRepository;
@@ -120,6 +121,7 @@ export class ShareService {
     /** Live only: the life of the share; `defaultHours` when left out. */
     hours?: number;
   }): Promise<ShareView> {
+    assertNotDelegated(input.principal);
     const { sessions, shares, items, audit, clock, ids, live } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
@@ -213,6 +215,7 @@ export class ShareService {
       hours?: number;
     } & ShareChange,
   ): Promise<ShareView> {
+    assertNotDelegated(input.principal);
     const { sessions, shares, items, audit, clock, live } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
@@ -273,6 +276,7 @@ export class ShareService {
     sessionId: string;
     shareId: string;
   }): Promise<void> {
+    assertNotDelegated(input.principal);
     const { sessions, shares, audit } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);

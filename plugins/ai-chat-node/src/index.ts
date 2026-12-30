@@ -114,6 +114,7 @@ export {
   type SafeExternalFetchOptions,
   type SafeExternalUrlOptions,
 } from './safeExternalUrl';
+export { isDelegatedRequest } from './delegatedRequest';
 
 export type {
   AgentDefinition,

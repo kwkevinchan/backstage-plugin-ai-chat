@@ -183,6 +183,7 @@ const messages = {
   'memoryOrganize.running': '正在整理你的記憶...',
   'memoryOrganize.runningDescription':
     '正在檢查已儲存的記憶有沒有重複，以及文字能不能更好。在你套用之前，不會變更任何內容。',
+  'mermaid.blocked': '這張圖可能會載入外部資源，因此只顯示程式碼。',
   'mermaid.error': 'Mermaid 語法錯誤：{{error}}',
   'mermaid.invalid': '無效的 Mermaid 語法',
   'modelInputs.earlierOmitted': '已略過較早的對話內容。',

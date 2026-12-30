@@ -13,9 +13,10 @@ This page lists the 46 HTTP routes of the AI Chat backend. Each route states its
 ### Paths and Credentials
 
 - Every path is relative to the backend plugin base URL. The default base URL is `/api/ai-chat`.
-- Every route requires signed-in user Backstage credentials (a user token from the identity API). `GET /delegations/oauth/callback` and `GET /mcp/oauth/callback` are the exceptions: the identity provider redirects the browser without a Backstage token. The single-use OAuth `state` binds the callback to the user who started it.
+- Every route requires signed-in user Backstage credentials (a user token from the identity API). `GET /delegations/oauth/callback` and `GET /mcp/oauth/callback` are the exceptions: the identity provider redirects the browser without a Backstage token. The single-use OAuth `state` names the user who started the flow. `GET /mcp/oauth/callback` and `GET /a2a/oauth/callback` also require the Backstage user cookie of that user, which the start request sets. `GET /delegations/oauth/callback` checks the owner of the new token.
 - Requests without credentials receive 401 `AuthenticationError`. `GET /delegations/oauth/callback` and `GET /mcp/oauth/callback` do not use this rule.
 - Service tokens receive 403 `NotAllowedError`.
+- A delegated credential (for example `delegated: true`, a limited user token or a token on behalf of the user) reads only. Every `POST`, `PATCH`, `PUT` and `DELETE` route returns 403 `DelegatedApprovalForbidden` to it. The `ai-chat:deliver-delegation-result` action is not a route and is not affected.
 
 ### Ownership and 404
 
@@ -869,7 +870,7 @@ Lists configured MCP servers with `auth.mode: oauth` and the signed-in user's pe
 
 ### `POST /mcp/servers/{serverId}/oauth/start`
 
-Starts the MCP OAuth 2.1 Authorization Code + PKCE flow for one user and server. Discovers or loads authorization server metadata, validates `expectedIssuer` and SSRF rules, persists a single-use 256-bit `state`, and returns the authorization URL.
+Starts the MCP OAuth 2.1 Authorization Code + PKCE flow for one user and server. Discovers or loads authorization server metadata, validates `expectedIssuer` and SSRF rules, persists a single-use 256-bit `state`, sets the Backstage user cookie, and returns the authorization URL. Send the request with cookies (`credentials: 'include'`), because the callback needs the cookie.
 
 - Who can call: any signed-in user.
 - The request body is optional. When present:
@@ -886,11 +887,11 @@ Starts the MCP OAuth 2.1 Authorization Code + PKCE flow for one user and server.
 
 ### `GET /mcp/oauth/callback`
 
-Completes the MCP OAuth 2.1 Authorization Code + PKCE callback. Atomically consumes the single-use `state`, validates RFC 9207 `iss` and `expectedIssuer`, exchanges the authorization code for tokens, encrypts and stores them bound to `(user_ref, server_id, issuer)`, closes any stale pooled connection for that user, and redirects the browser back.
+Completes the MCP OAuth 2.1 Authorization Code + PKCE callback. Atomically consumes the single-use `state`, checks that the user cookie belongs to the user who started the flow, validates RFC 9207 `iss` and `expectedIssuer`, exchanges the authorization code for tokens, encrypts and stores them bound to `(user_ref, server_id, issuer)`, closes any stale pooled connection for that user, and redirects the browser back.
 
-- Who can call: the browser redirected by the authorization server. No Backstage user token is required.
+- Who can call: the browser of the user who started the flow. No Backstage user token is required; the user cookie from the start request is.
 - Query parameters: `state`, `code`, `iss`, and `error`. All are optional.
-- Response 302: redirects to `redirectAfter` (or `/`), prefixed by `aiChat.mcp.oauth.frontendReturnBaseUrl` when configured. On any validation or exchange failure, appends `?mcpAuthError=<code>` (for example `invalid_state`, `issuer_mismatch`, `issuer_missing`, `missing_code`, `token_exchange_failed`).
+- Response 302: redirects to `redirectAfter` (or `/`), prefixed by `aiChat.mcp.oauth.frontendReturnBaseUrl` when configured. On any validation or exchange failure, appends `?mcpAuthError=<code>` (for example `invalid_state`, `user_mismatch`, `issuer_mismatch`, `issuer_missing`, `missing_code`, `token_exchange_failed`).
 - Errors: 404 `NotFoundError` when MCP OAuth is not configured.
 
 ### `DELETE /mcp/servers/{serverId}/oauth`
@@ -932,9 +933,9 @@ Starts the A2A OAuth 2.1 Authorization Code + PKCE flow for one user and A2A tar
 
 ### `GET /a2a/oauth/callback`
 
-Completes the A2A OAuth 2.1 Authorization Code + PKCE callback. Atomically consumes the single-use `state`, validates RFC 9207 `iss` and `expectedIssuer`, exchanges the code for tokens, encrypts and stores them bound to `(user_ref, target_id, issuer)`, and redirects the browser back.
+Completes the A2A OAuth 2.1 Authorization Code + PKCE callback. Atomically consumes the single-use `state`, checks that the user cookie belongs to the user who started the flow, validates RFC 9207 `iss` and `expectedIssuer`, exchanges the code for tokens, encrypts and stores them bound to `(user_ref, target_id, issuer)`, and redirects the browser back.
 
-- Who can call: the browser redirected by the authorization server. No Backstage user token is required.
+- Who can call: the browser of the user who started the flow. No Backstage user token is required; the user cookie from the start request is.
 - Query parameters: `state`, `code`, `iss`, and `error`. All are optional.
 - Response 302: redirects to `redirectAfter` (or `/`), prefixed by `aiChat.a2a.oauth.frontendReturnBaseUrl` when configured. Appends `?a2aAuthConnected=<targetId>` (and `&externalTaskId=<id>` when bound) on success, or `?a2aAuthError=<code>` on failure.
 
@@ -1001,7 +1002,7 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | 404    | `DelegationDraftNotFound`           | This Session has no draft with this id                                                                                                                      |
 | 409    | `DelegationAlreadyActive`           | The Session still has an active delegation. Stop or wait for it to finish before deleting or archiving the Session                                          |
 | 409    | `DelegationDraftConflict`           | The draft is no longer awaiting confirmation                                                                                                                |
-| 403    | `DelegatedApprovalForbidden`        | Delegated credentials cannot draft, authorize, confirm, reject, approve a step, append a message, or stop                                                   |
+| 403    | `DelegatedApprovalForbidden`        | A delegated credential called a route that changes data, approvals included                                                                                 |
 | 400    | `DelegationIdpTokenRequired`        | Direct confirmation is disabled. Use authorize and the OAuth callback                                                                                       |
 | 400    | `DelegationDraftUserMessageMissing` | The Session has no user message of its own to draft a plan from                                                                                             |
 | 400    | `DelegationDraftInformationMissing` | The plan still needs information the user has not given                                                                                                     |

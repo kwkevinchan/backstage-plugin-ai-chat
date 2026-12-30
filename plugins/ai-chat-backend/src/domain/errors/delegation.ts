@@ -54,12 +54,12 @@ export class DelegationIdpTokenRequired extends ChatDomainError {
   }
 }
 
-/** A delegated credential attempted to confirm a plan or approve a step. */
+/** A delegated credential attempted to change something or to approve it. */
 export class DelegatedApprovalForbidden extends ChatDomainError {
   constructor() {
     super(
       'DELEGATED_APPROVAL_FORBIDDEN',
-      'Delegated credentials cannot confirm plans or approve delegation steps',
+      'Delegated credentials cannot change data, confirm plans or approve actions',
     );
   }
 }

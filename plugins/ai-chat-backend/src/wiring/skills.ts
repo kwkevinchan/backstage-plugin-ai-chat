@@ -60,6 +60,7 @@ export async function wireSkills(deps: {
           logger,
           agents: catalog.agents,
           lifecycle: catalog.lifecycle,
+          allowedUrls: catalog.allowedUrls,
           cacheTtlSeconds: catalog.cacheTtlSeconds,
         }),
       ]

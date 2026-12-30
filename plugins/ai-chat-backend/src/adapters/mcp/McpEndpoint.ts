@@ -41,6 +41,7 @@ import { toolError } from '../tools/toolGuard';
 import { credentialHashOf, type McpCredentialExtras } from './mcpCredentials';
 import {
   McpToolIntegrity,
+  type McpToolHistory,
   type McpToolIntegrityEvent,
 } from './mcpToolIntegrity';
 import { outputFromCall } from './mcpResult';
@@ -140,11 +141,16 @@ export class McpEndpoint {
     private readonly onUnauthorized?: (
       failedAuthorization: string | undefined,
     ) => Promise<McpCredentialExtras | undefined>,
+    history?: McpToolHistory,
   ) {
     this.extras = extras;
     this.hash = credentialHashOf(extras);
-    this.integrity = new McpToolIntegrity(server, logger, onIntegrity, name =>
-      isMcpToolOffered(server, name),
+    this.integrity = new McpToolIntegrity(
+      server,
+      logger,
+      onIntegrity,
+      name => isMcpToolOffered(server, name),
+      history,
     );
   }
 

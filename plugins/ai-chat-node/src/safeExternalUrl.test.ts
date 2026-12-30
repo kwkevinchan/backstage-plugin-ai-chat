@@ -114,6 +114,50 @@ describe('safeExternalUrl', () => {
     ]);
   });
 
+  it('removes the credential headers of the request on another origin, and does not send a body there', async () => {
+    const requests: Array<[string, Record<string, string>]> = [];
+    const baseFetch: typeof fetch = async (input, init) => {
+      requests.push([
+        String(input),
+        Object.fromEntries(new Headers(init?.headers)),
+      ]);
+      return String(input).startsWith('https://agent.example.com/')
+        ? new Response(null, {
+            status: 307,
+            headers: { location: 'https://other.example.com/' },
+          })
+        : new Response('ok');
+    };
+    const safeFetch = createSafeExternalFetch(baseFetch, {
+      dnsLookup: publicDns,
+    });
+    const headers = {
+      Authorization: 'Bearer user-token',
+      Cookie: 'a=1',
+      'Proxy-Authorization': 'Basic x',
+      'X-API-Key': 'key',
+      Accept: 'application/json',
+    };
+
+    await safeFetch('https://agent.example.com/', { headers });
+    expect(requests[1]).toEqual([
+      'https://other.example.com/',
+      { accept: 'application/json' },
+    ]);
+
+    requests.length = 0;
+    await expect(
+      safeFetch('https://agent.example.com/', {
+        method: 'POST',
+        headers,
+        body: 'client_secret=s',
+      }),
+    ).rejects.toThrow('redirected a request with a body to another origin');
+    expect(requests.map(([url]) => url)).toEqual([
+      'https://agent.example.com/',
+    ]);
+  });
+
   it('strips credentials/query from urlForLog and redacts secrets from errors', () => {
     expect(urlForLog('https://user:pass@agent.example.com/path?key=1#h')).toBe(
       'https://agent.example.com/path',

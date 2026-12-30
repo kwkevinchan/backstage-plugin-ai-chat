@@ -25,10 +25,16 @@ import {
   type McpCredentialExtras,
 } from './mcpCredentials';
 import { McpEndpoint, type ListToolsResult } from './McpEndpoint';
-import type { McpToolIntegrityEvent } from './mcpToolIntegrity';
+import {
+  emptyMcpToolHistory,
+  type McpToolHistory,
+  type McpToolIntegrityEvent,
+} from './mcpToolIntegrity';
 
 /** Default maximum number of per-user connections one server keeps. */
 export const MAX_ENDPOINTS = 32;
+/** Users whose tool baselines a personal server keeps. */
+export const MAX_TOOL_HISTORIES = 1000;
 /** Default idle duration (ms) before an unused per-user connection is closed. */
 export const ENDPOINT_IDLE_MS = 15 * 60_000;
 
@@ -70,6 +76,11 @@ type EndpointEntry = {
  */
 export class McpServerConnection {
   private readonly endpoints = new Map<string, EndpointEntry>();
+  /**
+   * The tool baselines, kept while the process lives: one for a shared server,
+   * one for each user of a personal server, whose tool lists can differ.
+   */
+  private readonly histories = new Map<string, McpToolHistory>();
   private readonly maxEndpoints: number;
   private readonly endpointIdleMs: number;
   private readonly personal: boolean;
@@ -257,7 +268,20 @@ export class McpServerConnection {
       () => this.closed,
       this.onIntegrity,
       refreshHook,
+      this.historyFor(userRef),
     );
+  }
+
+  private historyFor(userRef: string | undefined): McpToolHistory {
+    const key = this.personal ? userRef! : '';
+    const history = this.histories.get(key) ?? emptyMcpToolHistory();
+    // Back to the end of the map: the first key is the least recently used.
+    this.histories.delete(key);
+    this.histories.set(key, history);
+    if (this.histories.size > MAX_TOOL_HISTORIES) {
+      this.histories.delete(this.histories.keys().next().value!);
+    }
+    return history;
   }
 
   /**

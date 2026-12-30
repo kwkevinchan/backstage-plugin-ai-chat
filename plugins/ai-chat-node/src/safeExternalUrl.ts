@@ -314,10 +314,21 @@ const REDIRECT_DROP_BODY_HEADERS = [
   'content-location',
 ];
 
+/** Headers of the caller that carry a credential for the first origin only. */
+const CREDENTIAL_HEADERS = [
+  'authorization',
+  'cookie',
+  'proxy-authorization',
+  'x-api-key',
+];
+
 /**
  * Executes a single `fetch` call with per-hop SSRF validation and static
  * authentication headers. Redirects are followed manually so every hop is
- * re-validated and credentials are stripped if a redirect crosses origins.
+ * re-validated. On another origin, `authHeaders` are not added and the
+ * `Authorization`, `Cookie`, `Proxy-Authorization` and `X-API-Key` headers of
+ * the request are removed; a redirect that would send a body to another
+ * origin fails.
  *
  * @public
  */
@@ -336,7 +347,11 @@ export async function safeExternalFetch(
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
     const headers = new Headers(currentInit.headers);
     const sameOrigin = new URL(currentUrl).origin === initialOrigin;
-    if (sameOrigin && options.authHeaders) {
+    if (!sameOrigin) {
+      for (const header of CREDENTIAL_HEADERS) {
+        headers.delete(header);
+      }
+    } else if (options.authHeaders) {
       for (const [key, value] of Object.entries(options.authHeaders)) {
         if (!headers.has(key)) {
           headers.set(key, value);
@@ -373,6 +388,17 @@ export async function safeExternalFetch(
           method: currentMethod === 'HEAD' ? 'HEAD' : 'GET',
           headers: nextHeaders,
         };
+      }
+      // A body can hold a secret, such as a client secret or a refresh token.
+      if (
+        currentInit.body !== undefined &&
+        currentInit.body !== null &&
+        new URL(currentUrl).origin !== initialOrigin
+      ) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error(
+          `${label} redirected a request with a body to another origin`,
+        );
       }
       continue;
     }

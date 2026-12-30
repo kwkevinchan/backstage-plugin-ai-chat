@@ -27,7 +27,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 139     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 172     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 92      |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 93      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 9       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 31      |
@@ -513,6 +513,7 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `SafeExternalUrlOptions`             | type      | Options for URL safety checks                                                                               |
 | `SafeExternalFetchOptions`           | type      | Options for `safeExternalFetch`                                                                             |
 | `DnsLookupFn`                        | type      | DNS lookup function used by `assertSafeExternalUrl`                                                         |
+| `isDelegatedRequest`                 | function  | Whether a verified user request comes with a delegated credential, which must not change anything           |
 | `isBlockedIpAddress`                 | function  | Whether an IP address is loopback, private, link-local, or reserved                                         |
 | `urlForLog`                          | function  | Strips credentials, query, and fragment from a URL before logging                                           |
 | `sanitizeErrorForLog`                | function  | Masks secrets and Bearer tokens in errors before logging                                                    |
@@ -902,7 +903,7 @@ When `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` is installed wit
 
 - `GET /api/ai-chat/a2a/targets`: List `oauth2-user` A2A targets and the caller's personal connection state (`connected`, `disconnected`, `reauth_required`).
 - `POST /api/ai-chat/a2a/targets/:targetId/oauth/start`: Start the OAuth 2.1 Authorization Code + PKCE flow for one user and A2A target (optional `redirectAfter`, `externalTaskId`).
-- `GET /api/ai-chat/a2a/oauth/callback`: Unauthenticated OAuth callback route that atomically consumes `state`, verifies RFC 9207 `iss`, encrypts tokens at rest, and redirects back with `?a2aAuthConnected=` or `?a2aAuthError=`.
+- `GET /api/ai-chat/a2a/oauth/callback`: OAuth callback route without a token that atomically consumes `state`, requires the user cookie of the user who started the flow, verifies RFC 9207 `iss`, encrypts tokens at rest, and redirects back with `?a2aAuthConnected=` or `?a2aAuthError=`.
 - `DELETE /api/ai-chat/a2a/targets/:targetId/oauth`: Best-effort RFC 7009 token revocation and deletion of the caller's stored tokens for one target (`204`).
 
 ## Permissions and Config Keys

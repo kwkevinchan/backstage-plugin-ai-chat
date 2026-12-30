@@ -128,7 +128,10 @@ describe('Progressive tool loading integration flows', () => {
       metadata: {
         name: 'catalog-demo-ops',
         annotations: {
-          'backstage.io/source-location': 'url:https://example.test/skill/',
+          'backstage.io/managed-by-location':
+            'url:https://example.test/org/skill/blob/main/catalog-info.yaml',
+          'backstage.io/source-location':
+            'url:https://example.test/org/skill/tree/main/',
         },
       },
       spec: {

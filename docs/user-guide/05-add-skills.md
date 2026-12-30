@@ -78,7 +78,7 @@ Write team procedures as `SKILL.md` files in a directory readable by the backend
          skills: [restart-runbook]
    ```
 
-5. (Optional) Load Skills from the catalog. `skills.catalog.enabled` defaults to `false`. Set it to `true`. On each Run the backend queries the catalog as the signed-in user for entities with `kind: AiResource` and `spec.type: skill`. The Skill id is `metadata.name`. The description is `metadata.description`, then `metadata.title`, then the name. The body defaults to `SKILL.md` at the entity's source location. The annotation `ai-chat.backstage.io/skill-path` can name another relative path, or an `http` or `https` URL. The backend reads that URL with the UrlReader.
+5. (Optional) Load Skills from the catalog. `skills.catalog.enabled` defaults to `false`. Set it to `true`. On each Run the backend queries the catalog as the signed-in user for entities with `kind: AiResource` and `spec.type: skill`. The Skill id is `metadata.name`. The description is `metadata.description`, then `metadata.title`, then the name. The body defaults to `SKILL.md` at the entity's source location. The annotation `ai-chat.backstage.io/skill-path` can name another relative path, or an `http` or `https` URL under `allowedUrls`. The backend reads the file with the UrlReader and its own integration credentials, so it reads only the repository that the entity file comes from, plus the URLs that `allowedUrls` names.
 
    ```yaml
    aiChat:
@@ -92,10 +92,11 @@ Write team procedures as `SKILL.md` files in a directory readable by the backend
 
    - `agents`: keep an entity only when `spec.agents` contains one of these values. Omit it and entities are not filtered by agent.
    - `lifecycle`: keep an entity only when `spec.lifecycle` is one of these values. Omit it and entities are not filtered by lifecycle.
+   - `allowedUrls`: URL prefixes, for example `https://github.com/acme/skills/`, that skill files may be read from. Add one for an absolute `skill-path`, for a source location in another repository, and for a location whose URL is not of GitHub, GitLab, Gitea, Bitbucket or Azure DevOps form.
    - `cacheTtlSeconds`: how many seconds a fetched body stays in memory. The default is `300`. `0` turns the cache off. The allowed range is in the configuration reference.
    - `spec.tools`: optional list of tool ID patterns (up to 50 patterns, same glob syntax as `toolsets.actions`) bound to the Skill. Because catalog Skills load `SKILL.md` lazily, declare `spec.tools` on the `AiResource` entity rather than only in `SKILL.md` frontmatter so the available-skills summary and tool directory can show the binding before `load_skill` runs. Directory Skills declare `tools:` directly in `SKILL.md` frontmatter; module Skills pass `tools` to `addSkill()`. See [20 — Manage Many Tools and Bind Tools to Skills](20-manage-many-tools.md).
 
-   A directory Skill or a Skill registered by a backend module with the same id is the one the model can load, and the catalog copy is skipped. A catalog Skill with an invalid id, a duplicate id, or no readable URL is skipped and logged. A failed catalog query logs `Failed to query catalog for AiResource skills`, and that Run has no catalog Skills. While the catalog is enabled, an Agent's `skills` list is not checked against known ids at startup, because catalog Skills are resolved on each Run. An id that no source provides is simply absent from the Session.
+   A directory Skill or a Skill registered by a backend module with the same id is the one the model can load, and the catalog copy is skipped. A catalog Skill with an invalid id or no readable URL is skipped and logged. When two catalog entities have the same id, both are skipped and logged. A failed catalog query logs `Failed to query catalog for AiResource skills`, and that Run has no catalog Skills. While the catalog is enabled, an Agent's `skills` list is not checked against known ids at startup, because catalog Skills are resolved on each Run. An id that no source provides is simply absent from the Session.
 
 6. Restart the backend. At startup, the backend reads `name`, `description`, and optional `tools` from every `SKILL.md`. The logs print a summary line whose skill count includes Skills registered by backend modules:
 
@@ -119,15 +120,16 @@ Write team procedures as `SKILL.md` files in a directory readable by the backend
 
 Keys used in this guide:
 
-| Key                              | Default                       | Description                                                    |
-| -------------------------------- | ----------------------------- | -------------------------------------------------------------- |
-| `skills.directories`             | Empty                         | Skill directories; each direct subdirectory defines one Skill  |
-| `agents.<id>.skills`             | Unset (all registered Skills) | Skill ids the Agent can load; `[]` disables Skills             |
-| `maxToolOutputChars`             | 20000                         | Character limit on `load_skill` output                         |
-| `skills.catalog.enabled`         | `false`                       | Query the catalog for `AiResource` Skills on each Run          |
-| `skills.catalog.agents`          | Unset                         | Keep entities whose `spec.agents` contains one of these values |
-| `skills.catalog.lifecycle`       | Unset                         | Keep entities whose `spec.lifecycle` is one of these values    |
-| `skills.catalog.cacheTtlSeconds` | `300`                         | Seconds to keep a fetched `SKILL.md`. `0` turns the cache off  |
+| Key                              | Default                       | Description                                                                    |
+| -------------------------------- | ----------------------------- | ------------------------------------------------------------------------------ |
+| `skills.directories`             | Empty                         | Skill directories; each direct subdirectory defines one Skill                  |
+| `agents.<id>.skills`             | Unset (all registered Skills) | Skill ids the Agent can load; `[]` disables Skills                             |
+| `maxToolOutputChars`             | 20000                         | Character limit on `load_skill` output                                         |
+| `skills.catalog.enabled`         | `false`                       | Query the catalog for `AiResource` Skills on each Run                          |
+| `skills.catalog.agents`          | Unset                         | Keep entities whose `spec.agents` contains one of these values                 |
+| `skills.catalog.lifecycle`       | Unset                         | Keep entities whose `spec.lifecycle` is one of these values                    |
+| `skills.catalog.allowedUrls`     | Unset                         | URL prefixes that skill files may be read from besides the entity's repository |
+| `skills.catalog.cacheTtlSeconds` | `300`                         | Seconds to keep a fetched `SKILL.md`. `0` turns the cache off                  |
 
 For all keys, see the [Configuration Reference](../reference/configuration.md#agents-and-skills).
 

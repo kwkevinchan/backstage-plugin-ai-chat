@@ -78,7 +78,7 @@
          skills: [restart-runbook]
    ```
 
-5. （選用）從 catalog 載入 Skill。`skills.catalog.enabled` 預設是 `false`。設成 `true` 後，每個 Run 以後端使用者的身分查詢 `kind: AiResource`、`spec.type: skill` 的實體。Skill id 是 `metadata.name`。說明依序用 `metadata.description`、`metadata.title`、名稱。內文預設是來源位置上的 `SKILL.md`。註解 `ai-chat.backstage.io/skill-path` 可以改成另一個相對路徑，或一個 `http`、`https` 網址。後端用 UrlReader 讀這個網址。
+5. （選用）從 catalog 載入 Skill。`skills.catalog.enabled` 預設是 `false`。設成 `true` 後，每個 Run 以後端使用者的身分查詢 `kind: AiResource`、`spec.type: skill` 的實體。Skill id 是 `metadata.name`。說明依序用 `metadata.description`、`metadata.title`、名稱。內文預設是來源位置上的 `SKILL.md`。註解 `ai-chat.backstage.io/skill-path` 可以改成另一個相對路徑，或 `allowedUrls` 底下的一個 `http`、`https` 網址。後端用 UrlReader 和自己的整合憑證讀檔，所以只讀實體檔案所在的儲存庫，以及 `allowedUrls` 列出的網址。
 
    ```yaml
    aiChat:
@@ -92,10 +92,11 @@
 
    - `agents`：只留下 `spec.agents` 含有其中一個值的實體。不設就不依 Agent 過濾。
    - `lifecycle`：只留下 `spec.lifecycle` 是其中一個值的實體。不設就不依 lifecycle 過濾。
+   - `allowedUrls`：允許讀取 Skill 檔案的網址前綴，例如 `https://github.com/acme/skills/`。絕對網址的 `skill-path`、source location 在另一個儲存庫，以及不是 GitHub、GitLab、Gitea、Bitbucket、Azure DevOps 形式的位置，都要在這裡列出。
    - `cacheTtlSeconds`：讀到的內文在記憶體裡保留幾秒。預設 `300`。`0` 關閉快取。允許的範圍見設定參考。
    - `spec.tools`：選填，宣告此 Skill 綁定的工具 ID 樣式清單（最多 50 條，語法同 `toolsets.actions`）。因為 catalog 的 Skill 在呼叫 `load_skill` 時才延遲讀取 `SKILL.md`，必須把工具樣式寫在 `AiResource` 實體的 `spec.tools`，才能在載入前顯示於可用技能清單與工具目錄。本地目錄 Skill 則直接寫在 `SKILL.md` frontmatter 的 `tools:`；後端模組註冊則傳給 `addSkill()`。見[20 — 接很多工具與 Skill 綁定工具](20-manage-many-tools.md)。
 
-   目錄或後端模組已有相同 id 的 Skill 時，用那一份，catalog 的略過。catalog 的 Skill id 不合法、id 重複，或沒有可讀的網址時，後端略過並寫記錄。查詢 catalog 失敗時，記錄寫 `Failed to query catalog for AiResource skills`，這個 Run 沒有 catalog Skill。catalog 開啟時，Agent 的 `skills` 清單不在啟動時對照已知 id，因為 catalog Skill 是每個 Run 才查的。清單裡沒有任何來源提供的 id，對話裡就沒有它。
+   目錄或後端模組已有相同 id 的 Skill 時，用那一份，catalog 的略過。catalog 的 Skill id 不合法或沒有可讀的網址時，後端略過並寫記錄。兩個 catalog 實體 id 相同時，兩個都略過並寫記錄。查詢 catalog 失敗時，記錄寫 `Failed to query catalog for AiResource skills`，這個 Run 沒有 catalog Skill。catalog 開啟時，Agent 的 `skills` 清單不在啟動時對照已知 id，因為 catalog Skill 是每個 Run 才查的。清單裡沒有任何來源提供的 id，對話裡就沒有它。
 
 6. 重新啟動後端。後端在啟動時讀取所有 `SKILL.md` 的 `name`、`description` 與選填的 `tools`。記錄會出現這一行，其中的 skill 數量包含後端模組註冊的 Skill：
 
@@ -119,15 +120,16 @@
 
 這一篇用到的鍵：
 
-| 鍵                               | 預設值                   | 說明                                               |
-| -------------------------------- | ------------------------ | -------------------------------------------------- |
-| `skills.directories`             | 空                       | Skill 目錄清單，每個目錄的第一層子目錄是一個 Skill |
-| `agents.<id>.skills`             | 不設：所有已註冊的 Skill | Agent 可以載入的 Skill id。`[]` 表示沒有           |
-| `maxToolOutputChars`             | 20000                    | `load_skill` 輸出的字元數上限                      |
-| `skills.catalog.enabled`         | `false`                  | 每個 Run 是否查詢 catalog 的 `AiResource` Skill    |
-| `skills.catalog.agents`          | 不設                     | 只留 `spec.agents` 含其中一個值的實體              |
-| `skills.catalog.lifecycle`       | 不設                     | 只留 `spec.lifecycle` 是其中一個值的實體           |
-| `skills.catalog.cacheTtlSeconds` | `300`                    | 讀到的 `SKILL.md` 保留幾秒。`0` 關閉快取           |
+| 鍵                               | 預設值                   | 說明                                                |
+| -------------------------------- | ------------------------ | --------------------------------------------------- |
+| `skills.directories`             | 空                       | Skill 目錄清單，每個目錄的第一層子目錄是一個 Skill  |
+| `agents.<id>.skills`             | 不設：所有已註冊的 Skill | Agent 可以載入的 Skill id。`[]` 表示沒有            |
+| `maxToolOutputChars`             | 20000                    | `load_skill` 輸出的字元數上限                       |
+| `skills.catalog.enabled`         | `false`                  | 每個 Run 是否查詢 catalog 的 `AiResource` Skill     |
+| `skills.catalog.agents`          | 不設                     | 只留 `spec.agents` 含其中一個值的實體               |
+| `skills.catalog.lifecycle`       | 不設                     | 只留 `spec.lifecycle` 是其中一個值的實體            |
+| `skills.catalog.allowedUrls`     | 不設                     | 除了實體所在儲存庫外，允許讀取 Skill 檔案的網址前綴 |
+| `skills.catalog.cacheTtlSeconds` | `300`                    | 讀到的 `SKILL.md` 保留幾秒。`0` 關閉快取            |
 
 完整的鍵見[設定參考](../reference/configuration.md#agent-與-skill)。
 

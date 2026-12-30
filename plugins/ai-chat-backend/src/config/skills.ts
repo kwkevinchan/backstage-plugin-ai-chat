@@ -26,6 +26,7 @@ interface CatalogSkillsConfig {
   enabled: boolean;
   agents?: string[];
   lifecycle?: string[];
+  allowedUrls?: string[];
   cacheTtlSeconds: number;
 }
 
@@ -52,6 +53,17 @@ export function readSkillsConfig(config: Config): SkillsSettings {
   const enabled = config.getOptionalBoolean('skills.catalog.enabled') ?? false;
   const agents = readNonEmptyFilterList(config, 'skills.catalog.agents');
   const lifecycle = readNonEmptyFilterList(config, 'skills.catalog.lifecycle');
+  const allowedUrls = readNonEmptyFilterList(
+    config,
+    'skills.catalog.allowedUrls',
+  );
+  for (const entry of allowedUrls ?? []) {
+    if (!isUrlPrefix(entry)) {
+      throw new InputError(
+        'aiChat.skills.catalog.allowedUrls must contain http or https URLs without a query, a fragment or user information',
+      );
+    }
+  }
   const cacheTtlSeconds = positiveInt(
     config,
     'skills.catalog.cacheTtlSeconds',
@@ -65,9 +77,25 @@ export function readSkillsConfig(config: Config): SkillsSettings {
       enabled,
       ...(agents !== undefined && { agents }),
       ...(lifecycle !== undefined && { lifecycle }),
+      ...(allowedUrls !== undefined && { allowedUrls }),
       cacheTtlSeconds,
     },
   };
+}
+
+function isUrlPrefix(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
 }
 
 function readNonEmptyFilterList(

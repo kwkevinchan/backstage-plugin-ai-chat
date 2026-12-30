@@ -1113,6 +1113,13 @@ export interface Config {
          */
         lifecycle?: string[];
         /**
+         * URL prefixes that skill files may be read from. Without it, a skill
+         * file is read only from the repository of its entity file. Needed for
+         * an absolute URL in the `ai-chat.backstage.io/skill-path` annotation
+         * and for a source location in another repository.
+         */
+        allowedUrls?: string[];
+        /**
          * Seconds to cache `SKILL.md` contents fetched through `UrlReader`.
          * Set to 0 to disable caching. Integer from 0 to 86400. Defaults to
          * 300.

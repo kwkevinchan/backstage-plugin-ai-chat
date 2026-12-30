@@ -129,7 +129,7 @@ Code: `plugins/ai-chat-backend/src/adapters/tools/untrustedBoundary.ts#wrapUntru
   - Tools absent from `toolHashes` are not offered to the model.
   - `onToolChange` has no effect in either case.
 - When `toolHashes` is unset:
-  - The backend records the first definition seen in the process and logs its hash.
+  - The backend records the first definition seen in the process and logs its hash. The record stays when the connection is closed and opened again. A personal server has one record for each user, for up to 1000 users.
   - On later changes, `onToolChange` decides: `block` (default) hides the tool; `warn` accepts the new definition.
   - After a restart, the backend baselines from the newly seen definition.
 - Every change writes an `mcp-tool-change` audit event containing only hashes, never tool content.
@@ -167,6 +167,18 @@ Code: `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#containsCre
 
 Code: `packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`, `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`, `packages/ai-chat-harness/src/domain/modelInput/segments.ts#toSegments`, `plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`, `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`, `plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`.
 
+## Rendering in the Browser
+
+Markdown from the model or a tool is rendered without raw HTML and without images. A `mermaid` block is drawn only when its source cannot load an outside resource: source with an image shape, a tag that loads a file, a CSS URL, an `init` directive, frontmatter, or an escape that could spell one of these is shown as code. Labels are SVG text, and a diagram cannot change the style settings of Mermaid.
+
+Keep a Content Security Policy that stops the page from loading images from other sites, as a second line of defense. The Backstage backend sends `img-src 'self' data:` by default (`backend.csp`). When nginx, a CDN or another server serves the app, send the same header from there:
+
+```
+Content-Security-Policy: img-src 'self' data:
+```
+
+Add an image host to the list only when the portal needs it.
+
 ## SSRF
 
 **Prevents:** External runtime (A2A, workflow webhook, Dify) configuration or responses making the backend connect to internal networks.
@@ -180,7 +192,7 @@ Code: `packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCur
 - IPv6 addresses must not be `::`, `::1`, IPv4-mapped addresses (checked against IPv4 rules), `fc00::/7`, `fe80::/10`, or `ff00::/8`.
 - Every resolved DNS address for a hostname must pass the check.
 - Redirects are followed manually up to 3 hops by default, re-checking every target URL.
-- Auth headers are sent only to the initial URL's origin and dropped on cross-origin redirects.
+- Auth headers, and the `Authorization`, `Cookie`, `Proxy-Authorization` and `X-API-Key` headers of the request, are sent only to the initial URL's origin and dropped on cross-origin redirects. A redirect that would send a request body to another origin fails.
 - `allowPrivateNetwork: true` skips host and address checks; scheme and credential checks still apply.
 
 Where these checks apply:

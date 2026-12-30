@@ -102,7 +102,7 @@ A2A runtime 用官方的 `@a2a-js/sdk` 連到 A2A Agent。它支援 v0.3（`/.we
 
 2. 了解後端送出什麼。每個 Run 送出使用者訊息文字（啟用且支援 `images` 時一併附帶圖片 `raw` 段落）。`metadata` 帶：
 
-   - `backstageUserRef`：使用者的實體 ref。使用者的 Backstage token 永遠不直接轉送（僅 `oauth2-token-exchange` 會以 IdP token 換取指定受眾的下游權杖）。
+   - `backstageUserRef`：使用者的實體 ref。`a2a:send-message` action 一律取自呼叫者的憑證；`metadata` 帶 `backstage` 或 `aiChat` 開頭的鍵，或 `aiChat.requestedBy` 不是呼叫者時，直接拒絕。使用者的 Backstage token 永遠不直接轉送（僅 `oauth2-token-exchange` 會以 IdP token 換取指定受眾的下游權杖）。
    - `backstageSessionId`、`backstageAgentId`。
    - `backstageEntityRef`、`backstagePagePath`：對話綁定實體或請求帶著頁面時才有。
    - `backstageEntitySummary`：只在第一則訊息帶，內容是實體的標題和說明。
