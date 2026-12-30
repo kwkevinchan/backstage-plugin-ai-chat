@@ -1,5 +1,16 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation
 
+## 0.2.0
+
+### Minor Changes
+
+- e6a53f7: Show on the delegation card that a child workflow waits for approval. When a running delegation has a pending child workflow whose search attribute `ApprovalPending` is true, the card says **Waiting for approval** and links to that child workflow. The workflows and the worker do not change.
+
+### Patch Changes
+
+- Updated dependencies [e6a53f7]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.7.0
+
 ## 0.1.1
 
 ### Patch Changes
