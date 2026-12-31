@@ -310,7 +310,7 @@ describe('workspaces in a draft', () => {
     );
   });
 
-  it('gives the model the workspaces of the user, with their text cut short', () => {
+  it('gives the model the workspaces of the user, a goal only with the conversation', () => {
     const payload = (over: Partial<ExecutionPlanDraftInput>) =>
       JSON.parse(
         String(buildDraftModelInput({ ...input, ...over }).messages[0].content),
@@ -320,24 +320,33 @@ describe('workspaces in a draft', () => {
       'availableWorkspaces',
     );
     const long = 'x'.repeat(500);
-    const [workspace] = payload({
-      availableWorkspaces: [
-        {
-          workspaceId,
-          goal: long,
-          repo: long,
-          baseBranch: 'main',
-          status: 'completed',
-          inCurrentSession: true,
-          updatedAt: '2026-06-01T12:00:00.000Z',
-        },
-      ],
-    }).availableWorkspaces;
-    expect(workspace).toMatchObject({
+    const availableWorkspaces = [
+      {
+        workspaceId,
+        goal: long,
+        repo: long,
+        baseBranch: 'main',
+        status: 'completed' as const,
+        inCurrentSession: true,
+        updatedAt: '2026-06-01T12:00:00.000Z',
+      },
+    ];
+    const isolated = {
       workspaceId,
-      goal: 'x'.repeat(200),
       repo: 'x'.repeat(200),
       baseBranch: 'main',
-    });
+      inCurrentSession: true,
+      updatedAt: '2026-06-01T12:00:00.000Z',
+    };
+    expect(payload({ availableWorkspaces }).availableWorkspaces).toEqual([
+      isolated,
+    ]);
+    const conversation = {
+      messages: [{ from: 'user' as const, text: 'Hello' }],
+      truncated: false,
+    };
+    expect(
+      payload({ availableWorkspaces, conversation }).availableWorkspaces,
+    ).toEqual([{ ...isolated, goal: 'x'.repeat(200), status: 'completed' }]);
   });
 });
