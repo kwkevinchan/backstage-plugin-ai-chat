@@ -143,6 +143,7 @@ const messages = {
   'delegations.childWaits': '子 workflow 正在等待核准',
   'delegations.addedByAgent': '這一步是 agent 在你確認計畫之後加的',
   'delegations.childWaitsNamed': '子 workflow 正在等待核准：{{name}}',
+  'delegations.dismiss': '關閉委派：{{goal}}',
   'delegations.draftsReadError': '無法載入委派草稿：{{error}}',
   'delegations.followUpHint': '輸入後續指示…',
   'delegations.stepWaits': '等待核准的步驟：{{title}}',
