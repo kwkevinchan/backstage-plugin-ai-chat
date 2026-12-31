@@ -20,6 +20,7 @@ import type {
   ActionsServiceAction,
 } from '@backstage/backend-plugin-api/alpha';
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import { ResponseError } from '@backstage/errors';
 import {
   decidePolicy,
   type CallContext,
@@ -515,6 +516,36 @@ describe('ActionsToolGateway.execute', () => {
         signal: signal(),
       }),
     ).toEqual({ status: 'error', message: 'boom' });
+  });
+
+  it('surfaces the plugin message from a structured ResponseError', async () => {
+    const { actions, gateway, hash } = await prepared();
+    actions.invoke.mockRejectedValueOnce(
+      await ResponseError.fromResponse(
+        new Response(
+          JSON.stringify({
+            error: {
+              name: 'NotAllowedError',
+              message: 'Please connect your account first.',
+            },
+            response: { statusCode: 403 },
+          }),
+          {
+            status: 403,
+            statusText: 'Forbidden',
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      ),
+    );
+    expect(
+      await gateway.execute(callOf('catalog:get', hash), ctx, {
+        signal: signal(),
+      }),
+    ).toEqual({
+      status: 'error',
+      message: 'Please connect your account first.',
+    });
   });
 
   it('stops waiting when the signal aborts, and rejects', async () => {
