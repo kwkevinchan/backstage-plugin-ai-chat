@@ -882,6 +882,8 @@ export type ChatRunStatus =
 
 // @public
 export interface ChatRunUsage {
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   elapsedSeconds: number;
   // (undocumented)
   inputTokens?: number;

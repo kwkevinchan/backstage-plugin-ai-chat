@@ -454,6 +454,8 @@ export type ModelCallRecord = {
   errorStatus?: number;
   inputTokens?: number;
   outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   toolCallsRequested: number;
   context: ModelInputSize;
   providers?: ContextProviderRecord[];
@@ -482,6 +484,8 @@ export type ModelChunk =
       type: 'usage';
       inputTokens: number;
       outputTokens: number;
+      cachedInputTokens?: number;
+      cacheWriteTokens?: number;
     }
   | {
       type: 'finish';
@@ -913,6 +917,8 @@ export type RunUsage = {
   inputTokens?: number;
   lastInputTokens?: number;
   outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
 };
 
 // @public

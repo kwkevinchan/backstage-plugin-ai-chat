@@ -482,11 +482,100 @@ function parseToolInput(value: unknown): JsonValue {
 function usageOf(usage: {
   inputTokens: number | undefined;
   outputTokens: number | undefined;
-}): { inputTokens: number; outputTokens: number } | undefined {
+  inputTokenDetails?: {
+    cacheReadTokens?: number;
+    cacheWriteTokens?: number;
+  };
+  cachedInputTokens?: number;
+  raw?: unknown;
+}):
+  | {
+      inputTokens: number;
+      outputTokens: number;
+      cachedInputTokens?: number;
+      cacheWriteTokens?: number;
+    }
+  | undefined {
   const count = (value: unknown): value is number =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0;
   if (!count(usage.inputTokens) || !count(usage.outputTokens)) return undefined;
-  return { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+  const read =
+    usage.inputTokenDetails?.cacheReadTokens ?? usage.cachedInputTokens;
+  const write = usage.inputTokenDetails?.cacheWriteTokens;
+  // The AI SDK can fill in a 0 the server never sent, never a positive count.
+  const cacheRead = read === 0 && omitsCacheRead(usage.raw) ? undefined : read;
+  const cacheWrite =
+    write === 0 && omitsCacheWrite(usage.raw) ? undefined : write;
+  return {
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    ...(count(cacheRead) && { cachedInputTokens: cacheRead }),
+    ...(count(cacheWrite) && { cacheWriteTokens: cacheWrite }),
+  };
+}
+
+/** The usage of a server, in any of the shapes of the built-in providers. */
+type RawUsage = {
+  prompt_tokens?: unknown;
+  prompt_tokens_details?: {
+    cached_tokens?: unknown;
+    cache_write_tokens?: unknown;
+  } | null;
+  prompt_cache_hit_tokens?: unknown;
+  input_tokens?: unknown;
+  input_tokens_details?: {
+    cached_tokens?: unknown;
+    cache_write_tokens?: unknown;
+  } | null;
+  cache_read_input_tokens?: unknown;
+  cache_creation_input_tokens?: unknown;
+  promptTokenCount?: unknown;
+  cachedContentTokenCount?: unknown;
+};
+
+/**
+ * Whether the server said nothing about the tokens it read from its cache. An
+ * unknown shape, or none, is not said to leave them out.
+ */
+function omitsCacheRead(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const raw = value as RawUsage;
+  // OpenAI Chat Completions, and DeepSeek. A positive DeepSeek count the SDK
+  // did not read is not a 0 either.
+  if ('prompt_tokens' in raw) {
+    return (
+      typeof raw.prompt_tokens_details?.cached_tokens !== 'number' &&
+      raw.prompt_cache_hit_tokens !== 0
+    );
+  }
+  // OpenAI Responses (also Azure) and Anthropic.
+  if ('input_tokens' in raw) {
+    return (
+      typeof raw.input_tokens_details?.cached_tokens !== 'number' &&
+      typeof raw.cache_read_input_tokens !== 'number'
+    );
+  }
+  // Google.
+  if ('promptTokenCount' in raw) {
+    return typeof raw.cachedContentTokenCount !== 'number';
+  }
+  return false;
+}
+
+/** As `omitsCacheRead`, for the tokens written to the cache. */
+function omitsCacheWrite(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const raw = value as RawUsage;
+  if ('input_tokens' in raw) {
+    return (
+      typeof raw.cache_creation_input_tokens !== 'number' &&
+      typeof raw.input_tokens_details?.cache_write_tokens !== 'number'
+    );
+  }
+  if ('prompt_tokens' in raw) {
+    return typeof raw.prompt_tokens_details?.cache_write_tokens !== 'number';
+  }
+  return false;
 }
 
 function safeCallId(id: unknown): string {

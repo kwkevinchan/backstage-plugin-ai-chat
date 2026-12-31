@@ -256,7 +256,12 @@ export class NameSession {
 /** What the model call gave so far: the text and the reported tokens. */
 type Answer = {
   text: string;
-  usage?: { inputTokens: number; outputTokens: number };
+  usage?: {
+    inputTokens: number;
+    outputTokens: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
+  };
 };
 
 /**
@@ -288,6 +293,14 @@ async function collectText(
       answer.usage = {
         inputTokens: chunk.inputTokens,
         outputTokens: chunk.outputTokens,
+        ...(chunk.cachedInputTokens !== undefined &&
+          isCount(chunk.cachedInputTokens) && {
+            cachedInputTokens: chunk.cachedInputTokens,
+          }),
+        ...(chunk.cacheWriteTokens !== undefined &&
+          isCount(chunk.cacheWriteTokens) && {
+            cacheWriteTokens: chunk.cacheWriteTokens,
+          }),
       };
     }
   }

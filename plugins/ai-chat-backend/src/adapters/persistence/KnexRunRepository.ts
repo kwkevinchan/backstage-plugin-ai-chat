@@ -205,6 +205,8 @@ export class KnexRunRepository implements RunRepository {
       input_tokens: usage.inputTokens ?? null,
       last_input_tokens: usage.lastInputTokens ?? null,
       output_tokens: usage.outputTokens ?? null,
+      cached_input_tokens: usage.cachedInputTokens ?? null,
+      cache_write_tokens: usage.cacheWriteTokens ?? null,
     });
     if (count === 0) throw new LeaseLost(fence.runId);
   }

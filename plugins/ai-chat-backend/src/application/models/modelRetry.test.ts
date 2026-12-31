@@ -627,6 +627,27 @@ describe('HostModelClient retries', () => {
     );
   });
 
+  it('logs the cache tokens of a request and passes them on', async () => {
+    const log = logger();
+    const usage: ModelChunk = {
+      type: 'usage',
+      inputTokens: 9,
+      outputTokens: 1,
+      cachedInputTokens: 6,
+      cacheWriteTokens: 2,
+    };
+    const run = harness({
+      telemetry: new RunTelemetry(new RecordingMetrics(), log),
+      steps: [chunks({ type: 'text', text: 'ok' }, usage)],
+    });
+
+    expect(await read(run.host)).toContainEqual(usage);
+    expect(log.info).toHaveBeenCalledWith(
+      'Model request',
+      expect.objectContaining({ cachedInputTokens: 6, cacheWriteTokens: 2 }),
+    );
+  });
+
   it('leaves a request id or a raw finish reason out of the log when it is not a short token', async () => {
     const metrics = new RecordingMetrics();
     const log = logger();

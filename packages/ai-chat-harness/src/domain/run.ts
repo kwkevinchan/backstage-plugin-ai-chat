@@ -49,6 +49,13 @@ export type RunUsage = {
   lastInputTokens?: number;
   /** See `inputTokens`. */
   outputTokens?: number;
+  /**
+   * Input tokens read from the prompt cache, summed as `inputTokens`. Absent
+   * while no call of the run has reported it.
+   */
+  cachedInputTokens?: number;
+  /** Input tokens written to the prompt cache, as `cachedInputTokens`. */
+  cacheWriteTokens?: number;
 };
 
 const transitions: Readonly<Record<RunStatus, readonly RunStatus[]>> = {

@@ -43,6 +43,22 @@ function seconds(value: number): string {
   return value < 10 ? `${value.toFixed(1)} s` : `${Math.round(value)} s`;
 }
 
+/** The share of the input tokens that came from the prompt cache, if any. */
+function cached({ inputTokens, cachedInputTokens }: ChatRunUsage): string {
+  if (
+    !(
+      inputTokens &&
+      inputTokens > 0 &&
+      cachedInputTokens &&
+      cachedInputTokens > 0
+    )
+  ) {
+    return '';
+  }
+  const percent = Math.round((cachedInputTokens / inputTokens) * 100);
+  return ` (${Math.min(percent, 100)}% cached)`;
+}
+
 /**
  * The parts of the usage line, in order. The tokens are left out when the
  * model server did not report them.
@@ -53,7 +69,11 @@ export function runUsageParts(usage: ChatRunUsage): string[] {
     count(usage.toolCalls, 'tool call', 'tool calls'),
     seconds(usage.elapsedSeconds),
     ...(usage.inputTokens !== undefined
-      ? [count(usage.inputTokens, 'input token', 'input tokens')]
+      ? [
+          `${count(usage.inputTokens, 'input token', 'input tokens')}${cached(
+            usage,
+          )}`,
+        ]
       : []),
     ...(usage.outputTokens !== undefined
       ? [count(usage.outputTokens, 'output token', 'output tokens')]

@@ -43,6 +43,8 @@ export type TitleCallRecord = {
   errorStatus?: number;
   inputTokens?: number;
   outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
 };
 
 /**
@@ -78,6 +80,8 @@ export type ModelRequestRecord = {
   requestId?: string;
   inputTokens?: number;
   outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   /** The wait before the next attempt, only when this request will be retried. */
   retryInMs?: number;
 };
@@ -483,6 +487,12 @@ export class RunTelemetry implements RunObserver {
         ...(record.outputTokens !== undefined && {
           outputTokens: record.outputTokens,
         }),
+        ...(record.cachedInputTokens !== undefined && {
+          cachedInputTokens: record.cachedInputTokens,
+        }),
+        ...(record.cacheWriteTokens !== undefined && {
+          cacheWriteTokens: record.cacheWriteTokens,
+        }),
         ...(record.retryInMs !== undefined && { retryInMs: record.retryInMs }),
       };
       if (record.outcome === 'failed')
@@ -543,10 +553,7 @@ export class RunTelemetry implements RunObserver {
     });
   }
 
-  private recordTokens(
-    record: { inputTokens?: number; outputTokens?: number },
-    model: MetricAttributes,
-  ): void {
+  private recordTokens(record: TokenCounts, model: MetricAttributes): void {
     if (record.inputTokens !== undefined) {
       this.modelTokens.record(record.inputTokens, { ...model, type: 'input' });
     }
@@ -554,6 +561,19 @@ export class RunTelemetry implements RunObserver {
       this.modelTokens.record(record.outputTokens, {
         ...model,
         type: 'output',
+      });
+    }
+    // Both are parts of `input`, not tokens beside it.
+    if (record.cachedInputTokens !== undefined) {
+      this.modelTokens.record(record.cachedInputTokens, {
+        ...model,
+        type: 'cache_read',
+      });
+    }
+    if (record.cacheWriteTokens !== undefined) {
+      this.modelTokens.record(record.cacheWriteTokens, {
+        ...model,
+        type: 'cache_write',
       });
     }
   }
@@ -575,13 +595,26 @@ export class RunTelemetry implements RunObserver {
   }
 }
 
-function tokensOf(record: { inputTokens?: number; outputTokens?: number }) {
+type TokenCounts = {
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
+};
+
+function tokensOf(record: TokenCounts) {
   return {
     ...(record.inputTokens !== undefined && {
       inputTokens: record.inputTokens,
     }),
     ...(record.outputTokens !== undefined && {
       outputTokens: record.outputTokens,
+    }),
+    ...(record.cachedInputTokens !== undefined && {
+      cachedInputTokens: record.cachedInputTokens,
+    }),
+    ...(record.cacheWriteTokens !== undefined && {
+      cacheWriteTokens: record.cacheWriteTokens,
     }),
   };
 }

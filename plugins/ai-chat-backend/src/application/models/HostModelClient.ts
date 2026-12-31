@@ -236,6 +236,12 @@ export class HostModelClient implements ModelClient {
       ...(notes.outputTokens !== undefined && {
         outputTokens: notes.outputTokens,
       }),
+      ...(notes.cachedInputTokens !== undefined && {
+        cachedInputTokens: notes.cachedInputTokens,
+      }),
+      ...(notes.cacheWriteTokens !== undefined && {
+        cacheWriteTokens: notes.cacheWriteTokens,
+      }),
       ...(fields.retryInMs !== undefined && { retryInMs: fields.retryInMs }),
     });
   }

@@ -19,6 +19,12 @@ import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test';
 import type { ModelChunk, ModelInput } from '@kwkevinchan/ai-chat-harness';
 import { LlmServer, sseBody, startLlmServer } from '../../__testUtils__';
 import { AiSdkModelClient, reasoningProviderOptions } from './AiSdkModelClient';
+import {
+  anthropicFactory,
+  azureFactory,
+  googleFactory,
+  openaiFactory,
+} from './builtInProviders';
 import { ModelRequestError, toModelRequestError } from './errors';
 import { openaiCompatibleFactory } from './openaiCompatible';
 
@@ -82,6 +88,83 @@ function clientOf(
     },
   );
 }
+
+function usageClientOf(
+  model: ConstructorParameters<typeof AiSdkModelClient>[0],
+) {
+  return new AiSdkModelClient(model, {
+    images: false,
+    timeoutMs: 2000,
+    reportUsage: true,
+  });
+}
+
+/** Every `usage` chunk, the last one included, which is the one that counts. */
+function expectUsage(chunks: ModelChunk[], usage: object) {
+  const reported = chunks.filter(c => c.type === 'usage');
+  expect(reported.length).toBeGreaterThan(0);
+  for (const part of reported) {
+    expect(part).toStrictEqual({ type: 'usage', ...usage });
+  }
+}
+
+/** A streamed answer of the OpenAI Responses API. */
+const responses = (details: object) => [
+  {
+    type: 'response.created',
+    response: { id: 'r', created_at: 0, model: 'test-model' },
+  },
+  {
+    type: 'response.completed',
+    response: {
+      usage: {
+        input_tokens: 42,
+        output_tokens: 7,
+        input_tokens_details: details,
+      },
+    },
+  },
+];
+
+/** A streamed answer of the Anthropic Messages API. */
+const messages = (cache: object) => [
+  {
+    type: 'message_start',
+    message: {
+      id: 'm',
+      type: 'message',
+      role: 'assistant',
+      model: 'test-model',
+      content: [],
+      stop_reason: null,
+      usage: { input_tokens: 42, output_tokens: 1, ...cache },
+    },
+  },
+  {
+    type: 'message_delta',
+    delta: { stop_reason: 'end_turn', stop_sequence: null },
+    usage: { output_tokens: 7 },
+  },
+  { type: 'message_stop' },
+];
+
+/** A streamed answer of the Gemini API, whose events have no type. */
+const generate = (cache: object) => [
+  {
+    type: 'message',
+    candidates: [
+      {
+        content: { role: 'model', parts: [{ text: 'Hi' }] },
+        finishReason: 'STOP',
+      },
+    ],
+    usageMetadata: {
+      promptTokenCount: 42,
+      candidatesTokenCount: 7,
+      ...cache,
+    },
+  },
+];
 
 describe('AiSdkModelClient', () => {
   let server: LlmServer | undefined;
@@ -296,6 +379,170 @@ describe('AiSdkModelClient', () => {
     });
     expect(server.requests[0].body.stream_options).toEqual({
       include_usage: true,
+    });
+  });
+
+  it.each([
+    ['reports', { cached_tokens: 30 }, { cachedInputTokens: 30 }],
+    ['reports as none', { cached_tokens: 0 }, { cachedInputTokens: 0 }],
+    ['leaves out', undefined, {}],
+  ])(
+    'reads the cached tokens the server %s',
+    async (_name, details, expected) => {
+      server = await startLlmServer(() => ({
+        body: sseBody([
+          chunk({ content: 'Hi' }),
+          { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+          {
+            choices: [],
+            usage: {
+              prompt_tokens: 42,
+              completion_tokens: 7,
+              total_tokens: 49,
+              ...(details && { prompt_tokens_details: details }),
+            },
+          },
+        ]),
+      }));
+      const chunks = await collect(clientOf(server).stream(input, opts));
+      expectUsage(chunks, {
+        inputTokens: 42,
+        outputTokens: 7,
+        ...expected,
+      });
+    },
+  );
+
+  it.each([
+    [
+      'openai reporting nothing',
+      openaiFactory,
+      responses({}),
+      { inputTokens: 42 },
+    ],
+    [
+      'openai reporting reads and writes',
+      openaiFactory,
+      responses({ cached_tokens: 30, cache_write_tokens: 0 }),
+      { inputTokens: 42, cachedInputTokens: 30, cacheWriteTokens: 0 },
+    ],
+    [
+      'azure reporting nothing',
+      azureFactory,
+      responses({}),
+      { inputTokens: 42 },
+    ],
+    [
+      'azure reporting no read',
+      azureFactory,
+      responses({ cached_tokens: 0 }),
+      { inputTokens: 42, cachedInputTokens: 0 },
+    ],
+    [
+      'anthropic reporting nothing',
+      anthropicFactory,
+      messages({}),
+      {
+        inputTokens: 42,
+      },
+    ],
+    [
+      'anthropic reporting reads and writes',
+      anthropicFactory,
+      messages({
+        cache_read_input_tokens: 30,
+        cache_creation_input_tokens: 0,
+      }),
+      { inputTokens: 72, cachedInputTokens: 30, cacheWriteTokens: 0 },
+    ],
+    [
+      'google reporting nothing',
+      googleFactory,
+      generate({}),
+      { inputTokens: 42 },
+    ],
+    [
+      'google reporting reads',
+      googleFactory,
+      generate({ cachedContentTokenCount: 30 }),
+      { inputTokens: 42, cachedInputTokens: 30 },
+    ],
+  ])(
+    'reads the cache tokens of %s',
+    async (_name, factory, events, expected) => {
+      const model = factory({
+        model: 'test-model',
+        baseUrl: 'https://llm.example.com/v1',
+        apiKey: 'secret-key',
+        fetch: async () =>
+          new Response(
+            events
+              .map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
+              .join(''),
+            { headers: { 'content-type': 'text/event-stream' } },
+          ),
+      });
+      const chunks = await collect(usageClientOf(model).stream(input, opts));
+      expectUsage(chunks, { outputTokens: 7, ...expected });
+    },
+  );
+
+  it.each([
+    [
+      'a positive count beside DeepSeek fields',
+      800,
+      { prompt_tokens: 900, prompt_cache_hit_tokens: 800 },
+      { cachedInputTokens: 800 },
+    ],
+    [
+      'a 0 DeepSeek reported',
+      0,
+      { prompt_tokens: 900, prompt_cache_hit_tokens: 0 },
+      { cachedInputTokens: 0 },
+    ],
+    [
+      'no false 0 for DeepSeek hits the SDK did not read',
+      0,
+      { prompt_tokens: 900, prompt_cache_hit_tokens: 800 },
+      {},
+    ],
+    [
+      'a 0 of a provider without raw usage',
+      0,
+      undefined,
+      { cachedInputTokens: 0 },
+    ],
+  ])('keeps %s', async (_name, cacheRead, raw, expected) => {
+    const model = new MockLanguageModelV4({
+      doStream: (async () => ({
+        stream: convertArrayToReadableStream([
+          { type: 'stream-start', warnings: [] },
+          {
+            type: 'finish',
+            finishReason: { unified: 'stop', raw: 'stop' },
+            usage: {
+              inputTokens: {
+                total: 900,
+                noCache: undefined,
+                cacheRead,
+                cacheWrite: undefined,
+              },
+              outputTokens: {
+                total: 7,
+                text: undefined,
+                reasoning: undefined,
+              },
+              raw,
+            },
+          },
+        ]),
+      })) as MockLanguageModelV4['doStream'],
+    });
+    const chunks = await collect(usageClientOf(model).stream(input, opts));
+    expectUsage(chunks, {
+      inputTokens: 900,
+      outputTokens: 7,
+      ...expected,
     });
   });
 

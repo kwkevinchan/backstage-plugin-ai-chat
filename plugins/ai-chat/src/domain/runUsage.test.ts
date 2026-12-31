@@ -62,6 +62,27 @@ describe('runUsageParts', () => {
     ]);
   });
 
+  it.each([
+    [1520, 1094, '1,520 input tokens (72% cached)'],
+    [100, 120, '100 input tokens (100% cached)'],
+    [100, 0, '100 input tokens'],
+    [0, 5, '0 input tokens'],
+    [100, -20, '100 input tokens'],
+  ])(
+    'says how much of %d input tokens came from the cache (%d)',
+    (inputTokens, cachedInputTokens, expected) => {
+      expect(
+        runUsageParts({
+          steps: 1,
+          toolCalls: 0,
+          elapsedSeconds: 1,
+          inputTokens,
+          cachedInputTokens,
+        }),
+      ).toContain(expected);
+    },
+  );
+
   it('leaves the tokens out when the model server reported none, and rounds a long time', () => {
     expect(
       runUsageParts({ steps: 1, toolCalls: 0, elapsedSeconds: 61.6 }),
