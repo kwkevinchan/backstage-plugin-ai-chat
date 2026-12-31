@@ -217,6 +217,31 @@ describe('RunTelemetry (O-01)', () => {
     ]);
   });
 
+  it('records and logs the cache tokens of a call that reports them', () => {
+    const metrics = new RecordingMetrics();
+    const log = logger();
+    new RunTelemetry(metrics, log).modelCall({
+      ...step,
+      cachedInputTokens: 200,
+      cacheWriteTokens: 0,
+    });
+    expect(log.info).toHaveBeenCalledWith(
+      'Model call',
+      expect.objectContaining({
+        cachedInputTokens: 200,
+        cacheWriteTokens: 0,
+      }),
+    );
+    expect(
+      metrics.of('ai_chat.model.tokens').map(m => [m.attributes.type, m.value]),
+    ).toEqual([
+      ['input', 300],
+      ['output', 20],
+      ['cache_read', 200],
+      ['cache_write', 0],
+    ]);
+  });
+
   it('copies only the fields it knows into the log line', () => {
     const log = logger();
     new RunTelemetry(new RecordingMetrics(), log).modelCall({

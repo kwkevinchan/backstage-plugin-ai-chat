@@ -137,6 +137,12 @@ function toChatRunUsage(usage: Run['usage']): ChatRunUsage {
     ...(usage.lastInputTokens !== undefined && {
       lastInputTokens: usage.lastInputTokens,
     }),
+    ...(usage.cachedInputTokens !== undefined && {
+      cachedInputTokens: usage.cachedInputTokens,
+    }),
+    ...(usage.cacheWriteTokens !== undefined && {
+      cacheWriteTokens: usage.cacheWriteTokens,
+    }),
   };
 }
 

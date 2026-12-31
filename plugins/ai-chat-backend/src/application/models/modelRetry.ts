@@ -152,6 +152,8 @@ export type AttemptNotes = {
   requestId?: string;
   inputTokens?: number;
   outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
 };
 
 export function emptyAttemptNotes(): AttemptNotes {
@@ -182,6 +184,12 @@ export function noteChunk(
   ) {
     notes.inputTokens = chunk.inputTokens;
     notes.outputTokens = chunk.outputTokens;
+    notes.cachedInputTokens = isCount(chunk.cachedInputTokens)
+      ? chunk.cachedInputTokens
+      : undefined;
+    notes.cacheWriteTokens = isCount(chunk.cacheWriteTokens)
+      ? chunk.cacheWriteTokens
+      : undefined;
   }
 }
 

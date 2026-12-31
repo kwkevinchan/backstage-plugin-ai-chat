@@ -299,6 +299,38 @@ describe('AiSdkModelClient', () => {
     });
   });
 
+  it.each([
+    ['reports', { cached_tokens: 30 }, { cachedInputTokens: 30 }],
+    ['reports as none', { cached_tokens: 0 }, { cachedInputTokens: 0 }],
+    ['leaves out', undefined, {}],
+  ])(
+    'reads the cached tokens the server %s',
+    async (_name, details, expected) => {
+      server = await startLlmServer(() => ({
+        body: sseBody([
+          chunk({ content: 'Hi' }),
+          { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+          {
+            choices: [],
+            usage: {
+              prompt_tokens: 42,
+              completion_tokens: 7,
+              total_tokens: 49,
+              ...(details && { prompt_tokens_details: details }),
+            },
+          },
+        ]),
+      }));
+      const chunks = await collect(clientOf(server).stream(input, opts));
+      expect(chunks.find(c => c.type === 'usage')).toEqual({
+        type: 'usage',
+        inputTokens: 42,
+        outputTokens: 7,
+        ...expected,
+      });
+    },
+  );
+
   it('sends no stream_options when reportUsage is false', async () => {
     server = await startLlmServer(() => ({
       body: sseBody([chunk({ content: 'Hi' })]),

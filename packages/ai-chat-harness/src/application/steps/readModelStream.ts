@@ -19,7 +19,7 @@ import { isRecord } from '../../domain/item';
 import type { HarnessEvent } from '../events';
 import type { IdGenerator } from '../ports/IdGenerator';
 import type { ModelChunk, ModelFinishReason } from '../ports/ModelClient';
-import { usageOf } from './observe';
+import { usageOf, type ReportedUsage } from './observe';
 
 const FINISH_REASONS: ReadonlySet<string> = new Set([
   'stop',
@@ -51,7 +51,7 @@ export type ModelAnswer = {
   message: StreamedText;
   reasoning: StreamedText & { providerMetadata?: JsonObject };
   calls: RequestedCall[];
-  usage?: { inputTokens: number; outputTokens: number };
+  usage?: ReportedUsage;
   finishReason?: ModelFinishReason;
 };
 

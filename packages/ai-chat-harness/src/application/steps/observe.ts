@@ -60,34 +60,59 @@ export function errorStatusOf(error: unknown): number | undefined {
     : undefined;
 }
 
+/** The tokens one model call reported. The cache counts are optional. */
+export type ReportedUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
+};
+
 /** The tokens of a `usage` chunk, or `undefined` when they are not counts. */
 export function usageOf(chunk: {
   inputTokens: unknown;
   outputTokens: unknown;
-}): { inputTokens: number; outputTokens: number } | undefined {
-  const count = (value: unknown) =>
+  cachedInputTokens?: unknown;
+  cacheWriteTokens?: unknown;
+}): ReportedUsage | undefined {
+  const count = (value: unknown): value is number =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0;
   if (!count(chunk.inputTokens) || !count(chunk.outputTokens)) return undefined;
   return {
-    inputTokens: chunk.inputTokens as number,
-    outputTokens: chunk.outputTokens as number,
+    inputTokens: chunk.inputTokens,
+    outputTokens: chunk.outputTokens,
+    ...(count(chunk.cachedInputTokens) && {
+      cachedInputTokens: chunk.cachedInputTokens,
+    }),
+    ...(count(chunk.cacheWriteTokens) && {
+      cacheWriteTokens: chunk.cacheWriteTokens,
+    }),
   };
 }
 
 /**
  * Adds the tokens one model call reported to the usage of the run. A call that
- * reported none leaves the usage as it is. When `options.recordLastInput` is
- * true (conversation step calls, not summaries), also updates
- * `usage.lastInputTokens` to this single call's input token count.
+ * reported none leaves the usage as it is, and so does a missing cache count.
+ * When `options.recordLastInput` is true (conversation step calls, not
+ * summaries), also updates `usage.lastInputTokens` to this single call's input
+ * token count.
  */
 export function countTokens(
   usage: RunUsage,
-  reported: { inputTokens: number; outputTokens: number } | undefined,
+  reported: ReportedUsage | undefined,
   options?: { recordLastInput?: boolean },
 ): void {
   if (!reported) return;
   usage.inputTokens = (usage.inputTokens ?? 0) + reported.inputTokens;
   usage.outputTokens = (usage.outputTokens ?? 0) + reported.outputTokens;
+  if (reported.cachedInputTokens !== undefined) {
+    usage.cachedInputTokens =
+      (usage.cachedInputTokens ?? 0) + reported.cachedInputTokens;
+  }
+  if (reported.cacheWriteTokens !== undefined) {
+    usage.cacheWriteTokens =
+      (usage.cacheWriteTokens ?? 0) + reported.cacheWriteTokens;
+  }
   if (options?.recordLastInput) {
     usage.lastInputTokens = reported.inputTokens;
   }

@@ -680,6 +680,14 @@ components:
           type: integer
           minimum: 0
           description: The input tokens reported by the most recent step model call of the run (excluding summary calls), reflecting current single-call context usage. Absent while no step call has reported them.
+        cachedInputTokens:
+          type: integer
+          minimum: 0
+          description: The input tokens the model server reported as read from its prompt cache, summed as `inputTokens` and a part of it. Absent while no call has reported them.
+        cacheWriteTokens:
+          type: integer
+          minimum: 0
+          description: The input tokens the model server reported as written to its prompt cache, summed as `inputTokens`. Absent while no call has reported them.
       required: [steps, toolCalls, elapsedSeconds]
     ChatItem:
       description: 'One entry of the log of a session, discriminated by `kind`. `seq` grows by one with each item of the session. A `summary` item stands for the items up to its `coversUpToSeq` in what the model reads; it is not a message.'

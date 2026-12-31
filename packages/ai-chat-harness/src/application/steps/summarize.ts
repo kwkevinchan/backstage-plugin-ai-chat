@@ -33,6 +33,7 @@ import {
   msSince,
   observeModelCall,
   usageOf,
+  type ReportedUsage,
 } from './observe';
 
 /**
@@ -75,7 +76,7 @@ export async function* summarize(
 
   const input = buildSummaryInput(plan, req.budget, deps.prompts);
   const startedAt = deps.clock.now().getTime();
-  let reported: { inputTokens: number; outputTokens: number } | undefined;
+  let reported: ReportedUsage | undefined;
   let finishReason: ModelFinishReason | undefined;
   const observe = (outcome: ModelCallOutcome, errorStatus?: number) => {
     countTokens(usage, reported);

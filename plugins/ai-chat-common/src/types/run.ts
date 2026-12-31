@@ -57,6 +57,10 @@ export interface ChatRunUsage {
   /** Input tokens of the last conversation step model call (single-step context occupancy). */
   lastInputTokens?: number;
   outputTokens?: number;
+  /** Input tokens read from the prompt cache, a part of `inputTokens`. */
+  cachedInputTokens?: number;
+  /** Input tokens written to the prompt cache. */
+  cacheWriteTokens?: number;
 }
 
 /** A run: one pass of the agent loop over a message of the user. @public */

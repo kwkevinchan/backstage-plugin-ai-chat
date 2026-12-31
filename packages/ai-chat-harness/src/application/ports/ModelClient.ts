@@ -57,7 +57,15 @@ export type ModelChunk =
       input: JsonValue;
       providerMetadata?: JsonObject;
     }
-  | { type: 'usage'; inputTokens: number; outputTokens: number }
+  | {
+      type: 'usage';
+      inputTokens: number;
+      outputTokens: number;
+      /** Input tokens read from the prompt cache, when the server said so. */
+      cachedInputTokens?: number;
+      /** Input tokens written to the prompt cache, when the server said so. */
+      cacheWriteTokens?: number;
+    }
   | {
       type: 'finish';
       reason: ModelFinishReason;

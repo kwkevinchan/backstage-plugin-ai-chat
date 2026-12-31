@@ -83,6 +83,41 @@ describe('AdvanceRun: the tokens of the run', () => {
     expect(t.lastUsage()).not.toHaveProperty('lastInputTokens');
   });
 
+  it('adds the cache tokens of the calls that report them', async () => {
+    const t = await kit({
+      tools: [readTool],
+      script: [
+        [
+          callTool('m1', 'catalog:read'),
+          {
+            type: 'usage',
+            inputTokens: 120,
+            outputTokens: 30,
+            cachedInputTokens: 0,
+          },
+        ],
+        [
+          say('done'),
+          {
+            type: 'usage',
+            inputTokens: 200,
+            outputTokens: 8,
+            cachedInputTokens: 150,
+            cacheWriteTokens: 40,
+          },
+        ],
+      ],
+    });
+
+    await t.execute();
+
+    expect(t.lastUsage()).toMatchObject({
+      inputTokens: 320,
+      cachedInputTokens: 150,
+      cacheWriteTokens: 40,
+    });
+  });
+
   it('adds nothing for a call without usage, and keeps what other calls reported', async () => {
     const t = await kit({
       tools: [readTool],

@@ -130,6 +130,9 @@ export type ModelCallRecord = {
   /** What the model server reported (`usage` chunk), when it did. */
   inputTokens?: number;
   outputTokens?: number;
+  /** Prompt cache reads and writes, when reported. */
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   /** The tool calls the model asked for in this call. */
   toolCallsRequested: number;
   /** The size of what was sent, estimated by the loop. */

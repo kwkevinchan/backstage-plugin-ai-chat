@@ -482,11 +482,48 @@ function parseToolInput(value: unknown): JsonValue {
 function usageOf(usage: {
   inputTokens: number | undefined;
   outputTokens: number | undefined;
-}): { inputTokens: number; outputTokens: number } | undefined {
+  inputTokenDetails?: {
+    cacheReadTokens?: number;
+    cacheWriteTokens?: number;
+  };
+  cachedInputTokens?: number;
+  raw?: unknown;
+}):
+  | {
+      inputTokens: number;
+      outputTokens: number;
+      cachedInputTokens?: number;
+      cacheWriteTokens?: number;
+    }
+  | undefined {
   const count = (value: unknown): value is number =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0;
   if (!count(usage.inputTokens) || !count(usage.outputTokens)) return undefined;
-  return { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+  const cacheRead = omitsCachedTokens(usage.raw)
+    ? undefined
+    : usage.inputTokenDetails?.cacheReadTokens ?? usage.cachedInputTokens;
+  const cacheWrite = usage.inputTokenDetails?.cacheWriteTokens;
+  return {
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    ...(count(cacheRead) && { cachedInputTokens: cacheRead }),
+    ...(count(cacheWrite) && { cacheWriteTokens: cacheWrite }),
+  };
+}
+
+/**
+ * Whether the server answered in the OpenAI chat shape (`prompt_tokens`)
+ * without `prompt_tokens_details.cached_tokens`. The AI SDK reads that as 0
+ * cached tokens, but the server said nothing about its cache.
+ */
+function omitsCachedTokens(raw: unknown): boolean {
+  if (typeof raw !== 'object' || raw === null || !('prompt_tokens' in raw)) {
+    return false;
+  }
+  const { prompt_tokens_details: details } = raw as {
+    prompt_tokens_details?: { cached_tokens?: unknown } | null;
+  };
+  return typeof details?.cached_tokens !== 'number';
 }
 
 function safeCallId(id: unknown): string {

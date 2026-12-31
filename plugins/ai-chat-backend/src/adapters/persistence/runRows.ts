@@ -56,6 +56,8 @@ export type RunRow = {
   input_tokens: number | null;
   last_input_tokens: number | null;
   output_tokens: number | null;
+  cached_input_tokens: number | null;
+  cache_write_tokens: number | null;
   cancel_requested: boolean | number;
   end_reason: string | null;
   started_at: string;
@@ -90,6 +92,8 @@ export function newRunRow(
     input_tokens: null,
     last_input_tokens: null,
     output_tokens: null,
+    cached_input_tokens: null,
+    cache_write_tokens: null,
     cancel_requested: false,
     end_reason: null,
     started_at: now.toISOString(),
@@ -169,6 +173,12 @@ export function toRun(row: RunRow): Run {
       ...(row.output_tokens !== null && { outputTokens: row.output_tokens }),
       ...(row.last_input_tokens !== null && {
         lastInputTokens: row.last_input_tokens,
+      }),
+      ...(row.cached_input_tokens !== null && {
+        cachedInputTokens: row.cached_input_tokens,
+      }),
+      ...(row.cache_write_tokens !== null && {
+        cacheWriteTokens: row.cache_write_tokens,
       }),
     },
     cancelRequested: Boolean(row.cancel_requested),
