@@ -91,6 +91,7 @@ export function sanitizeAndClampPlan(
     ),
   ];
   const steps = clampSteps(raw.steps, maxSteps, denyEntities);
+  assertOneSandbox(steps);
   const { allowedTools, directWriteTools } = clampTools(raw, options);
   const workspaceId = reusedWorkspaceId(raw, options.allowedWorkspaceIds);
 
@@ -193,6 +194,35 @@ function clampSteps(
     throw new DelegationDraftEmptySteps();
   }
   return steps;
+}
+
+/**
+ * All agent steps share one sandbox. The first of them decides its repository,
+ * and a step with `publishPr` pushes every change in it.
+ */
+function assertOneSandbox(steps: readonly ExecutionPlanStep[]): void {
+  const agentSteps = steps.filter(step => step.kind === 'agent');
+  if (new Set(agentSteps.flatMap(step => step.repo ?? [])).size > 1) {
+    throw new DelegationDraftFormatInvalid(
+      'The agent steps of a plan share one sandbox and cannot use more than one "repo"',
+    );
+  }
+  const publishing = agentSteps.filter(step => step.publishPr);
+  if (publishing.length > 1) {
+    throw new DelegationDraftFormatInvalid(
+      'A plan can have only one agent step with "publishPr"',
+    );
+  }
+  if (
+    publishing.length === 1 &&
+    agentSteps
+      .slice(0, agentSteps.indexOf(publishing[0]))
+      .some(step => !step.repo)
+  ) {
+    throw new DelegationDraftFormatInvalid(
+      `Step "${publishing[0].title}" sets "publishPr", which needs "repo" on every agent step before it`,
+    );
+  }
 }
 
 /**
