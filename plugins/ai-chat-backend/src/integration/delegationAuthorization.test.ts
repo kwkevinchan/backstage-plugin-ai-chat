@@ -26,6 +26,7 @@ import {
   ENCRYPTION_KEY,
   GRANT_SECRET,
   makeJwtPayload,
+  makeOfflineRefreshToken,
   NOW_ISO,
   owner,
 } from './__testUtils__/delegation';
@@ -358,7 +359,7 @@ describe('Temporal delegation service & action', () => {
       return new Response(
         JSON.stringify({
           access_token: makeJwtPayload({ preferred_username: tokenOwner }),
-          refresh_token: `offline-refresh-${refreshSeq}`,
+          refresh_token: makeOfflineRefreshToken(`${refreshSeq}`),
           id_token: makeJwtPayload({ preferred_username: tokenOwner }),
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
@@ -390,7 +391,9 @@ describe('Temporal delegation service & action', () => {
       expect(revokeCalls[0].url).toBe(
         'https://kc.test/realms/demo/protocol/openid-connect/revoke',
       );
-      expect(revokeCalls[0].body).toContain('token=offline-refresh-1');
+      expect(revokeCalls[0].body).toContain(
+        `token=${makeOfflineRefreshToken('1')}`,
+      );
       expect(revokeCalls[0].body).toContain('token_type_hint=refresh_token');
 
       // 2. Draft already rejected (claim conflict) -> revokes token and throws conflict.
@@ -412,7 +415,9 @@ describe('Temporal delegation service & action', () => {
         }),
       ).rejects.toThrow(/no longer awaiting confirmation/i);
       expect(revokeCalls).toHaveLength(2);
-      expect(revokeCalls[1].body).toContain('token=offline-refresh-2');
+      expect(revokeCalls[1].body).toContain(
+        `token=${makeOfflineRefreshToken('2')}`,
+      );
 
       // 3. Workflow start fails (even when revoke returns 500) -> revokes, reverts draft, preserves original error.
       const proposed3 = await h.service.proposePlan({
@@ -436,7 +441,9 @@ describe('Temporal delegation service & action', () => {
         }),
       ).rejects.toThrow(/Temporal cluster unavailable/);
       expect(revokeCalls).toHaveLength(3);
-      expect(revokeCalls[2].body).toContain('token=offline-refresh-3');
+      expect(revokeCalls[2].body).toContain(
+        `token=${makeOfflineRefreshToken('3')}`,
+      );
       const revertedDraft = await h.store.getDraft(proposed3.draft!.id);
       expect(revertedDraft?.status).toBe('awaiting_confirm');
 
@@ -458,4 +465,68 @@ describe('Temporal delegation service & action', () => {
       await h.db.destroy();
     }
   });
+
+  it.each([
+    ['typ Refresh', makeJwtPayload({ typ: 'Refresh' }), 'Refresh'],
+    ['no typ', makeJwtPayload({ jti: 'x' }), 'unknown'],
+    ['an opaque token', 'opaque-refresh-token', 'unknown'],
+  ])(
+    'does not revoke an unused refresh token with %s and warns without the token',
+    async (_name, refreshToken, typ) => {
+      const revokeCalls: string[] = [];
+      const warnings: string[] = [];
+      const fetchImpl: typeof fetch = async (input, init) => {
+        if (String(input).endsWith('/revoke')) {
+          revokeCalls.push(String(init?.body ?? ''));
+          return new Response('', { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            access_token: makeJwtPayload({ preferred_username: 'bob' }),
+            refresh_token: refreshToken,
+            id_token: makeJwtPayload({ preferred_username: 'bob' }),
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      };
+      const h = await createHarness({
+        offlineAuthEnabled: true,
+        fetchImpl,
+        logger: {
+          info() {},
+          warn: message => warnings.push(String(message)),
+          error() {},
+        },
+      });
+      try {
+        const proposed = await h.service.proposePlan({
+          sessionId: h.session.id,
+          principal: owner,
+        });
+        const auth = await h.service.beginOfflineAuth({
+          sessionId: h.session.id,
+          draftId: proposed.draft!.id,
+          principal: owner,
+        });
+        await expect(
+          h.service.completeOfflineAuthCallback({
+            state: auth.state,
+            code: 'code-mismatch',
+          }),
+        ).rejects.toThrow(DelegationOAuthStateInvalid);
+        expect(revokeCalls).toHaveLength(0);
+        expect(warnings).toEqual(
+          expect.arrayContaining([
+            expect.stringContaining(
+              `sign-in returned a refresh token with typ '${typ}'`,
+            ),
+            `OAuth token revocation skipped: refresh token typ is '${typ}', not 'Offline'`,
+          ]),
+        );
+        expect(warnings.join('\n')).not.toContain(refreshToken);
+      } finally {
+        await h.db.destroy();
+      }
+    },
+  );
 });

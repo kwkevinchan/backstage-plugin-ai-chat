@@ -15,6 +15,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
+import type { Logger } from '../../application/ports';
 import type { DelegationOfflineAuthPort } from '../../application/ports/DelegationStore';
 import {
   DelegationWorkflowError,
@@ -29,9 +30,11 @@ import { sealOfflineRefreshTicket } from '../tokenExchange/jwe';
 export class DefaultDelegationOfflineAuthAdapter
   implements DelegationOfflineAuthPort
 {
+  private readonly logger: Logger;
   private readonly fetchImpl: typeof fetch;
 
-  constructor(fetchImpl: typeof fetch = fetch) {
+  constructor(logger: Logger, fetchImpl: typeof fetch = fetch) {
+    this.logger = logger;
     this.fetchImpl = fetchImpl;
   }
 
@@ -102,6 +105,16 @@ export class DefaultDelegationOfflineAuthAdapter
       refresh_token?: unknown;
       id_token?: unknown;
     };
+    if (typeof json.refresh_token === 'string' && json.refresh_token) {
+      const typ = readJwtTyp(json.refresh_token);
+      if (typ !== 'Offline') {
+        this.logger.warn(
+          `Delegation sign-in returned a refresh token with typ '${
+            typ ?? 'unknown'
+          }', not 'Offline'. Check that the offline_access scope and role are in effect at the identity provider. The delegation continues, but this token is not revoked when it is cleaned up.`,
+        );
+      }
+    }
     return {
       ...(typeof json.access_token === 'string' && json.access_token
         ? { accessToken: json.access_token }
@@ -121,6 +134,17 @@ export class DefaultDelegationOfflineAuthAdapter
   }): Promise<void> {
     const revocationUrl = deriveRevocationUrl(input.offlineAuth.tokenUrl);
     if (!revocationUrl) return;
+    // Revoking an online refresh token ends the browser SSO session of the
+    // same client, so anything that is not clearly offline is left alone.
+    const typ = readJwtTyp(input.refreshToken);
+    if (typ !== 'Offline') {
+      this.logger.warn(
+        `OAuth token revocation skipped: refresh token typ is '${
+          typ ?? 'unknown'
+        }', not 'Offline'`,
+      );
+      return;
+    }
     const body = new URLSearchParams({
       token: input.refreshToken,
       token_type_hint: 'refresh_token',
@@ -141,6 +165,25 @@ export class DefaultDelegationOfflineAuthAdapter
         502,
       );
     }
+  }
+}
+
+/**
+ * The `typ` claim of a JWT payload, read without verifying the signature;
+ * `undefined` for anything but a 3-part JWT with a string `typ`.
+ */
+function readJwtTyp(token: string): string | undefined {
+  const parts = token.split('.');
+  if (parts.length !== 3) return undefined;
+  try {
+    const payload = JSON.parse(
+      Buffer.from(parts[1], 'base64url').toString('utf8'),
+    ) as { typ?: unknown } | null;
+    return typeof payload?.typ === 'string' && payload.typ
+      ? payload.typ
+      : undefined;
+  } catch {
+    return undefined;
   }
 }
 

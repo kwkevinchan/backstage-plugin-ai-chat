@@ -44,7 +44,10 @@ export function createDelegationService(
     tools: ports.tools,
     store: cfg.store,
     workflowClient: cfg.workflowClient,
-    offlineAuthPort: new DefaultDelegationOfflineAuthAdapter(cfg.fetchImpl),
+    offlineAuthPort: new DefaultDelegationOfflineAuthAdapter(
+      logger,
+      cfg.fetchImpl,
+    ),
     ...(cfg.catalog
       ? {
           targetResolver: createCatalogWorkflowTargetResolver(cfg.catalog),

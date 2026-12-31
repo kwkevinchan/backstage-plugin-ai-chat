@@ -32,6 +32,7 @@ import { testInputConfig } from './__testUtils__';
 import {
   createHarness,
   makeJwtPayload,
+  makeOfflineRefreshToken,
   owner,
 } from './__testUtils__/delegation';
 
@@ -110,7 +111,7 @@ function makeTrackingFetch(opts?: {
       access_token: makeJwtPayload({
         preferred_username: opts?.tokenOwner ?? 'alice',
       }),
-      refresh_token: 'offline-refresh-journey-token',
+      refresh_token: makeOfflineRefreshToken('journey'),
       id_token: makeJwtPayload({
         preferred_username: opts?.tokenOwner ?? 'alice',
       }),
@@ -348,7 +349,7 @@ describe('delegation full lifecycle journey, compensation, and isolation', () =>
 
         expect(wrongUser.revocations).toHaveLength(1);
         expect(wrongUser.revocations[0]).toContain(
-          'token=offline-refresh-journey-token',
+          `token=${makeOfflineRefreshToken('journey')}`,
         );
         expect((await h.store.getDraft(draftId))?.status).toBe(
           'awaiting_confirm',
