@@ -1276,6 +1276,8 @@ export interface ExecutionPlanStep {
   instructions?: string;
   // (undocumented)
   kind?: 'agent' | 'workflow';
+  prTitle?: string;
+  publishPr?: boolean;
   // (undocumented)
   repo?: string;
   // (undocumented)

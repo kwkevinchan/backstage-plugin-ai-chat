@@ -166,6 +166,17 @@ describe('DelegationPlanCard', () => {
                 instructions: 'List the files of the retry flow.',
               },
               {
+                id: 'step-3',
+                title: 'Add the button',
+                dod: 'Button added',
+                kind: 'agent',
+                role: 'coder',
+                repo: 'example/web',
+                baseBranch: 'develop',
+                publishPr: true,
+                prTitle: 'Add a retry button',
+              },
+              {
                 id: 'step-2',
                 title: 'Open a pull request',
                 dod: 'Pull request open',
@@ -189,7 +200,10 @@ describe('DelegationPlanCard', () => {
       { wrapper: TranslationProvider },
     );
 
-    const agent = screen.getByLabelText('Agent instructions');
+    const [agent, published] = screen.getAllByLabelText('Agent instructions');
+    expect(published).toHaveTextContent('publishPrtrue');
+    expect(published).toHaveTextContent('prTitleAdd a retry button');
+    expect(agent).not.toHaveTextContent('publishPr');
     expect(agent).toHaveTextContent('List the files of the retry flow.');
     expect(agent).toHaveTextContent('example/web');
     expect(agent).toHaveTextContent('develop');

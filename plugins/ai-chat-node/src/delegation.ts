@@ -82,6 +82,8 @@ export type DelegationWorkflowStepSpec =
       baseBranch?: string;
       verifyCommands?: string[];
       verifyCwd?: string;
+      publishPr?: boolean;
+      prTitle?: string;
     }
   | {
       kind: 'workflow';

@@ -110,6 +110,16 @@ describe('DraftExecutionPlan', () => {
     expect(system).toContain('"kind":"agent","role":"researcher"');
   });
 
+  it('asks for publishPr to deliver a PR or MR, and not for git commands in the instructions', async () => {
+    const { calls } = await draft(undefined);
+    const { system } = calls[0].input;
+    expect(system).toContain('pull request or merge request (PR/MR)');
+    expect(system).toContain('set "publishPr": true, "repo" and "baseBranch"');
+    expect(system).toContain(
+      'Never write into "instructions" that a step runs git commit, git push',
+    );
+  });
+
   it('asks for the repository and the branch on an agent step', async () => {
     const { calls } = await draft(undefined);
     const lines = calls[0].input.system.split('\n');

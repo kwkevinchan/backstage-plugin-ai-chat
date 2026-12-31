@@ -45,6 +45,7 @@ export type AutoApproveSkippedReason =
   | 'direct_write_outside_auto_approve_template'
   | 'forbidden_or_untagged_tool_category'
   | 'workflow_step_needs_confirmation'
+  | 'publish_pr_step_needs_confirmation'
   | 'ttl_exceeds_auto_approve_limit'
   | 'non_isolated_draft_origin'
   | 'budget_not_below_threshold'
@@ -134,6 +135,10 @@ export function evaluateAutoApproveEligibility(input: {
   // its input, so the owner has to see that input first.
   if (planHasWorkflowSteps(input.plan)) {
     skippedReasons.push('workflow_step_needs_confirmation');
+  }
+  // Such a step pushes to a repository, so the owner has to see it first too.
+  if (input.plan.steps.some(step => step.publishPr)) {
+    skippedReasons.push('publish_pr_step_needs_confirmation');
   }
   if (input.plan.ttlSeconds > input.autoApproveTemplate.maxPlanTtlSeconds) {
     skippedReasons.push('ttl_exceeds_auto_approve_limit');

@@ -305,6 +305,8 @@ export async function buildWorkflowSteps(
           ? { verifyCommands: [...step.verifyCommands] }
           : {}),
         ...(step.verifyCwd ? { verifyCwd: step.verifyCwd } : {}),
+        ...(step.publishPr ? { publishPr: true } : {}),
+        ...(step.prTitle ? { prTitle: step.prTitle } : {}),
       });
     }
   }
