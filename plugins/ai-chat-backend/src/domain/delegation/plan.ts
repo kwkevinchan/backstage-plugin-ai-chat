@@ -207,6 +207,19 @@ function assertOneSandbox(steps: readonly ExecutionPlanStep[]): void {
       'The agent steps of a plan share one sandbox and cannot use more than one "repo"',
     );
   }
+  const repoSteps = agentSteps.filter(step => step.repo);
+  if (new Set(repoSteps.flatMap(step => step.baseBranch ?? [])).size > 1) {
+    throw new DelegationDraftFormatInvalid(
+      'The agent steps of a plan share one sandbox and cannot use more than one "baseBranch"',
+    );
+  }
+  // The sandbox is cloned from one base branch; a later step may leave it out.
+  const [first] = repoSteps;
+  if (first && !first.baseBranch) {
+    throw new DelegationDraftFormatInvalid(
+      `Step "${first.title}" names a "repo", which needs "baseBranch"`,
+    );
+  }
   const publishing = agentSteps.filter(step => step.publishPr);
   if (publishing.length > 1) {
     throw new DelegationDraftFormatInvalid(

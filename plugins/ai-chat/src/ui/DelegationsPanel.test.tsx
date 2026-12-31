@@ -226,6 +226,9 @@ describe('DelegationsPanel', () => {
       />,
       { wrapper: TranslationProvider },
     );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Background delegations/ }),
+    );
     expect(screen.getByText(/Step 2\/2/)).toHaveTextContent(
       'Step 2/2 · Deploy component:default/api',
     );
@@ -332,19 +335,42 @@ describe('DelegationsPanel, collapse and dismiss', () => {
     };
   }
 
-  it('closes and opens the list from the title', () => {
-    renderPanel(delegation({}));
-    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Inspect service')).toBeVisible();
-
-    fireEvent.click(toggle());
-    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('Inspect service')).not.toBeVisible();
-
-    fireEvent.click(toggle());
-    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Inspect service')).toBeVisible();
+  beforeEach(() => {
+    window.localStorage.clear();
   });
+
+  it.each(['queued', 'running'] as const)(
+    'is one summary line with a spinner for a %s delegation',
+    status => {
+      const onAppendMessage = jest.fn();
+      render(
+        <DelegationsPanel
+          delegations={[delegation({ status })]}
+          onAppendMessage={onAppendMessage}
+          onStop={jest.fn()}
+        />,
+        { wrapper: TranslationProvider },
+      );
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle()).toHaveTextContent(
+        status === 'queued' ? '1 Queued' : '1 Running',
+      );
+      expect(screen.getByTestId('delegations-spinner')).toBeInTheDocument();
+      expect(screen.getByText('Inspect service')).not.toBeVisible();
+
+      fireEvent.click(toggle());
+      expect(screen.getByText('Inspect service')).toBeVisible();
+      const input = screen.getByRole('textbox', {
+        name: /Send follow-up/,
+      });
+      fireEvent.change(input, { target: { value: 'more' } });
+      fireEvent.submit(input.closest('form')!);
+      expect(onAppendMessage).toHaveBeenCalledWith('del-1', 'more');
+
+      fireEvent.click(toggle());
+      expect(screen.getByText('Inspect service')).not.toBeVisible();
+    },
+  );
 
   it.each(['failed', 'timed_out', 'expired'] as const)(
     'starts closed when all delegations are over (%s)',
@@ -355,15 +381,13 @@ describe('DelegationsPanel, collapse and dismiss', () => {
     },
   );
 
-  it('opens when a new delegation runs or one starts to wait', () => {
+  it('opens only when a delegation starts to wait for the user', () => {
     const failed = delegation({ id: 'd1', status: 'failed' });
-    const running = delegation({ id: 'd2' });
     const { refresh } = renderPanel(failed);
 
-    refresh(failed, running);
-    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    refresh(failed, delegation({ id: 'd2' }));
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
 
-    fireEvent.click(toggle());
     refresh(failed, delegation({ id: 'd2', status: 'waiting_approval' }));
     expect(toggle()).toHaveAttribute('aria-expanded', 'true');
 
@@ -379,10 +403,11 @@ describe('DelegationsPanel, collapse and dismiss', () => {
     expect(toggle()).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('stays closed when a refresh brings the same running delegation', () => {
-    const { refresh } = renderPanel(delegation({}));
+  it('keeps the choice when a refresh brings the same waiting delegation', () => {
+    const waiting = delegation({ status: 'waiting_approval' });
+    const { refresh } = renderPanel(waiting);
     fireEvent.click(toggle());
-    refresh(delegation({ usedTokens: 900, completedSteps: 2 }));
+    refresh({ ...waiting, usedTokens: 900 });
     expect(toggle()).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -408,6 +433,57 @@ describe('DelegationsPanel, collapse and dismiss', () => {
       screen.getByRole('button', { name: 'Dismiss delegation: Second' }),
     );
     expect(container).toBeEmptyDOMElement();
+  });
+
+  const dismiss = (goal: string) => {
+    fireEvent.click(toggle());
+    fireEvent.click(
+      screen.getByRole('button', { name: `Dismiss delegation: ${goal}` }),
+    );
+  };
+
+  it('keeps a dismissed delegation hidden after a remount', () => {
+    const failed = delegation({ status: 'failed' });
+    const { unmount } = renderPanel(failed);
+    dismiss('Inspect service');
+    unmount();
+
+    const { container } = renderPanel(failed);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('keeps the newest 200 dismissed delegations', () => {
+    const stored = Array.from({ length: 200 }, (_, index) => `old-${index}`);
+    window.localStorage.setItem(
+      'ai-chat:dismissed-delegations',
+      JSON.stringify(stored),
+    );
+    renderPanel(delegation({ status: 'failed' }));
+    dismiss('Inspect service');
+
+    expect(
+      JSON.parse(window.localStorage.getItem('ai-chat:dismissed-delegations')!),
+    ).toEqual([...stored.slice(1), 'del-1']);
+  });
+
+  it('still dismisses when the storage throws', () => {
+    const fail = () => {
+      throw new Error('denied');
+    };
+    const get = jest
+      .spyOn(Storage.prototype, 'getItem')
+      .mockImplementation(fail);
+    const set = jest
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(fail);
+    try {
+      const { container } = renderPanel(delegation({ status: 'failed' }));
+      dismiss('Inspect service');
+      expect(container).toBeEmptyDOMElement();
+    } finally {
+      get.mockRestore();
+      set.mockRestore();
+    }
   });
 
   it.each(['queued', 'running', 'waiting_approval'] as const)(

@@ -17,12 +17,20 @@
 import { useId, useState } from 'react';
 import { Button, ButtonIcon } from '@backstage/ui';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
-import { RiArrowRightSLine, RiCloseLine } from '@remixicon/react';
+import {
+  RiArrowRightSLine,
+  RiCloseLine,
+  RiLoader4Line,
+} from '@remixicon/react';
 import type {
   ChatDelegationStatus,
   ChatDelegationSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { aiChatTranslationRef } from '../translation';
+import {
+  addDismissedDelegation,
+  readDismissedDelegations,
+} from '../application/dismissedDelegations';
 import { textOf, type UiText } from '../domain/uiText';
 import { delegationEndText } from '../domain/delegationEnd';
 import { formatBudgetLimit } from './formatBudgetLimit';
@@ -85,12 +93,11 @@ function isVisibleDelegation(item: ChatDelegationSummary): boolean {
 }
 
 /**
- * What in a delegation asks to be seen: it goes on, or it starts to wait for
- * an approval. A delegation that gives none is over.
+ * What in a delegation waits for the user: a step approval, or an approval or
+ * question of a child workflow.
  */
 function attentionKeys(item: ChatDelegationSummary): string[] {
   const keys: string[] = [];
-  if (ACTIVE_STATUSES.has(item.status)) keys.push(`active:${item.id}`);
   if (item.status === 'waiting_approval' || item.waitingForApproval) {
     keys.push(`approval:${item.id}`);
   }
@@ -99,8 +106,8 @@ function attentionKeys(item: ChatDelegationSummary): string[] {
 }
 
 /**
- * Whether the list of the panel is open. It is open while a delegation asks to
- * be seen, until the user closes it. A new reason to look opens it again; a
+ * Whether the list of the panel is open. It is open while a delegation waits for
+ * the user, until the user closes it. A new reason to look opens it again; a
  * refresh with the same reasons keeps the choice of the user.
  */
 function usePanelExpanded(items: ChatDelegationSummary[]) {
@@ -110,10 +117,27 @@ function usePanelExpanded(items: ChatDelegationSummary[]) {
   const hasNew = keys.some(key => !seen.has(key));
   if (hasNew || keys.length !== seen.size) {
     setSeen(new Set(keys));
-    if (hasNew) setChoice(undefined);
+    // A list that the user opened stays open.
+    if (hasNew && choice === false) setChoice(undefined);
   }
   const expanded = choice ?? keys.length > 0;
   return { expanded, toggle: () => setChoice(!expanded) };
+}
+
+function statusLabelOf(item: ChatDelegationSummary): string {
+  return item.circuitBreakerTripped
+    ? 'Circuit breaker tripped'
+    : STATUS_LABELS[item.status];
+}
+
+/** The count of delegations for each status, for the closed panel. */
+function statusSummary(items: ChatDelegationSummary[]): string {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const label = statusLabelOf(item);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, count]) => `${count} ${label}`).join(' · ');
 }
 
 const PLACEHOLDER = /\{(namespace|workflowId|runId)\}/g;
@@ -233,7 +257,8 @@ function StepLine({ item }: { item: ChatDelegationSummary }) {
  * Panel displaying active, waiting-approval, and notable terminal external
  * delegations for a session. Supports inline step approval, sending follow-up
  * instructions, opening the external workflow UI, and stopping delegations.
- * The list can be closed, and a delegation that is over can be dismissed.
+ * The panel is one summary line until a delegation waits for the user, and a
+ * delegation that is over can be dismissed.
  */
 export function DelegationsPanel(props: DelegationsPanelProps) {
   const { t } = useTranslationRef(aiChatTranslationRef);
@@ -249,15 +274,18 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
   const [draftMessages, setDraftMessages] = useState<Record<string, string>>(
     {},
   );
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
+  const [dismissed, setDismissed] = useState(readDismissedDelegations);
   const listId = useId();
   const visible = delegations.filter(
-    item => isVisibleDelegation(item) && !dismissed.has(item.id),
+    item =>
+      isVisibleDelegation(item) &&
+      (ACTIVE_STATUSES.has(item.status) || !dismissed.includes(item.id)),
   );
   const { expanded, toggle } = usePanelExpanded(visible);
   if (visible.length === 0) return null;
+  const isWorking = visible.some(
+    item => item.status === 'queued' || item.status === 'running',
+  );
 
   return (
     <section
@@ -282,7 +310,20 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                 expanded && 'chat-work-steps-chevron-open',
               )}
             />
+            {isWorking && (
+              <RiLoader4Line
+                size={14}
+                aria-hidden="true"
+                className={cx('delegation-panel-spinner')}
+                data-testid="delegations-spinner"
+              />
+            )}
             Background delegations ({visible.length})
+            {!expanded && (
+              <span className={cx('delegation-panel-summary')}>
+                {statusSummary(visible)}
+              </span>
+            )}
           </button>
         </h3>
       </div>
@@ -302,9 +343,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
           const isActive = ACTIVE_STATUSES.has(item.status);
           const isBusy = busyDelegationId === item.id;
           const workflowUrl = buildWorkflowUiUrl(workflowUiBaseUrl, item);
-          const statusLabel = item.circuitBreakerTripped
-            ? 'Circuit breaker tripped'
-            : STATUS_LABELS[item.status];
+          const statusLabel = statusLabelOf(item);
           const messageDraft = draftMessages[item.id] ?? '';
 
           return (
@@ -337,7 +376,7 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                         goal: item.goal || item.id,
                       })}
                       onPress={() =>
-                        setDismissed(prev => new Set(prev).add(item.id))
+                        setDismissed(addDismissedDelegation(dismissed, item.id))
                       }
                     />
                   )}
