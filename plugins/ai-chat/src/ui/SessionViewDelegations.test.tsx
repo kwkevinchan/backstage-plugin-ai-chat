@@ -110,6 +110,13 @@ const waitingForApproval = delegation({
   },
 });
 
+/** The panel of a running delegation is one summary line until it is opened. */
+async function openDelegations() {
+  await userEvent.click(
+    screen.getByRole('button', { name: /Background delegations/ }),
+  );
+}
+
 async function open(overrides: Partial<AiChatApi>) {
   const api = mockApi({
     listDelegationDrafts: jest.fn().mockResolvedValue([]),
@@ -296,6 +303,7 @@ describe('SessionView delegation actions', () => {
         appendDelegationMessage,
       });
       const item = await screen.findByTestId('delegation-item-d-1');
+      await openDelegations();
       const box = within(item).getByLabelText(
         'Send follow-up to delegation d-1',
       );
@@ -321,9 +329,9 @@ describe('SessionView delegation actions', () => {
         stopDelegation,
       });
 
-      await userEvent.click(
-        button('Stop', await screen.findByTestId('delegation-item-d-1')),
-      );
+      const item = await screen.findByTestId('delegation-item-d-1');
+      await openDelegations();
+      await userEvent.click(button('Stop', item));
 
       await waitFor(() =>
         expect(screen.queryByTestId('delegation-item-d-1')).toBeNull(),
