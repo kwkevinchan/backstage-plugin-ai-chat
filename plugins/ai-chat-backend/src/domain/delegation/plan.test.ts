@@ -357,6 +357,18 @@ describe('delegationPlan domain rules', () => {
       });
     });
 
+    it('fails when an agent step publishes a pull or merge request', () => {
+      const [step] = basePlan.steps;
+      const result = evaluateAutoApproveEligibility({
+        ...baseInput,
+        plan: { ...basePlan, steps: [{ ...step, publishPr: true }] },
+      });
+      expect(result).toEqual({
+        eligible: false,
+        skippedReasons: ['publish_pr_step_needs_confirmation'],
+      });
+    });
+
     it('fails when condition 5 (recent circuit-breaker cooldown) is active', () => {
       const result = evaluateAutoApproveEligibility({
         ...baseInput,
