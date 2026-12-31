@@ -43,20 +43,26 @@ function seconds(value: number): string {
   return value < 10 ? `${value.toFixed(1)} s` : `${Math.round(value)} s`;
 }
 
-/** The share of the input tokens that came from the prompt cache, if any. */
-function cached({ inputTokens, cachedInputTokens }: ChatRunUsage): string {
+/** What the prompt cache did for the input tokens, if anything. */
+function cached({
+  inputTokens,
+  cachedInputTokens,
+  cacheWriteTokens,
+}: ChatRunUsage): string {
+  const parts: string[] = [];
   if (
-    !(
-      inputTokens &&
-      inputTokens > 0 &&
-      cachedInputTokens &&
-      cachedInputTokens > 0
-    )
+    inputTokens &&
+    inputTokens > 0 &&
+    cachedInputTokens &&
+    cachedInputTokens > 0
   ) {
-    return '';
+    const percent = Math.round((cachedInputTokens / inputTokens) * 100);
+    parts.push(`${Math.min(percent, 100)}% cached`);
   }
-  const percent = Math.round((cachedInputTokens / inputTokens) * 100);
-  return ` (${Math.min(percent, 100)}% cached)`;
+  if (cacheWriteTokens && cacheWriteTokens > 0) {
+    parts.push(`${cacheWriteTokens.toLocaleString('en-US')} cache write`);
+  }
+  return parts.length > 0 ? ` (${parts.join(', ')})` : '';
 }
 
 /**

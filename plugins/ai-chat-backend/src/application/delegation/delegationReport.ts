@@ -14,6 +14,27 @@
  * limitations under the License.
  */
 
+/** What the prompt cache did, when the workflow reports it. */
+function cacheMetrics({
+  inputTokens,
+  cachedInputTokens,
+  cacheWriteTokens,
+}: {
+  inputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
+}): string[] {
+  const metrics: string[] = [];
+  if (inputTokens && inputTokens > 0 && cachedInputTokens! > 0) {
+    const percent = Math.round((cachedInputTokens! / inputTokens) * 100);
+    metrics.push(`cache hit: ${Math.min(percent, 100)}%`);
+  }
+  if (cacheWriteTokens! > 0) {
+    metrics.push(`cache write tokens: ${cacheWriteTokens}`);
+  }
+  return metrics;
+}
+
 /** The text of the report, as a message of the assistant in Markdown. */
 export function formatDelegationReport(input: {
   goal: string;
@@ -22,6 +43,9 @@ export function formatDelegationReport(input: {
   reason?: string;
   workspaceId?: string;
   usedTokens?: number;
+  inputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   toolCalls?: number;
   lostWorktreeStepId?: string;
   steps?: Array<{
@@ -64,17 +88,15 @@ export function formatDelegationReport(input: {
       lines.push(`- **${step.title}** (\`${step.status}\`)${detail}`);
     }
   }
-  if (
-    typeof input.usedTokens === 'number' ||
-    typeof input.toolCalls === 'number'
-  ) {
-    const metrics: string[] = [];
-    if (typeof input.usedTokens === 'number') {
-      metrics.push(`tokens: ${input.usedTokens}`);
-    }
-    if (typeof input.toolCalls === 'number') {
-      metrics.push(`tool calls: ${input.toolCalls}`);
-    }
+  const metrics: string[] = [];
+  if (typeof input.usedTokens === 'number') {
+    metrics.push(`tokens: ${input.usedTokens}`);
+  }
+  if (typeof input.toolCalls === 'number') {
+    metrics.push(`tool calls: ${input.toolCalls}`);
+  }
+  metrics.push(...cacheMetrics(input));
+  if (metrics.length > 0) {
     lines.push('', `Usage: ${metrics.join(', ')}`);
   }
   return lines.join('\n');

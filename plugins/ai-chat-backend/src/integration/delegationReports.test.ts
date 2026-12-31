@@ -177,6 +177,8 @@ describe('Temporal delegation service & action', () => {
           status: 'completed',
           summary: 'Service is healthy with zero errors.',
           usedTokens: 420,
+          inputTokens: 400,
+          cachedInputTokens: 300,
           toolCalls: 3,
           executionMs: 1200,
           circuitBreakerTripped: false,
@@ -235,6 +237,7 @@ describe('Temporal delegation service & action', () => {
       expect(reportItems[0].text).toContain(
         'Service is healthy with zero errors.',
       );
+      expect(reportItems[0].text).toContain('cache hit: 75%');
     } finally {
       await h.db.destroy();
     }
@@ -322,6 +325,7 @@ describe('Temporal delegation service & action', () => {
           status: 'completed',
           summary: 'Fallback reconciled summary.',
           usedTokens: 120,
+          cacheWriteTokens: 40,
           toolCalls: 1,
           executionMs: 500,
           circuitBreakerTripped: false,
@@ -356,6 +360,7 @@ describe('Temporal delegation service & action', () => {
       const reportItems = sessionItems.filter(i => i.kind === 'agent_message');
       expect(reportItems).toHaveLength(1);
       expect(reportItems[0].text).toContain('Fallback reconciled summary.');
+      expect(reportItems[0].text).toContain('cache write tokens: 40');
     } finally {
       await h.db.destroy();
     }

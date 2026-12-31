@@ -354,6 +354,9 @@ export async function deliverResult(
     completedSteps: live.completedSteps,
     failedSteps: live.failedSteps,
     usedTokens: finalResult?.usedTokens ?? payload.usedTokens,
+    inputTokens: finalResult?.inputTokens,
+    cachedInputTokens: finalResult?.cachedInputTokens,
+    cacheWriteTokens: finalResult?.cacheWriteTokens,
     toolCalls: finalResult?.toolCalls ?? payload.toolCalls,
     executionMs: finalResult?.executionMs ?? payload.executionMs,
     circuitBreakerTripped:
@@ -386,6 +389,9 @@ async function deliverFallbackReport(
     completedSteps: live.completedSteps,
     failedSteps: live.failedSteps,
     usedTokens: Math.max(record.usedTokens, finalResult.usedTokens),
+    inputTokens: finalResult.inputTokens,
+    cachedInputTokens: finalResult.cachedInputTokens,
+    cacheWriteTokens: finalResult.cacheWriteTokens,
     toolCalls: Math.max(record.toolCalls, finalResult.toolCalls),
     executionMs: Math.max(record.executionMs, finalResult.executionMs),
     circuitBreakerTripped:
