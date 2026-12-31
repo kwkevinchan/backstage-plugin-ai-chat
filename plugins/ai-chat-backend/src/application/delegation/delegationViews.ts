@@ -159,6 +159,16 @@ export function toPublicSummary(
               ? { inputHash: live.waitingForApproval.inputHash }
               : {}),
             ...(live.waitingForApproval.selfAdded ? { selfAdded: true } : {}),
+            ...(live.waitingForApproval.repo
+              ? { repo: live.waitingForApproval.repo }
+              : {}),
+            ...(live.waitingForApproval.baseBranch
+              ? { baseBranch: live.waitingForApproval.baseBranch }
+              : {}),
+            ...(live.waitingForApproval.publishPr ? { publishPr: true } : {}),
+            ...(live.waitingForApproval.prTitle
+              ? { prTitle: live.waitingForApproval.prTitle }
+              : {}),
             requestedAt: new Date(
               live.waitingForApproval.requestedAt,
             ).toISOString(),

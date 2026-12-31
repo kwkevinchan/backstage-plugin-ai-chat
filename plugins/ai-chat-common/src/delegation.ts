@@ -131,6 +131,14 @@ export interface DelegationPendingApproval {
   inputHash?: string;
   /** True when the step was added after the plan was confirmed. */
   selfAdded?: boolean;
+  /** Repository that an agent step works on. */
+  repo?: string;
+  /** Base branch of that repository. */
+  baseBranch?: string;
+  /** True when an agent step opens a pull or merge request with its changes. */
+  publishPr?: boolean;
+  /** Title of that pull or merge request. */
+  prTitle?: string;
   requestedAt: string;
   expiresAt: string;
 }

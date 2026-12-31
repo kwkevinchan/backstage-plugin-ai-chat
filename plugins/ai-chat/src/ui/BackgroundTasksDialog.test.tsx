@@ -91,6 +91,8 @@ const items: BackgroundTaskItem[] = [
         input: { pod: 'web-1' },
         inputHash: 'hash-1',
         selfAdded: true,
+        repo: 'acme/app',
+        baseBranch: 'main',
         requestedAt: at,
         expiresAt: at,
       },
@@ -270,6 +272,9 @@ describe('BackgroundTasksDialog', () => {
       'Added by the agent after you confirmed the plan',
     );
     expect(row('del-wait').getByText(/"pod": "web-1"/)).toBeInTheDocument();
+    expect(
+      row('del-wait').getByLabelText('Agent step target'),
+    ).toHaveTextContent('repoacme/appbaseBranchmain');
     await userEvent.click(row('del-1').getByRole('button', { name: 'Stop' }));
     expect(api.stopDelegation).toHaveBeenCalledWith('s-9', 'del-1');
     await userEvent.click(

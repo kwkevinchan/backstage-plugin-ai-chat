@@ -1757,6 +1757,18 @@ components:
         selfAdded:
           type: boolean
           description: True when the step was added after the plan was confirmed.
+        repo:
+          type: string
+          description: Repository that an agent step works on.
+        baseBranch:
+          type: string
+          description: Base branch of that repository.
+        publishPr:
+          type: boolean
+          description: True when an agent step opens a pull or merge request with its changes.
+        prTitle:
+          type: string
+          description: Title of that pull or merge request.
         requestedAt:
           type: string
           format: date-time

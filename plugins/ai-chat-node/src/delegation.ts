@@ -161,6 +161,10 @@ export interface DelegationPendingApprovalSnapshot {
   input?: unknown;
   inputHash?: string;
   selfAdded?: boolean;
+  repo?: string;
+  baseBranch?: string;
+  publishPr?: boolean;
+  prTitle?: string;
   requestedAt: number;
   expiresAt: number;
 }
