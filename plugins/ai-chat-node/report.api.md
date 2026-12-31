@@ -313,15 +313,23 @@ export interface DelegationPendingApprovalSnapshot {
 // @public
 export interface DelegationStepOutcomeSnapshot {
   // (undocumented)
+  cachedInputTokens?: number;
+  // (undocumented)
+  cacheWriteTokens?: number;
+  // (undocumented)
   durationMs: number;
   // (undocumented)
   entityRef?: string;
   // (undocumented)
   error?: string;
   // (undocumented)
+  inputTokens?: number;
+  // (undocumented)
   kind: 'agent' | 'workflow';
   // (undocumented)
   output?: unknown;
+  // (undocumented)
+  outputTokens?: number;
   // (undocumented)
   status: 'completed' | 'failed' | 'rejected' | 'skipped';
   // (undocumented)
@@ -433,6 +441,10 @@ export interface DelegationWorkflowContract {
 // @public
 export interface DelegationWorkflowFinalResult {
   // (undocumented)
+  cachedInputTokens?: number;
+  // (undocumented)
+  cacheWriteTokens?: number;
+  // (undocumented)
   circuitBreakerTripped: boolean;
   // (undocumented)
   circuitBreakerTrippedAt?: number;
@@ -443,7 +455,11 @@ export interface DelegationWorkflowFinalResult {
   // (undocumented)
   executionMs: number;
   // (undocumented)
+  inputTokens?: number;
+  // (undocumented)
   lostWorktreeStepId?: string;
+  // (undocumented)
+  outputTokens?: number;
   // (undocumented)
   owner: string;
   // (undocumented)
@@ -555,6 +571,10 @@ export interface DelegationWorkflowStatusSnapshot {
     sentAt: string;
   }>;
   // (undocumented)
+  cachedInputTokens?: number;
+  // (undocumented)
+  cacheWriteTokens?: number;
+  // (undocumented)
   circuitBreakerTripped: boolean;
   // (undocumented)
   circuitBreakerTrippedAt?: number;
@@ -572,6 +592,10 @@ export interface DelegationWorkflowStatusSnapshot {
   failedSteps: number;
   // (undocumented)
   finalResult?: DelegationWorkflowFinalResult;
+  // (undocumented)
+  inputTokens?: number;
+  // (undocumented)
+  outputTokens?: number;
   // (undocumented)
   owner: string;
   // (undocumented)

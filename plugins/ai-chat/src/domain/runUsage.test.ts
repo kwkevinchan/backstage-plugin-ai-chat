@@ -83,6 +83,28 @@ describe('runUsageParts', () => {
     },
   );
 
+  it.each([
+    [1094, 400, '1,520 input tokens (72% cached, 400 cache write)'],
+    [undefined, 400, '1,520 input tokens (400 cache write)'],
+    [undefined, 0, '1,520 input tokens'],
+    [undefined, -5, '1,520 input tokens'],
+    [undefined, Number.NaN, '1,520 input tokens'],
+  ])(
+    'says how many input tokens went into the cache (%s cached, %s written)',
+    (cachedInputTokens, cacheWriteTokens, expected) => {
+      expect(
+        runUsageParts({
+          steps: 1,
+          toolCalls: 0,
+          elapsedSeconds: 1,
+          inputTokens: 1520,
+          cachedInputTokens,
+          cacheWriteTokens,
+        }),
+      ).toContain(expected);
+    },
+  );
+
   it('leaves the tokens out when the model server reported none, and rounds a long time', () => {
     expect(
       runUsageParts({ steps: 1, toolCalls: 0, elapsedSeconds: 61.6 }),

@@ -192,6 +192,10 @@ export interface DelegationStepOutcomeSnapshot {
   output?: unknown;
   error?: string;
   usedTokens: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   toolCalls: number;
   durationMs: number;
 }
@@ -217,6 +221,10 @@ export interface DelegationWorkflowFinalResult {
   sessionId?: string;
   steps: DelegationStepOutcomeSnapshot[];
   usedTokens: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   toolCalls: number;
   executionMs: number;
   circuitBreakerTripped: boolean;
@@ -257,6 +265,10 @@ export interface DelegationWorkflowStatusSnapshot {
   circuitBreakerTripped: boolean;
   circuitBreakerTrippedAt?: number;
   usedTokens: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   toolCalls: number;
   executionMs: number;
   planExpiresAt: number;
