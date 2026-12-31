@@ -36,6 +36,7 @@ import {
   WORKSPACE_ID_RE,
   type ExecutionPlanDraftInput,
   type RawExecutionPlanDraft,
+  type ReusableWorkspace,
 } from '../../domain/delegation';
 import { supportedReasoningEffort } from '../models/ModelCatalog';
 import type { Logger } from '../ports';
@@ -94,6 +95,7 @@ export function buildDraftModelInput(
     ...(tool.category ? { category: tool.category } : {}),
     ...(tool.summary ? { summary: tool.summary } : {}),
   }));
+  const withConversation = Boolean(input.conversation?.messages.length);
   const payload = {
     userRequest: input.userTurnText,
     ...(input.conversation && input.conversation.messages.length > 0
@@ -125,14 +127,9 @@ export function buildDraftModelInput(
       : {}),
     ...(input.availableWorkspaces && input.availableWorkspaces.length > 0
       ? {
-          availableWorkspaces: input.availableWorkspaces.map(workspace => ({
-            ...workspace,
-            goal: shorten(workspace.goal),
-            ...(workspace.repo ? { repo: shorten(workspace.repo) } : {}),
-            ...(workspace.baseBranch
-              ? { baseBranch: shorten(workspace.baseBranch) }
-              : {}),
-          })),
+          availableWorkspaces: input.availableWorkspaces.map(workspace =>
+            workspaceInput(workspace, withConversation),
+          ),
         }
       : {}),
   };
@@ -140,6 +137,29 @@ export function buildDraftModelInput(
     system: systemPrompt,
     messages: [{ role: 'user', content: JSON.stringify(payload) }],
     tools: [],
+  };
+}
+
+/**
+ * A workspace as the model gets it. The goal is free text that an earlier model
+ * wrote, so a draft without the conversation, which can be approved
+ * automatically, does not get it.
+ */
+function workspaceInput(
+  workspace: ReusableWorkspace,
+  withConversation: boolean,
+) {
+  const { workspaceId, repo, baseBranch, inCurrentSession, updatedAt } =
+    workspace;
+  return {
+    workspaceId,
+    ...(withConversation
+      ? { goal: shorten(workspace.goal), status: workspace.status }
+      : {}),
+    ...(repo ? { repo: shorten(repo) } : {}),
+    ...(baseBranch ? { baseBranch: shorten(baseBranch) } : {}),
+    inCurrentSession,
+    updatedAt,
   };
 }
 
