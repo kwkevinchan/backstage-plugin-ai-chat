@@ -236,6 +236,11 @@ export function makeJwtPayload(claims: Record<string, unknown>): string {
   return `${header}.${body}.sig`;
 }
 
+/** A refresh token that the adapter is allowed to revoke. */
+export function makeOfflineRefreshToken(id: string): string {
+  return makeJwtPayload({ typ: 'Offline', jti: id });
+}
+
 const logger = { info() {}, warn() {}, error() {} };
 export const owner: Principal = {
   userRef: 'user:default/alice',
@@ -436,6 +441,7 @@ export async function createHarness(
       compensationStopTimeoutMs: options.compensationStopTimeoutMs,
     }),
     offlineAuthPort: new DefaultDelegationOfflineAuthAdapter(
+      options.logger ?? logger,
       options.fetchImpl ?? defaultFetchImpl,
     ),
     maxChainsPerUser: 2,
