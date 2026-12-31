@@ -42,7 +42,10 @@ export type {
 } from './settings';
 export {
   DEFAULT_REUSABLE_WORKSPACES,
+  DEFAULT_WORKSPACE_IDLE_TTL_DAYS,
+  DEFAULT_WORKSPACE_MAX_LIFETIME_DAYS,
   MAX_REUSABLE_WORKSPACES,
+  TERMINAL_WORKSPACE_ERRORS,
   WORKSPACE_ID_RE,
   type ReusableWorkspace,
 } from './workspace';

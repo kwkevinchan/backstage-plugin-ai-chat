@@ -56,7 +56,8 @@ export const DEFAULT_TOOL_LOADING_SETTINGS: ToolLoadingSettings = {
  * Resolves the harness `ToolLoadingOptions` for one run or session tool list.
  *
  * - Per-model `alwaysLoad` replaces global `alwaysLoad` completely.
- * - `propose_delegation` is always kept natively loaded.
+ * - `propose_delegation` and `list_delegation_workspaces` are always kept
+ *   natively loaded.
  * - When `policy.byTool.load_tools === 'deny'`, falls back to `alwaysLoad: ['*']`
  *   so unpinned tools do not become unreachable.
  */
