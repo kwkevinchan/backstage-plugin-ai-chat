@@ -290,12 +290,12 @@ export function toolError(message: string): ToolOutput {
 export function toolErrorMessage(error: unknown): string {
   if (error instanceof ResponseError) {
     const bodyError = error.body?.error;
-    const rawDetail =
-      typeof bodyError?.message === 'string'
-        ? bodyError.message
-        : typeof error.cause?.message === 'string'
-        ? error.cause.message
-        : undefined;
+    let rawDetail: string | undefined;
+    if (typeof bodyError?.message === 'string') {
+      rawDetail = bodyError.message;
+    } else if (typeof error.cause?.message === 'string') {
+      rawDetail = error.cause.message;
+    }
     const detail = rawDetail?.trim();
     const errorName =
       typeof bodyError?.name === 'string' ? bodyError.name : error.cause?.name;
