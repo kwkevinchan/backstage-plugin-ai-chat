@@ -36,6 +36,7 @@ import { KnexItemLog } from '../../adapters/persistence/KnexItemLog';
 import { KnexSessionRepository } from '../../adapters/persistence/KnexSessionRepository';
 import { KnexShareRepository } from '../../adapters/persistence/KnexShareRepository';
 import { DelegationService, DraftExecutionPlan } from '../../application';
+import type { DelegationServiceOptions } from '../../application/delegation/options';
 import { createCatalogWorkflowTargetResolver } from '../../adapters/backstage/resolveWorkflowTarget';
 import { DefaultDelegationOfflineAuthAdapter } from '../../adapters/delegation/OfflineOAuthAdapter';
 import {
@@ -259,6 +260,9 @@ export async function createHarness(
     /** The log of the session, instead of one user message. */
     log?: ItemBody[];
     offlineAuthEnabled?: boolean;
+    revokeOpaqueTokens?: boolean;
+    requireOfflineToken?: boolean;
+    telemetry?: DelegationServiceOptions['telemetry'];
     canAutoApprove?: boolean;
     sessionAutoApprove?: boolean;
     denyEntities?: string[];
@@ -408,6 +412,8 @@ export async function createHarness(
         ? undefined
         : {
             enabled: true,
+            revokeOpaqueTokens: options.revokeOpaqueTokens,
+            requireOfflineToken: options.requireOfflineToken,
             authorizationUrl:
               'https://kc.test/realms/demo/protocol/openid-connect/auth',
             tokenUrl:
@@ -444,6 +450,7 @@ export async function createHarness(
       options.logger ?? logger,
       options.fetchImpl ?? defaultFetchImpl,
     ),
+    ...(options.telemetry && { telemetry: options.telemetry }),
     maxChainsPerUser: 2,
     maxStepsPerChain: 6,
     defaultPlanTtlSeconds: 3600,

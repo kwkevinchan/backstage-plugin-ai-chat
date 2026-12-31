@@ -20,6 +20,7 @@ import type { DelegationOfflineAuthPort } from '../../application/ports/Delegati
 import {
   DelegationWorkflowError,
   type DelegationOfflineAuthConfig,
+  type DelegationOfflineDegradedReason,
 } from '../../domain';
 import { sealOfflineRefreshTicket } from '../tokenExchange/jwe';
 
@@ -76,6 +77,7 @@ export class DefaultDelegationOfflineAuthAdapter
     accessToken?: string;
     refreshToken?: string;
     idToken?: string;
+    degradedReason?: DelegationOfflineDegradedReason;
   }> {
     const body = new URLSearchParams({
       grant_type: 'authorization_code',
@@ -104,18 +106,32 @@ export class DefaultDelegationOfflineAuthAdapter
       access_token?: unknown;
       refresh_token?: unknown;
       id_token?: unknown;
+      scope?: unknown;
     };
+    let degradedReason: DelegationOfflineDegradedReason | undefined;
     if (typeof json.refresh_token === 'string' && json.refresh_token) {
       const typ = readJwtTyp(json.refresh_token);
-      if (typ !== 'Offline') {
+      degradedReason = readDegradedReason(typ, json.scope, input.offlineAuth);
+      if (degradedReason) {
+        const found =
+          degradedReason === 'missing_offline_scope'
+            ? `a scope without offline_access (refresh token typ '${
+                typ ?? 'unknown'
+              }')`
+            : `a refresh token with typ '${typ ?? 'unknown'}', not 'Offline'`;
+        const notRevoked = isRevocable(typ, input.offlineAuth)
+          ? '.'
+          : ', but this token is not revoked when it is cleaned up.';
+        const outcome = input.offlineAuth.requireOfflineToken
+          ? 'The delegation is not started, because requireOfflineToken is true.'
+          : `The delegation continues${notRevoked}`;
         this.logger.warn(
-          `Delegation sign-in returned a refresh token with typ '${
-            typ ?? 'unknown'
-          }', not 'Offline'. Check that the offline_access scope and role are in effect at the identity provider. The delegation continues, but this token is not revoked when it is cleaned up.`,
+          `Delegation sign-in returned ${found}. Check that the offline_access scope and role are in effect at the identity provider. ${outcome}`,
         );
       }
     }
     return {
+      ...(degradedReason ? { degradedReason } : {}),
       ...(typeof json.access_token === 'string' && json.access_token
         ? { accessToken: json.access_token }
         : {}),
@@ -135,9 +151,10 @@ export class DefaultDelegationOfflineAuthAdapter
     const revocationUrl = deriveRevocationUrl(input.offlineAuth.tokenUrl);
     if (!revocationUrl) return;
     // Revoking an online refresh token ends the browser SSO session of the
-    // same client, so anything that is not clearly offline is left alone.
+    // same client, so only an offline token is revoked, and a token without a
+    // readable typ when revokeOpaqueTokens is set.
     const typ = readJwtTyp(input.refreshToken);
-    if (typ !== 'Offline') {
+    if (!isRevocable(typ, input.offlineAuth)) {
       this.logger.warn(
         `OAuth token revocation skipped: refresh token typ is '${
           typ ?? 'unknown'
@@ -166,6 +183,33 @@ export class DefaultDelegationOfflineAuthAdapter
       );
     }
   }
+}
+
+/** `typ: "Refresh"` and any other readable `typ` except `Offline` never is. */
+function isRevocable(
+  typ: string | undefined,
+  offlineAuth: DelegationOfflineAuthConfig,
+): boolean {
+  return (
+    typ === 'Offline' ||
+    (typ === undefined && offlineAuth.revokeOpaqueTokens === true)
+  );
+}
+
+/** `scope` is the field of the token response; a response may leave it out. */
+function readDegradedReason(
+  typ: string | undefined,
+  scope: unknown,
+  offlineAuth: DelegationOfflineAuthConfig,
+): DelegationOfflineDegradedReason | undefined {
+  if (typ === 'Refresh') return 'online_refresh_typ';
+  if (
+    typeof scope === 'string' &&
+    !scope.split(/\s+/).includes('offline_access')
+  ) {
+    return 'missing_offline_scope';
+  }
+  return isRevocable(typ, offlineAuth) ? undefined : 'unknown_typ';
 }
 
 /**

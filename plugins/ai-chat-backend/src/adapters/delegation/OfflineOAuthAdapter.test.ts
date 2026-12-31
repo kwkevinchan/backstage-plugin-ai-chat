@@ -31,14 +31,15 @@ function jwt(claims: Record<string, unknown>): string {
   return `${part({ alg: 'none' })}.${part(claims)}.sig`;
 }
 
-function setup(refreshToken: string) {
+function setup(refreshToken: string, scope?: string) {
   const urls: string[] = [];
   const warnings: string[] = [];
   const fetchImpl: typeof fetch = async input => {
     urls.push(String(input));
-    return new Response(JSON.stringify({ refresh_token: refreshToken }), {
-      status: 200,
-    });
+    return new Response(
+      JSON.stringify({ refresh_token: refreshToken, scope }),
+      { status: 200 },
+    );
   };
   const adapter = new DefaultDelegationOfflineAuthAdapter(
     {
@@ -83,7 +84,11 @@ describe('DefaultDelegationOfflineAuthAdapter refresh token typ', () => {
     async (_name, token, typ) => {
       const { adapter, urls, warnings } = setup(token);
 
-      await expect(exchange(adapter)).resolves.toEqual({ refreshToken: token });
+      await expect(exchange(adapter)).resolves.toEqual({
+        refreshToken: token,
+        degradedReason:
+          typ === 'Refresh' ? 'online_refresh_typ' : 'unknown_typ',
+      });
       await adapter.revokeRefreshToken({ offlineAuth, refreshToken: token });
 
       expect(urls).toEqual([offlineAuth.tokenUrl]);
@@ -92,6 +97,62 @@ describe('DefaultDelegationOfflineAuthAdapter refresh token typ', () => {
         expect(warning).toContain(`'${typ}'`);
         expect(warning).not.toContain(token);
       }
+    },
+  );
+
+  it.each([
+    ['no typ', jwt({})],
+    ['an opaque token', 'opaque-refresh-token'],
+  ])('revokes %s when revokeOpaqueTokens is set', async (_name, token) => {
+    const { adapter, urls, warnings } = setup(token, 'openid offline_access');
+    const config = { ...offlineAuth, revokeOpaqueTokens: true };
+
+    await expect(
+      adapter.exchangeAuthorizationCode({
+        offlineAuth: config,
+        code: 'code',
+        codeVerifier: 'verifier',
+      }),
+    ).resolves.toEqual({ refreshToken: token });
+    await adapter.revokeRefreshToken({
+      offlineAuth: config,
+      refreshToken: token,
+    });
+
+    expect(urls).toHaveLength(2);
+    expect(warnings).toEqual([]);
+  });
+
+  it.each(['Refresh', 'Bearer'])(
+    'never revokes typ %s, also when revokeOpaqueTokens is set',
+    async typ => {
+      const token = jwt({ typ });
+      const { adapter, urls } = setup(token);
+
+      await adapter.revokeRefreshToken({
+        offlineAuth: { ...offlineAuth, revokeOpaqueTokens: true },
+        refreshToken: token,
+      });
+
+      expect(urls).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['typ Offline', jwt({ typ: 'Offline' }), 'missing_offline_scope'],
+    ['an opaque token', 'opaque-refresh-token', 'missing_offline_scope'],
+    ['typ Refresh', jwt({ typ: 'Refresh' }), 'online_refresh_typ'],
+  ])(
+    'reports %s with a scope without offline_access',
+    async (_name, token, degradedReason) => {
+      const { adapter, warnings } = setup(token, 'openid profile');
+
+      await expect(exchange(adapter)).resolves.toEqual({
+        refreshToken: token,
+        degradedReason,
+      });
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).not.toContain(token);
     },
   );
 });

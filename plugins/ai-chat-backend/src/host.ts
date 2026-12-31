@@ -269,7 +269,7 @@ export function createHost(ports: HostPorts) {
     notify,
     delegations: () => delegationRef.current,
   });
-  delegationRef.current = createDelegationService(ports, models);
+  delegationRef.current = createDelegationService(ports, models, telemetry);
 
   return {
     supervisor: loop.supervisor,

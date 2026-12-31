@@ -41,6 +41,7 @@ import type {
   DelegationStore,
   DelegationWorkflowTargetResolver,
 } from '../ports/DelegationStore';
+import type { RunTelemetry } from '../RunTelemetry';
 import type { DraftExecutionPlan } from './DraftExecutionPlan';
 
 /** The log of a session, as a draft reads it. */
@@ -65,6 +66,7 @@ export type DelegationServiceOptions = {
   store: DelegationStore;
   workflowClient: DelegationWorkflowClient;
   offlineAuthPort: DelegationOfflineAuthPort;
+  telemetry?: Pick<RunTelemetry, 'offlineAuthDegraded'>;
   targetResolver?: DelegationWorkflowTargetResolver;
   grant?: DelegationGrantConfig;
   offlineAuth?: DelegationOfflineAuthConfig;

@@ -131,6 +131,7 @@ describe('RunTelemetry (O-01)', () => {
       ['counter', 'ai_chat.notification.sent', '{notification}'],
       ['counter', 'ai_chat.storage.operations', '{operation}'],
       ['counter', 'ai_chat.session.expired', '{session}'],
+      ['counter', 'ai_chat.delegation.offline_auth_degraded', '{sign_in}'],
     ]);
     const duration = metrics.instruments.find(
       i => i.name === 'ai_chat.model.duration',
@@ -529,6 +530,27 @@ describe('RunTelemetry (O-01)', () => {
     expect(() => failing.notificationSent('shutdown', 'ok')).not.toThrow();
     expect(() => failing.storageOperation('s3', 'get', 'ok')).not.toThrow();
     expect(() => failing.sessionExpired(true, 'ok')).not.toThrow();
+  });
+
+  it('counts degraded offline authorizations by reason only', () => {
+    const metrics = new RecordingMetrics();
+    const telemetry = new RunTelemetry(metrics, logger());
+
+    telemetry.offlineAuthDegraded('online_refresh_typ');
+    telemetry.offlineAuthDegraded('missing_offline_scope');
+
+    expect(metrics.of('ai_chat.delegation.offline_auth_degraded')).toEqual([
+      {
+        name: 'ai_chat.delegation.offline_auth_degraded',
+        value: 1,
+        attributes: { reason: 'online_refresh_typ' },
+      },
+      {
+        name: 'ai_chat.delegation.offline_auth_degraded',
+        value: 1,
+        attributes: { reason: 'missing_offline_scope' },
+      },
+    ]);
   });
 
   it('logs toolLoading summary once per model and logs when revealed tools are evicted', () => {

@@ -22,6 +22,7 @@ import {
   ChatDomainError,
   DelegationDraftConflict,
   DelegationOAuthStateInvalid,
+  DelegationOfflineTokenRequired,
   DelegationWorkflowError,
   planRequiresWriteScope,
   type DelegationOfflineAuthConfig,
@@ -241,7 +242,10 @@ async function startFromCallback(
     await demotePendingDraft(deps, stored.draftId);
     throw error;
   }
-  const { refreshToken } = tokens;
+  const { refreshToken, degradedReason } = tokens;
+  if (degradedReason) {
+    deps.telemetry?.offlineAuthDegraded(degradedReason);
+  }
   if (!refreshToken) {
     await demotePendingDraft(deps, stored.draftId);
     throw new DelegationWorkflowError(
@@ -253,6 +257,9 @@ async function startFromCallback(
   let claim: ClaimedDraft | undefined;
   try {
     assertTokenOfOwner(stored.ownerRef, tokens.idToken, tokens.accessToken);
+    if (degradedReason && offlineAuth.requireOfflineToken) {
+      throw new DelegationOfflineTokenRequired();
+    }
     claim = await deps.store.claimDraftForConfirmation({
       draftId: stored.draftId,
       rootSessionId: stored.sessionId,

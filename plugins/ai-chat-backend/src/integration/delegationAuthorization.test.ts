@@ -20,6 +20,7 @@ import { DELIVER_DELEGATION_RESULT_ACTION_ID } from '../application/delegation/s
 import {
   DelegationIdpTokenRequired,
   DelegationOAuthStateInvalid,
+  DelegationOfflineTokenRequired,
 } from '../domain';
 import {
   createHarness,
@@ -529,4 +530,109 @@ describe('Temporal delegation service & action', () => {
       }
     },
   );
+
+  it.each([
+    {
+      name: 'an online refresh token',
+      refreshToken: makeJwtPayload({ typ: 'Refresh' }),
+      scope: 'openid offline_access',
+      revokeOpaqueTokens: true,
+      reason: 'online_refresh_typ',
+      revoked: 0,
+    },
+    {
+      name: 'a scope without offline_access',
+      refreshToken: makeJwtPayload({ typ: 'Offline' }),
+      scope: 'openid profile',
+      revokeOpaqueTokens: false,
+      reason: 'missing_offline_scope',
+      revoked: 1,
+    },
+    {
+      name: 'an opaque token',
+      refreshToken: 'opaque-refresh-token',
+      scope: 'openid offline_access',
+      revokeOpaqueTokens: false,
+      reason: 'unknown_typ',
+      revoked: 0,
+    },
+  ])(
+    'refuses to start with $name when requireOfflineToken is set',
+    async ({ refreshToken, scope, revokeOpaqueTokens, reason, revoked }) => {
+      const revokeCalls: string[] = [];
+      const reasons: string[] = [];
+      const fetchImpl: typeof fetch = async (input, init) => {
+        if (String(input).endsWith('/revoke')) {
+          revokeCalls.push(String(init?.body ?? ''));
+          return new Response('', { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            access_token: makeJwtPayload({ preferred_username: 'alice' }),
+            refresh_token: refreshToken,
+            id_token: makeJwtPayload({ preferred_username: 'alice' }),
+            scope,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      };
+      const h = await createHarness({
+        offlineAuthEnabled: true,
+        requireOfflineToken: true,
+        revokeOpaqueTokens,
+        telemetry: { offlineAuthDegraded: value => reasons.push(value) },
+        fetchImpl,
+      });
+      try {
+        const proposed = await h.service.proposePlan({
+          sessionId: h.session.id,
+          principal: owner,
+        });
+        const auth = await h.service.beginOfflineAuth({
+          sessionId: h.session.id,
+          draftId: proposed.draft!.id,
+          principal: owner,
+        });
+        await expect(
+          h.service.completeOfflineAuthCallback({
+            state: auth.state,
+            code: 'code-strict',
+          }),
+        ).rejects.toThrow(DelegationOfflineTokenRequired);
+        expect(reasons).toEqual([reason]);
+        expect(revokeCalls).toHaveLength(revoked);
+        expect(h.wf.started).toHaveLength(0);
+      } finally {
+        await h.db.destroy();
+      }
+    },
+  );
+
+  it('starts with an opaque token by default and counts the degraded sign-in', async () => {
+    const reasons: string[] = [];
+    const h = await createHarness({
+      offlineAuthEnabled: true,
+      telemetry: { offlineAuthDegraded: value => reasons.push(value) },
+    });
+    try {
+      const proposed = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      const auth = await h.service.beginOfflineAuth({
+        sessionId: h.session.id,
+        draftId: proposed.draft!.id,
+        principal: owner,
+      });
+      await expect(
+        h.service.completeOfflineAuthCallback({
+          state: auth.state,
+          code: 'code-default',
+        }),
+      ).resolves.toEqual(expect.objectContaining({ sessionId: h.session.id }));
+      expect(reasons).toEqual(['unknown_typ']);
+    } finally {
+      await h.db.destroy();
+    }
+  });
 });

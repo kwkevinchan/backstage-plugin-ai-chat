@@ -21,6 +21,7 @@ import {
   DelegationService,
   DraftExecutionPlan,
   type ModelCatalog,
+  type RunTelemetry,
 } from '../../application';
 import { delegationDefaults } from '../../config/delegation';
 import type { HostPorts } from '../../host';
@@ -29,6 +30,7 @@ import type { HostPorts } from '../../host';
 export function createDelegationService(
   ports: HostPorts,
   models: ModelCatalog,
+  telemetry: RunTelemetry,
 ): DelegationService | undefined {
   const cfg = ports.delegation;
   if (!cfg) return undefined;
@@ -48,6 +50,7 @@ export function createDelegationService(
       logger,
       cfg.fetchImpl,
     ),
+    telemetry,
     ...(cfg.catalog
       ? {
           targetResolver: createCatalogWorkflowTargetResolver(cfg.catalog),

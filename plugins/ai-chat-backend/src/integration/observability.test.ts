@@ -69,6 +69,7 @@ const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'ai_chat.notification.sent': ['result', 'reason'],
   'ai_chat.storage.operations': ['store', 'op', 'result'],
   'ai_chat.session.expired': ['kept', 'result'],
+  'ai_chat.delegation.offline_auth_degraded': ['reason'],
 };
 
 /** Every call of a logger mock: message and meta. */

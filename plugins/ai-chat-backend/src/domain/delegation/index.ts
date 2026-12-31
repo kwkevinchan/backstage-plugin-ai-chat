@@ -38,6 +38,7 @@ export {
 export type {
   DelegationGrantConfig,
   DelegationOfflineAuthConfig,
+  DelegationOfflineDegradedReason,
 } from './settings';
 export {
   DEFAULT_REUSABLE_WORKSPACES,

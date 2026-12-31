@@ -159,6 +159,16 @@ export class DelegationOAuthStateInvalid extends ChatDomainError {
   }
 }
 
+/** `requireOfflineToken` is set and the sign-in returned no confirmed offline token. */
+export class DelegationOfflineTokenRequired extends ChatDomainError {
+  constructor() {
+    super(
+      'DELEGATION_OFFLINE_TOKEN_REQUIRED',
+      'The delegation was not started: the identity provider did not issue a confirmed offline token. Ask an administrator to check that the offline_access scope and role are in effect at the identity provider.',
+    );
+  }
+}
+
 /** A Temporal workflow query or update was rejected by the delegation workflow. */
 export class DelegationWorkflowError extends ChatDomainError {
   readonly statusCode: number;
