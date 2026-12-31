@@ -171,6 +171,7 @@ export const aiChatTranslationRef: TranslationRef<
     readonly 'delegationProposal.missing': 'Provide the missing details below so a plan can be drafted:';
     readonly 'delegationProposal.noPlan': 'No delegation plan was created';
     readonly 'delegationProposal.noPlanMissing': 'No delegation plan was created — more information needed';
+    readonly 'delegations.dismiss': 'Dismiss delegation: {{goal}}';
     readonly 'delegations.stepWaits': 'Step awaiting approval: {{title}}';
     readonly 'delegations.addedByAgent': 'Added by the agent after you confirmed the plan';
     readonly 'delegations.authorizationFailed': 'Delegation authorization failed: {{error}}';
