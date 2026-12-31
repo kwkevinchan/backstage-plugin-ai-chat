@@ -26,12 +26,33 @@ export function ApprovalInput({
   approval: DelegationPendingApproval;
 }) {
   const { t } = useTranslationRef(aiChatTranslationRef);
+  const { repo, baseBranch, publishPr, prTitle } = approval;
+  // Field names as on the confirmation card of the plan.
+  const target = Object.entries({
+    repo,
+    baseBranch,
+    publishPr: publishPr ? 'true' : undefined,
+    prTitle,
+  }).filter((field): field is [string, string] => Boolean(field[1]));
   return (
     <>
       {approval.selfAdded && (
         <div className={cx('delegation-step-added')} role="note">
           {t('delegations.addedByAgent')}
         </div>
+      )}
+      {target.length > 0 && (
+        <dl
+          className={cx('delegation-step-fields')}
+          aria-label="Agent step target"
+        >
+          {target.map(([name, value]) => (
+            <div key={name} className={cx('delegation-step-field')}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
       )}
       {approval.input !== undefined && (
         <pre className={cx('delegation-step-input')}>

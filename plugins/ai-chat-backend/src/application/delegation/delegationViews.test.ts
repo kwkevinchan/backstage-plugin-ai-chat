@@ -114,6 +114,10 @@ describe('toPublicSummary step progress', () => {
         input: { env: 'prod' },
         inputHash: 'hash-1',
         selfAdded: true,
+        repo: 'acme/app',
+        baseBranch: 'main',
+        publishPr: true,
+        prTitle: 'fix: config',
         requestedAt: Date.parse(NOW),
         expiresAt: Date.parse(NOW),
       },
@@ -124,6 +128,10 @@ describe('toPublicSummary step progress', () => {
       input: { env: 'prod' },
       inputHash: 'hash-1',
       selfAdded: true,
+      repo: 'acme/app',
+      baseBranch: 'main',
+      publishPr: true,
+      prTitle: 'fix: config',
     });
     expect(states(snapshot)).toEqual([
       'completed',

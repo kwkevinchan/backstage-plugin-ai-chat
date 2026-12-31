@@ -90,6 +90,10 @@ describe('DelegationsPanel', () => {
               input: { repo: 'octo/demo' },
               inputHash: 'hash-1',
               selfAdded: true,
+              repo: 'acme/app',
+              baseBranch: 'main',
+              publishPr: true,
+              prTitle: 'fix: config',
               requestedAt: '2026-06-15T10:01:00.000Z',
               expiresAt: '2026-06-16T10:01:00.000Z',
             },
@@ -150,6 +154,9 @@ describe('DelegationsPanel', () => {
       'Send follow-up to delegation d-waiting',
     );
     fireEvent.change(input, { target: { value: 'Also check latency' } });
+    expect(screen.getByLabelText('Agent step target')).toHaveTextContent(
+      'repoacme/appbaseBranchmainpublishPrtrueprTitlefix: config',
+    );
     fireEvent.submit(input.closest('form')!);
     expect(onAppendMessage).toHaveBeenCalledWith(
       'd-waiting',

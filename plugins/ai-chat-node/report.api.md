@@ -291,6 +291,8 @@ export interface DelegationChildApprovalSnapshot {
 // @public
 export interface DelegationPendingApprovalSnapshot {
   // (undocumented)
+  baseBranch?: string;
+  // (undocumented)
   dod?: string;
   // (undocumented)
   entityRef?: string;
@@ -300,6 +302,12 @@ export interface DelegationPendingApprovalSnapshot {
   input?: unknown;
   // (undocumented)
   inputHash?: string;
+  // (undocumented)
+  prTitle?: string;
+  // (undocumented)
+  publishPr?: boolean;
+  // (undocumented)
+  repo?: string;
   // (undocumented)
   requestedAt: number;
   // (undocumented)

@@ -1205,6 +1205,7 @@ export type DelegationDraftStatus =
 
 // @public
 export interface DelegationPendingApproval {
+  baseBranch?: string;
   // (undocumented)
   dod?: string;
   // (undocumented)
@@ -1213,6 +1214,9 @@ export interface DelegationPendingApproval {
   expiresAt: string;
   input?: unknown;
   inputHash?: string;
+  prTitle?: string;
+  publishPr?: boolean;
+  repo?: string;
   // (undocumented)
   requestedAt: string;
   selfAdded?: boolean;
