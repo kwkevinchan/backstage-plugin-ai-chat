@@ -15,6 +15,7 @@
  */
 
 import type { LoggerService } from '@backstage/backend-plugin-api';
+import { ResponseError } from '@backstage/errors';
 import {
   decidePolicy,
   needsApproval,
@@ -218,7 +219,7 @@ export async function runGuardedExecute(args: {
     raw = await abortable(args.invoke(), signal);
   } catch (error) {
     if (signal.aborted) throw error;
-    return toolError(error instanceof Error ? error.message : String(error));
+    return toolError(toolErrorMessage(error));
   }
   const limited = limitToolResult(
     raw,
@@ -277,6 +278,38 @@ export function normalizeInputSchema(schema: unknown): JsonObject {
 
 export function toolError(message: string): ToolOutput {
   return { status: 'error', message: cut(message) };
+}
+
+/**
+ * Extracts a clear error message for a failed tool call. For a Backstage
+ * `ResponseError`, `error.message` only carries the HTTP status line while the
+ * plugin's reason lives in `body.error.message` (or `cause.message`). Non-JSON
+ * fallback bodies produced by `parseErrorResponseBody` and generic 5xx errors
+ * fall back to `error.message`.
+ */
+export function toolErrorMessage(error: unknown): string {
+  if (error instanceof ResponseError) {
+    const bodyError = error.body?.error;
+    const rawDetail =
+      typeof bodyError?.message === 'string'
+        ? bodyError.message
+        : typeof error.cause?.message === 'string'
+        ? error.cause.message
+        : undefined;
+    const detail = rawDetail?.trim();
+    const errorName =
+      typeof bodyError?.name === 'string' ? bodyError.name : error.cause?.name;
+    const statusCode = error.statusCode ?? error.response?.status;
+    if (
+      detail &&
+      !detail.startsWith('Request failed with status ') &&
+      (statusCode === undefined || statusCode < 500 || errorName !== 'Error')
+    ) {
+      return detail;
+    }
+    return error.message;
+  }
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**

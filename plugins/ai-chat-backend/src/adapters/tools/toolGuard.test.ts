@@ -15,6 +15,7 @@
  */
 
 import { mockServices } from '@backstage/backend-test-utils';
+import { ResponseError } from '@backstage/errors';
 import {
   LOAD_TOOLS_TOOL_ID,
   type ToolDescriptor,
@@ -23,6 +24,7 @@ import { schemaHashOf } from './schemaHash';
 import {
   SchemaChecker,
   limitToolResult,
+  toolErrorMessage,
   toolOutputLimitsOf,
   warnUnsafeAllows,
 } from './toolGuard';
@@ -158,5 +160,97 @@ describe('warnUnsafeAllows', () => {
       3,
       'aiChat.policy sets web:post to allow, but the action is not marked read-only and is in an egress toolset; it still asks for approval',
     );
+  });
+});
+
+describe('toolErrorMessage', () => {
+  it('unwraps body.error.message from a structured 4xx ResponseError', async () => {
+    const error = await ResponseError.fromResponse(
+      new Response(
+        JSON.stringify({
+          error: {
+            name: 'NotAllowedError',
+            message:
+              'Connect OpenProject on the entity OpenProject tab and try again.',
+          },
+          response: { statusCode: 403 },
+        }),
+        {
+          status: 403,
+          statusText: 'Forbidden',
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
+    );
+    expect(toolErrorMessage(error)).toBe(
+      'Connect OpenProject on the entity OpenProject tab and try again.',
+    );
+  });
+
+  it('unwraps a named custom 5xx ResponseError', async () => {
+    const error = await ResponseError.fromResponse(
+      new Response(
+        JSON.stringify({
+          error: {
+            name: 'UpstreamUnavailableError',
+            message: 'Upstream service could not be read',
+          },
+          response: { statusCode: 502 },
+        }),
+        {
+          status: 502,
+          statusText: 'Bad Gateway',
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
+    );
+    expect(toolErrorMessage(error)).toBe('Upstream service could not be read');
+  });
+
+  it('keeps the status line for a generic 500 Error and for a non-JSON HTML body', async () => {
+    const generic500 = await ResponseError.fromResponse(
+      new Response(
+        JSON.stringify({
+          error: { name: 'Error', message: 'internal SQL details' },
+          response: { statusCode: 500 },
+        }),
+        {
+          status: 500,
+          statusText: 'Internal Server Error',
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
+    );
+    expect(toolErrorMessage(generic500)).toBe(
+      'Request failed with 500 Internal Server Error',
+    );
+
+    const html403 = await ResponseError.fromResponse(
+      new Response('<html><body>nginx 403</body></html>', {
+        status: 403,
+        statusText: 'Forbidden',
+        headers: { 'content-type': 'text/html' },
+      }),
+    );
+    expect(toolErrorMessage(html403)).toBe('Request failed with 403 Forbidden');
+  });
+
+  it('falls back to error.message when body.error.message is blank, and handles plain values', async () => {
+    const blank = await ResponseError.fromResponse(
+      new Response(
+        JSON.stringify({
+          error: { name: 'NotAllowedError', message: '   ' },
+          response: { statusCode: 403 },
+        }),
+        {
+          status: 403,
+          statusText: 'Forbidden',
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
+    );
+    expect(toolErrorMessage(blank)).toBe('Request failed with 403 Forbidden');
+    expect(toolErrorMessage(new Error('plain failure'))).toBe('plain failure');
+    expect(toolErrorMessage('raw string')).toBe('raw string');
   });
 });
