@@ -577,9 +577,12 @@ export class KnexDelegationStore implements DelegationStore {
     ownerRef: string,
     options: { sessionId?: string; limit?: number } = {},
   ): Promise<ReusableWorkspace[]> {
-    const limit = Math.min(
-      options.limit ?? DEFAULT_REUSABLE_WORKSPACES,
-      MAX_REUSABLE_WORKSPACES,
+    const limit = Math.max(
+      0,
+      Math.min(
+        options.limit ?? DEFAULT_REUSABLE_WORKSPACES,
+        MAX_REUSABLE_WORKSPACES,
+      ),
     );
     const groups: Array<{
       workspace_id: string;

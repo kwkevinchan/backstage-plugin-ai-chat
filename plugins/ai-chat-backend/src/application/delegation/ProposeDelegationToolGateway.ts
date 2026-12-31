@@ -176,23 +176,7 @@ export class ProposeDelegationToolGateway implements ToolGateway {
       return { status: 'error', message: 'This tool is not available here.' };
     }
     if (call.toolId === WORKSPACES_DESCRIPTOR.id) {
-      const found = await delegations.listReusableWorkspaces({
-        principal,
-        sessionId: ctx.sessionId,
-        limit:
-          typeof call.input.limit === 'number'
-            ? call.input.limit
-            : DEFAULT_REUSABLE_WORKSPACES,
-      });
-      // The ones of the session come first, so filtering keeps the newest.
-      const workspaces =
-        call.input.sessionOnly === true
-          ? found.filter(workspace => workspace.inCurrentSession)
-          : found;
-      return {
-        status: 'ok',
-        output: { workspaces, message: WORKSPACES_GUIDANCE },
-      };
+      return this.listWorkspaces(delegations, principal, call, ctx);
     }
     try {
       const result = await delegations.proposePlan({
@@ -225,6 +209,41 @@ export class ProposeDelegationToolGateway implements ToolGateway {
         status: 'error',
         message: `Could not propose a delegation${reason} ${NO_CONFIRMATION_CARD}`,
       };
+    }
+  }
+
+  private async listWorkspaces(
+    delegations: Pick<DelegationService, 'listReusableWorkspaces'>,
+    principal: Principal,
+    call: ToolCallItem,
+    ctx: CallContext,
+  ): Promise<ToolOutput> {
+    try {
+      const found = await delegations.listReusableWorkspaces({
+        principal,
+        sessionId: ctx.sessionId,
+        limit:
+          typeof call.input.limit === 'number'
+            ? call.input.limit
+            : DEFAULT_REUSABLE_WORKSPACES,
+      });
+      // The ones of the session come first, so filtering keeps the newest.
+      const workspaces =
+        call.input.sessionOnly === true
+          ? found.filter(workspace => workspace.inCurrentSession)
+          : found;
+      return {
+        status: 'ok',
+        output: { workspaces, message: WORKSPACES_GUIDANCE },
+      };
+    } catch (error) {
+      this.deps.logger?.warn('Listing delegation workspaces failed', {
+        sessionId: ctx.sessionId,
+        runId: ctx.runId,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+      return { status: 'error', message: 'Could not list the workspaces.' };
     }
   }
 
