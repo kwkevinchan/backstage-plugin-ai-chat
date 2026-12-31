@@ -25,7 +25,10 @@ import {
   type PlanAutoApproveTemplate,
   type PlanUpperBoundTemplate,
 } from '.';
-import { DelegationEntityDenied } from '../errors';
+import {
+  DelegationDraftFormatInvalid,
+  DelegationEntityDenied,
+} from '../errors';
 
 const UPPER_BOUND: PlanUpperBoundTemplate = {
   allowedTools: ['catalog:*', 'jira:add-comment', 'github:create-pr'],
@@ -160,6 +163,50 @@ describe('delegationPlan domain rules', () => {
       maxWallClockSeconds: 3600,
     });
     expect(plan.ttlSeconds).toBe(7200);
+  });
+
+  it('keeps publishPr only on a coder agent step with a repository and a base branch', () => {
+    const sanitize = (step: object) =>
+      sanitizeAndClampPlan(
+        {
+          goal: 'Fix',
+          steps: [{ title: 'Fix it', dod: 'Fixed', ...step }],
+          allowedTools: [],
+          directWriteTools: [],
+        },
+        {
+          upperBound: UPPER_BOUND,
+          availableTools: AVAILABLE_TOOLS,
+          delegationDeny: [],
+          policyDeniedToolIds: new Set(),
+          maxStepsPerChain: 5,
+          defaultPlanTtlSeconds: 3600,
+        },
+      ).steps[0];
+    const target = { repo: 'acme/app', baseBranch: 'main' };
+
+    const published = sanitize({
+      publishPr: true,
+      prTitle: ' Title ',
+      ...target,
+    });
+    expect(published).toMatchObject({
+      role: 'coder',
+      publishPr: true,
+      prTitle: 'Title',
+    });
+    expect(() =>
+      sanitize({ publishPr: true, role: 'researcher', ...target }),
+    ).toThrow(DelegationDraftFormatInvalid);
+    expect(() => sanitize({ publishPr: true, repo: 'acme/app' })).toThrow(
+      DelegationDraftFormatInvalid,
+    );
+    expect(
+      sanitize({ kind: 'workflow', publishPr: true, ...target }),
+    ).not.toHaveProperty('publishPr');
+    expect(sanitize({ prTitle: 'Title', ...target })).not.toHaveProperty(
+      'prTitle',
+    );
   });
 
   describe('evaluateAutoApproveEligibility (all five conditions)', () => {

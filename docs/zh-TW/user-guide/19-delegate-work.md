@@ -163,7 +163,7 @@
 ## 結果
 
 - 委派預設關閉。它要同時滿足：`enabled` 為 true、`offlineAuth.enabled` 為 true、DCR/CIMD 關閉、已註冊 Temporal 委派模組。少一項時，後端啟動並記錄委派將保持未啟用，不會啟動委派 workflow。
-- 確認卡顯示目標、工作區、步驟、`entityRef`、完成定義、允許的工具、寫入警告、`denyEntities`、預算與到期時間。agent 步驟顯示 `instructions`、`role`、`repo`、`baseBranch`、`verifyCommands`、`verifyCwd`。workflow 步驟顯示 `input` 的欄位，包含 `repo`、`baseBranch` 與 `spec`。超過 200 個字元的欄位收在 **Show full text** 裡。
+- 確認卡顯示目標、工作區、步驟、`entityRef`、完成定義、允許的工具、寫入警告、`denyEntities`、預算與到期時間。agent 步驟顯示 `instructions`、`role`、`repo`、`baseBranch`、`verifyCommands`、`verifyCwd`、`publishPr`、`prTitle`。有 `publishPr` 的步驟會用自己的變更開 pull request 或 merge request。workflow 步驟顯示 `input` 的欄位，包含 `repo`、`baseBranch` 與 `spec`。超過 200 個字元的欄位收在 **Show full text** 裡。
 - 起草預設只看使用者最新的一則訊息。工具輸出、推理、附件、頁面快照、參考資料，以及複製對話時帶過來的訊息，都不會進入起草。模型把 `includeConversation` 設為 true 時，起草才會看到較早的使用者與助理文字，由新到舊，最多 8000 個字元，放進 payload 時改為由舊到新。被截斷時會標 `conversationTruncated`。這種計畫的來源不是單一回合，一定要確認。委派執行本身看不到對話，只看 brief 與 `taskInstructions`。
 - workflow 的輸入不合法時，可以再修正一次。兩次呼叫共用 `draftTimeoutSeconds`。仍然不合法，或模型回 `{missing:[...]}` 時，不會產生計畫。
 - **agent 步驟不推分支，也不開 pull request。** 要改儲存庫並交付 pull request，計畫必須使用 `kind: workflow` 的步驟，由該 Catalog workflow 自己去開。agent 步驟的欄位只有指示、角色（`researcher` 或 `coder`）、儲存庫、基底分支與驗證指令。

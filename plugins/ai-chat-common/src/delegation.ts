@@ -55,6 +55,10 @@ export interface ExecutionPlanStep {
   baseBranch?: string;
   verifyCommands?: string[];
   verifyCwd?: string;
+  /** Open a pull or merge request with the changes of a `coder` agent step. */
+  publishPr?: boolean;
+  /** Title of that pull or merge request. */
+  prTitle?: string;
   input?: JsonObject;
 }
 

@@ -1625,6 +1625,10 @@ components:
             type: string
         verifyCwd:
           type: string
+        publishPr:
+          type: boolean
+        prTitle:
+          type: string
         input:
           type: object
           additionalProperties: true
