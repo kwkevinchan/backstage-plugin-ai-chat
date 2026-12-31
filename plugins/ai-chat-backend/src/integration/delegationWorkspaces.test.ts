@@ -345,6 +345,42 @@ describe('list_delegation_workspaces', () => {
     }
   });
 
+  it('gives the model no message of an internal error', async () => {
+    const h = await createHarness();
+    try {
+      const warn = jest.fn();
+      jest
+        .spyOn(h.service, 'listReusableWorkspaces')
+        .mockRejectedValue(
+          new TypeError('select * from delegation_records failed'),
+        );
+      const gateway = new ProposeDelegationToolGateway({
+        inner: { list: async () => [] } as unknown as ToolGateway,
+        delegations: () => h.service,
+        dispatchAuth: {} as never,
+        logger: { warn } as never,
+      });
+      const result = await gateway.execute(
+        {
+          toolId: LIST_DELEGATION_WORKSPACES_TOOL_ID,
+          input: {},
+        } as unknown as ToolCallItem,
+        ctxOf(h),
+        { signal },
+      );
+      expect(result).toEqual({
+        status: 'error',
+        message: 'Could not list the workspaces.',
+      });
+      expect(warn).toHaveBeenCalledWith(
+        'Listing delegation workspaces failed',
+        expect.objectContaining({ errorName: 'TypeError' }),
+      );
+    } finally {
+      await h.db.destroy();
+    }
+  });
+
   it('is offered to a user, not to a delegated principal', async () => {
     const h = await createHarness();
     try {
