@@ -176,6 +176,8 @@ describe('reusable workspaces', () => {
         ws('1'),
         ws('2'),
       ]);
+      // Without the conversation, no text of an earlier run reaches the model.
+      expect(JSON.stringify(availableWorkspaces)).not.toContain('Goal ');
       const auth = await h.service.beginOfflineAuth({
         sessionId: h.session.id,
         draftId,

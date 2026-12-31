@@ -61,6 +61,8 @@ function fieldsOf(step: ExecutionPlanStep): StepField[] {
           baseBranch: step.baseBranch,
           verifyCommands: step.verifyCommands?.join('\n'),
           verifyCwd: step.verifyCwd,
+          publishPr: step.publishPr,
+          prTitle: step.prTitle,
         };
   return Object.entries(values)
     .filter(([, value]) => value !== undefined)
