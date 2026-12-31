@@ -16,6 +16,7 @@
 
 - b208409: The approval of a delegation step shows the input of a workflow step and says when the agent added the step. The decision sends back `inputHash`, so that a workflow that supports it rejects a decision for other input.
 - f610514: A personal MCP or A2A sign-in now finishes only in the browser that started it. The start request sets the Backstage user cookie and the OAuth callback checks it; a callback without that cookie ends with `user_mismatch`. The chat sends the start request with cookies, so an app on another origin than the backend needs `backend.cors.credentials: true`. A client of its own must keep the cookie of the start response.
+- ca34ad8: When a Backstage action fails with a structured `ResponseError`, the chat backend now returns the plugin's error message from `body.error.message` (or `cause.message`) instead of only the HTTP status line (`Request failed with 403 Forbidden`). Non-JSON fallback bodies and generic 5xx errors still fall back to the status line.
 - Updated dependencies [f610514]
 - Updated dependencies [b208409]
 - Updated dependencies [f610514]
