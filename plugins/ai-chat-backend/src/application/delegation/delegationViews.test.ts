@@ -91,6 +91,22 @@ const states = (snapshot: DelegationWorkflowStatusSnapshot) =>
   toPublicSummary(record, snapshot, plan).steps?.map(step => step.status);
 
 describe('toPublicSummary step progress', () => {
+  it('reports a plan with a publishPr step like one with workflow steps', () => {
+    const publishing: ExecutionPlan = {
+      ...plan,
+      steps: [
+        { ...plan.steps[0], repo: 'acme/app', baseBranch: 'main' },
+        { ...plan.steps[2], publishPr: true },
+      ],
+    };
+    expect(
+      toPublicSummary(record, undefined, publishing).hasWorkflowSteps,
+    ).toBe(true);
+    expect(
+      toPublicSummary(record, undefined, plan).hasWorkflowSteps,
+    ).toBeUndefined();
+  });
+
   it('marks the completed and the running step and names the current one', () => {
     const summary = toPublicSummary(record, live({}), plan);
     expect(summary.steps?.map(step => step.status)).toEqual([
