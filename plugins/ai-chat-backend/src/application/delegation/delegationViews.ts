@@ -197,7 +197,11 @@ export function toPublicSummary(
     maxTotalTokens: record.maxTotalTokens,
     toolCalls: Math.max(record.toolCalls, live?.toolCalls ?? 0),
     maxToolCalls: record.maxToolCalls,
-    ...(plan && planHasWorkflowSteps(plan) ? { hasWorkflowSteps: true } : {}),
+    // A step with `publishPr` runs as a child workflow, outside the limits of the chain.
+    ...(plan &&
+    (planHasWorkflowSteps(plan) || plan.steps.some(step => step.publishPr))
+      ? { hasWorkflowSteps: true }
+      : {}),
     executionMs: Math.max(record.executionMs, live?.executionMs ?? 0),
     ...(record.summary !== undefined ? { summary: record.summary } : {}),
     ...(record.endReason !== undefined ? { endReason: record.endReason } : {}),

@@ -123,8 +123,8 @@ describe('DraftExecutionPlan', () => {
   it('says when to use a workflow or publishPr for a PR or MR', async () => {
     const { calls } = await draft(undefined);
     const { system } = calls[0].input;
-    expect(system).toContain('prefer a step of kind "workflow"');
-    expect(system).toContain('When no listed workflow fits');
+    expect(system).toContain('or a step of kind "workflow"');
+    expect(system).toContain('always opens a new PR/MR');
     expect(system).toContain('set "publishPr" on at most one step');
     expect(system).toContain('do not reuse a "workspaceId"');
   });

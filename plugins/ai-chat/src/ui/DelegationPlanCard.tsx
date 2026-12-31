@@ -127,7 +127,10 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
   const otherAllowedTools = plan.allowedTools.filter(
     toolId => !directWriteSet.has(toolId),
   );
-  const hasWorkflowSteps = plan.steps.some(step => step.kind === 'workflow');
+  // A step with `publishPr` runs as a child workflow too.
+  const hasWorkflowSteps = plan.steps.some(
+    step => step.kind === 'workflow' || step.publishPr,
+  );
   const hasWriteSteps =
     hasWorkflowSteps || plan.steps.some(step => step.role === 'coder');
   const hasDirectWrites = plan.directWriteTools.length > 0;

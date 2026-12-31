@@ -128,7 +128,7 @@ const messages = {
   'delegationEnd.workflowNotFound': '在 Temporal 找不到委派的 workflow。',
   'delegationEnd.workspaceLost': '步驟執行到一半時，委派的 workspace 遺失了。',
   'delegationPlan.agentLimits':
-    'Token、工具呼叫和時間的上限只適用於 agent 步驟。Workflow 步驟用自己的上限。',
+    'Token、工具呼叫和時間的上限只適用於 agent 步驟。Workflow 步驟和會開 pull request 的步驟用自己的上限。',
   'delegationPlan.noInput': 'Workflow 沒有輸入',
   'delegationPlan.title': '請確認委派的執行計畫',
   'delegationPlan.writeSteps':

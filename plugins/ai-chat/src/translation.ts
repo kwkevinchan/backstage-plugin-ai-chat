@@ -187,7 +187,7 @@ export const aiChatTranslationRef = createTranslationRef({
     },
     delegationPlan: {
       agentLimits:
-        'The token, tool call, and time limits apply to agent steps only. A workflow step uses its own limits.',
+        'The token, tool call, and time limits apply to agent steps only. A workflow step, and a step that opens a pull request, uses its own limits.',
       noInput: 'No workflow input',
       title: 'Confirm delegated execution plan',
       writeSteps:

@@ -163,7 +163,7 @@ export const aiChatTranslationRef: TranslationRef<
     readonly 'delegationEnd.workflowCancelled': 'The workflow of the delegation was cancelled.';
     readonly 'delegationEnd.workspaceLost': 'The workspace of the delegation was lost while a step ran.';
     readonly 'delegationPlan.title': 'Confirm delegated execution plan';
-    readonly 'delegationPlan.agentLimits': 'The token, tool call, and time limits apply to agent steps only. A workflow step uses its own limits.';
+    readonly 'delegationPlan.agentLimits': 'The token, tool call, and time limits apply to agent steps only. A workflow step, and a step that opens a pull request, uses its own limits.';
     readonly 'delegationPlan.noInput': 'No workflow input';
     readonly 'delegationPlan.writeSteps': 'Write access requested — this plan includes write or workflow steps';
     readonly 'delegationPlan.writeTools': 'Write access requested — unattended write tools ({{number}}) will run without asking again';
