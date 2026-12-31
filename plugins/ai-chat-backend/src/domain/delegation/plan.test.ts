@@ -242,8 +242,29 @@ describe('delegationPlan domain rules', () => {
       ['two repositories', [{ ...research, repo: 'acme/other' }, publish]],
       ['a step without repo before publishPr', [research, publish]],
       ['two publishPr steps', [publish, publish]],
+      [
+        'two base branches',
+        [{ ...research, ...app, baseBranch: 'release-1' }, publish],
+      ],
+      [
+        'a repository without a base branch',
+        [{ ...research, repo: 'acme/app' }, publish],
+      ],
     ])('refuses %s', (_name, steps) => {
       expect(() => sanitize(...steps)).toThrow(DelegationDraftFormatInvalid);
+    });
+
+    it('accepts a later step without a base branch', () => {
+      expect(() =>
+        sanitize({ ...research, ...app }, { ...research, repo: 'acme/app' }),
+      ).not.toThrow();
+    });
+
+    it('accepts a plan without a repository or without agent steps', () => {
+      const workflow = { title: 'Run', dod: 'Ran', kind: 'workflow' };
+      expect(() => sanitize(research)).not.toThrow();
+      expect(() => sanitize({ ...research, repo: '  ' })).not.toThrow();
+      expect(() => sanitize(workflow, workflow)).not.toThrow();
     });
 
     it('accepts research and publishPr on one repository', () => {
