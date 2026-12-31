@@ -211,6 +211,37 @@ describe('SessionView delegation actions', () => {
       expect(window.location.hash).toBe('');
     });
 
+    it('explains a missing offline token that the sign-in popup reports', async () => {
+      jest.spyOn(window, 'open').mockReturnValue({ closed: false } as Window);
+      await open({
+        listDelegationDrafts: jest.fn().mockResolvedValue([draft]),
+        authorizeDelegationDraft: jest.fn().mockResolvedValue({
+          authorizationUrl: 'https://idp.example/auth',
+          state: 'state-1',
+        }),
+      });
+      const card = await screen.findByTestId('delegation-plan-card');
+      await userEvent.click(button('Authorize & start', card));
+
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: window.location.origin,
+            data: {
+              type: 'ai-chat-delegation-oauth-complete',
+              sessionId: 's-1',
+              status: 'error',
+              error: 'DELEGATION_OFFLINE_TOKEN_REQUIRED',
+            },
+          }),
+        );
+      });
+
+      expect(
+        await screen.findByText(/did not issue an offline token/),
+      ).toBeInTheDocument();
+    });
+
     it('stays, with the reason, when the authorization could not start', async () => {
       await open({
         listDelegationDrafts: jest.fn().mockResolvedValue([draft]),
@@ -389,6 +420,19 @@ describe('SessionView delegation actions', () => {
       expect(api.getSession).toHaveBeenCalledTimes(1);
       expect(api.getSession).toHaveBeenCalledWith('s-1');
     });
+  });
+
+  it('explains a missing offline token that the address brings back', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/ai-chat/s-1?delegationAuthError=DELEGATION_OFFLINE_TOKEN_REQUIRED',
+    );
+    await open({});
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('did not issue an offline token');
+    expect(alert).not.toHaveTextContent('DELEGATION_OFFLINE_TOKEN_REQUIRED');
   });
 
   it('shows the authorization error that the address brings back', async () => {

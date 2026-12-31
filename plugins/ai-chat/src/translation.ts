@@ -204,6 +204,8 @@ export const aiChatTranslationRef = createTranslationRef({
     delegations: {
       addedByAgent: 'Added by the agent after you confirmed the plan',
       authorizationFailed: 'Delegation authorization failed: {{error}}',
+      offlineTokenRequired:
+        'Delegation authorization failed: the identity provider did not issue an offline token. Ask an administrator to check the offline_access scope and role settings.',
       childWaits: 'Child workflow awaiting approval',
       childWaitsNamed: 'Child workflow awaiting approval: {{name}}',
       dismiss: 'Dismiss delegation: {{goal}}',

@@ -32,6 +32,9 @@ const POLL_MS = 5_000;
 
 /** The sign-in of a delegation failed. */
 export function authFailedText(error: string): UiText {
+  if (error === 'DELEGATION_OFFLINE_TOKEN_REQUIRED') {
+    return { say: t => t('delegations.offlineTokenRequired') };
+  }
   return { say: t => t('delegations.authorizationFailed', { error }) };
 }
 

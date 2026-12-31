@@ -175,6 +175,7 @@ export const aiChatTranslationRef: TranslationRef<
     readonly 'delegations.stepWaits': 'Step awaiting approval: {{title}}';
     readonly 'delegations.addedByAgent': 'Added by the agent after you confirmed the plan';
     readonly 'delegations.authorizationFailed': 'Delegation authorization failed: {{error}}';
+    readonly 'delegations.offlineTokenRequired': 'Delegation authorization failed: the identity provider did not issue an offline token. Ask an administrator to check the offline_access scope and role settings.';
     readonly 'delegations.childWaits': 'Child workflow awaiting approval';
     readonly 'delegations.childWaitsNamed': 'Child workflow awaiting approval: {{name}}';
     readonly 'delegations.draftsReadError': 'Could not load delegation drafts: {{error}}';

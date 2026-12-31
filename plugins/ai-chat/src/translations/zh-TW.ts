@@ -140,6 +140,8 @@ const messages = {
   'delegationProposal.noPlan': '沒有建立委派計畫',
   'delegationProposal.noPlanMissing': '沒有建立委派計畫 — 還需要更多資訊',
   'delegations.authorizationFailed': '委派授權失敗：{{error}}',
+  'delegations.offlineTokenRequired':
+    '委派授權失敗：身分提供者沒有核發離線權杖。請聯絡管理員檢查 offline_access 的 scope 與 role 設定。',
   'delegations.childWaits': '子 workflow 正在等待核准',
   'delegations.addedByAgent': '這一步是 agent 在你確認計畫之後加的',
   'delegations.childWaitsNamed': '子 workflow 正在等待核准：{{name}}',
