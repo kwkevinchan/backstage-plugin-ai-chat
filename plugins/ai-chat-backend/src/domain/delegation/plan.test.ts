@@ -24,6 +24,7 @@ import {
   type DraftAvailableTool,
   type PlanAutoApproveTemplate,
   type PlanUpperBoundTemplate,
+  type RawExecutionPlanDraft,
 } from '.';
 import {
   DelegationDraftFormatInvalid,
@@ -207,6 +208,49 @@ describe('delegationPlan domain rules', () => {
     expect(sanitize({ prTitle: 'Title', ...target })).not.toHaveProperty(
       'prTitle',
     );
+  });
+
+  describe('agent steps of one sandbox', () => {
+    const app = { repo: 'acme/app', baseBranch: 'main' };
+    const research = { title: 'Look', dod: 'Looked', role: 'researcher' };
+    const publish = {
+      title: 'Fix',
+      dod: 'Fixed',
+      role: 'coder',
+      publishPr: true,
+      ...app,
+    };
+    const sanitize = (...steps: object[]) =>
+      sanitizeAndClampPlan(
+        {
+          goal: 'Fix',
+          steps: steps as RawExecutionPlanDraft['steps'],
+          allowedTools: [],
+          directWriteTools: [],
+        },
+        {
+          upperBound: UPPER_BOUND,
+          availableTools: AVAILABLE_TOOLS,
+          delegationDeny: [],
+          policyDeniedToolIds: new Set(),
+          maxStepsPerChain: 5,
+          defaultPlanTtlSeconds: 3600,
+        },
+      );
+
+    it.each([
+      ['two repositories', [{ ...research, repo: 'acme/other' }, publish]],
+      ['a step without repo before publishPr', [research, publish]],
+      ['two publishPr steps', [publish, publish]],
+    ])('refuses %s', (_name, steps) => {
+      expect(() => sanitize(...steps)).toThrow(DelegationDraftFormatInvalid);
+    });
+
+    it('accepts research and publishPr on one repository', () => {
+      expect(
+        sanitize({ ...research, ...app }, publish).steps.map(s => s.repo),
+      ).toEqual(['acme/app', 'acme/app']);
+    });
   });
 
   describe('evaluateAutoApproveEligibility (all five conditions)', () => {

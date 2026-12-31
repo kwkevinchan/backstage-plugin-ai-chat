@@ -120,6 +120,15 @@ describe('DraftExecutionPlan', () => {
     );
   });
 
+  it('says when to use a workflow or publishPr for a PR or MR', async () => {
+    const { calls } = await draft(undefined);
+    const { system } = calls[0].input;
+    expect(system).toContain('prefer a step of kind "workflow"');
+    expect(system).toContain('When no listed workflow fits');
+    expect(system).toContain('set "publishPr" on at most one step');
+    expect(system).toContain('do not reuse a "workspaceId"');
+  });
+
   it('asks for the repository and the branch on an agent step', async () => {
     const { calls } = await draft(undefined);
     const lines = calls[0].input.system.split('\n');
