@@ -305,6 +305,113 @@ describe('DelegationsPanel', () => {
   });
 });
 
+describe('DelegationsPanel, collapse and dismiss', () => {
+  const toggle = () =>
+    screen.getByRole('button', { name: /Background delegations/ });
+  const dismissButton = () =>
+    screen.queryByRole('button', { name: /Dismiss delegation/ });
+
+  function renderPanel(...items: ChatDelegationSummary[]) {
+    const view = render(
+      <DelegationsPanel delegations={items} onStop={jest.fn()} />,
+      { wrapper: TranslationProvider },
+    );
+    return {
+      ...view,
+      refresh: (...next: ChatDelegationSummary[]) =>
+        view.rerender(
+          <DelegationsPanel delegations={next} onStop={jest.fn()} />,
+        ),
+    };
+  }
+
+  it('closes and opens the list from the title', () => {
+    renderPanel(delegation({}));
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Inspect service')).toBeVisible();
+
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Inspect service')).not.toBeVisible();
+
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Inspect service')).toBeVisible();
+  });
+
+  it.each(['failed', 'timed_out', 'expired'] as const)(
+    'starts closed when all delegations are over (%s)',
+    status => {
+      renderPanel(delegation({ status }));
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByText('Inspect service')).not.toBeVisible();
+    },
+  );
+
+  it('opens when a new delegation runs or one starts to wait', () => {
+    const failed = delegation({ id: 'd1', status: 'failed' });
+    const running = delegation({ id: 'd2' });
+    const { refresh } = renderPanel(failed);
+
+    refresh(failed, running);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(toggle());
+    refresh(failed, delegation({ id: 'd2', status: 'waiting_approval' }));
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(toggle());
+    refresh(
+      failed,
+      delegation({
+        id: 'd2',
+        status: 'waiting_approval',
+        waitingForChildApproval: { workflowId: 'child-wf' },
+      }),
+    );
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('stays closed when a refresh brings the same running delegation', () => {
+    const { refresh } = renderPanel(delegation({}));
+    fireEvent.click(toggle());
+    refresh(delegation({ usedTokens: 900, completedSteps: 2 }));
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('dismisses a delegation that is over, then hides the panel', () => {
+    const { container } = renderPanel(
+      delegation({ id: 'd1', goal: 'First', status: 'failed' }),
+      delegation({
+        id: 'd2',
+        goal: 'Second',
+        status: 'completed',
+        circuitBreakerTripped: true,
+      }),
+    );
+    fireEvent.click(toggle());
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Dismiss delegation: First' }),
+    );
+    expect(screen.queryByText('First')).not.toBeInTheDocument();
+    expect(toggle()).toHaveTextContent('Background delegations (1)');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Dismiss delegation: Second' }),
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it.each(['queued', 'running', 'waiting_approval'] as const)(
+    'has no dismiss button for a delegation that goes on (%s)',
+    status => {
+      renderPanel(delegation({ status }));
+      expect(dismissButton()).not.toBeInTheDocument();
+    },
+  );
+});
+
 describe('buildWorkflowUiUrl', () => {
   const template =
     '/temporal/namespaces/{namespace}/workflows/{workflowId}/runs/{runId}';

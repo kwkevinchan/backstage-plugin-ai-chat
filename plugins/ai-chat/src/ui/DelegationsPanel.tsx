@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
-import { Button } from '@backstage/ui';
+import { useId, useState } from 'react';
+import { Button, ButtonIcon } from '@backstage/ui';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { RiArrowRightSLine, RiCloseLine } from '@remixicon/react';
 import type {
   ChatDelegationStatus,
   ChatDelegationSummary,
@@ -81,6 +82,38 @@ function isVisibleDelegation(item: ChatDelegationSummary): boolean {
     item.status === 'timed_out' ||
     item.status === 'expired'
   );
+}
+
+/**
+ * What in a delegation asks to be seen: it goes on, or it starts to wait for
+ * an approval. A delegation that gives none is over.
+ */
+function attentionKeys(item: ChatDelegationSummary): string[] {
+  const keys: string[] = [];
+  if (ACTIVE_STATUSES.has(item.status)) keys.push(`active:${item.id}`);
+  if (item.status === 'waiting_approval' || item.waitingForApproval) {
+    keys.push(`approval:${item.id}`);
+  }
+  if (item.waitingForChildApproval) keys.push(`child:${item.id}`);
+  return keys;
+}
+
+/**
+ * Whether the list of the panel is open. It is open while a delegation asks to
+ * be seen, until the user closes it. A new reason to look opens it again; a
+ * refresh with the same reasons keeps the choice of the user.
+ */
+function usePanelExpanded(items: ChatDelegationSummary[]) {
+  const keys = items.flatMap(attentionKeys);
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set(keys));
+  const [choice, setChoice] = useState<boolean>();
+  const hasNew = keys.some(key => !seen.has(key));
+  if (hasNew || keys.length !== seen.size) {
+    setSeen(new Set(keys));
+    if (hasNew) setChoice(undefined);
+  }
+  const expanded = choice ?? keys.length > 0;
+  return { expanded, toggle: () => setChoice(!expanded) };
 }
 
 const PLACEHOLDER = /\{(namespace|workflowId|runId)\}/g;
@@ -200,6 +233,7 @@ function StepLine({ item }: { item: ChatDelegationSummary }) {
  * Panel displaying active, waiting-approval, and notable terminal external
  * delegations for a session. Supports inline step approval, sending follow-up
  * instructions, opening the external workflow UI, and stopping delegations.
+ * The list can be closed, and a delegation that is over can be dismissed.
  */
 export function DelegationsPanel(props: DelegationsPanelProps) {
   const { t } = useTranslationRef(aiChatTranslationRef);
@@ -215,7 +249,14 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
   const [draftMessages, setDraftMessages] = useState<Record<string, string>>(
     {},
   );
-  const visible = delegations.filter(isVisibleDelegation);
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const listId = useId();
+  const visible = delegations.filter(
+    item => isVisibleDelegation(item) && !dismissed.has(item.id),
+  );
+  const { expanded, toggle } = usePanelExpanded(visible);
   if (visible.length === 0) return null;
 
   return (
@@ -226,7 +267,23 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
     >
       <div className={cx('delegation-card-header')}>
         <h3 className={cx('delegation-card-title')}>
-          Background delegations ({visible.length})
+          <button
+            type="button"
+            className={cx('delegation-panel-toggle')}
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={toggle}
+          >
+            <RiArrowRightSLine
+              size={16}
+              aria-hidden="true"
+              className={cx(
+                'chat-work-steps-chevron',
+                expanded && 'chat-work-steps-chevron-open',
+              )}
+            />
+            Background delegations ({visible.length})
+          </button>
         </h3>
       </div>
 
@@ -236,7 +293,11 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
         </div>
       )}
 
-      <ul className={cx('delegation-chain-list')}>
+      <ul
+        id={listId}
+        className={cx('delegation-chain-list')}
+        hidden={!expanded}
+      >
         {visible.map(item => {
           const isActive = ACTIVE_STATUSES.has(item.status);
           const isBusy = busyDelegationId === item.id;
@@ -256,15 +317,30 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                 <span className={cx('delegation-chain-goal')}>
                   {item.goal || `Delegation ${item.id}`}
                 </span>
-                <span
-                  className={cx(
-                    'delegation-chain-status',
-                    item.circuitBreakerTripped
-                      ? 'delegation-chain-status-failed'
-                      : `delegation-chain-status-${item.status}`,
+                <span className={cx('delegation-chain-state')}>
+                  <span
+                    className={cx(
+                      'delegation-chain-status',
+                      item.circuitBreakerTripped
+                        ? 'delegation-chain-status-failed'
+                        : `delegation-chain-status-${item.status}`,
+                    )}
+                  >
+                    {statusLabel}
+                  </span>
+                  {!isActive && (
+                    <ButtonIcon
+                      variant="tertiary"
+                      size="small"
+                      icon={<RiCloseLine size="1em" />}
+                      aria-label={t('delegations.dismiss', {
+                        goal: item.goal || item.id,
+                      })}
+                      onPress={() =>
+                        setDismissed(prev => new Set(prev).add(item.id))
+                      }
+                    />
                   )}
-                >
-                  {statusLabel}
                 </span>
               </div>
 

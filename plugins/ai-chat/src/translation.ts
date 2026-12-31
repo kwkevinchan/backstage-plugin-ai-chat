@@ -206,6 +206,7 @@ export const aiChatTranslationRef = createTranslationRef({
       authorizationFailed: 'Delegation authorization failed: {{error}}',
       childWaits: 'Child workflow awaiting approval',
       childWaitsNamed: 'Child workflow awaiting approval: {{name}}',
+      dismiss: 'Dismiss delegation: {{goal}}',
       draftsReadError: 'Could not load delegation drafts: {{error}}',
       followUpHint: 'Send follow-up instruction…',
       stepWaits: 'Step awaiting approval: {{title}}',
