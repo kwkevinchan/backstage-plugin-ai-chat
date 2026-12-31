@@ -15,7 +15,7 @@
  */
 
 import type { ChatDelegationStatus } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { DelegationIdpTokenRequired } from '../../domain';
+import { DelegationIdpTokenRequired, type Principal } from '../../domain';
 import type { DelegationWorkflowRecord } from '../ports/DelegationStore';
 import * as authorize from './authorizeDelegation';
 import {
@@ -31,7 +31,7 @@ import type { DelegationServiceOptions } from './options';
 import * as sync from './syncDelegation';
 
 /**
- * What the routes, the `propose_delegation` tool and the action of the
+ * What the routes, the built-in delegation tools and the action of the
  * workflow call. Each method runs one step in the life of a delegation:
  * `draftDelegation.ts`, `authorizeDelegation.ts` (which starts the workflow
  * through `startDelegation.ts`), `operateDelegation.ts` and
@@ -76,6 +76,22 @@ export class DelegationService {
 
   async listDelegations(input: InSession) {
     return operate.listDelegations(this.deps, input);
+  }
+
+  /**
+   * The workspaces of the earlier delegations of the user that a new plan may
+   * reuse, the ones of the session first.
+   */
+  async listReusableWorkspaces(input: {
+    principal: Principal;
+    sessionId: string;
+    limit: number;
+  }) {
+    assertNotDelegated(input.principal);
+    return this.deps.store.listReusableWorkspaces(input.principal.userRef, {
+      sessionId: input.sessionId,
+      limit: input.limit,
+    });
   }
 
   /** The drafts of the owner, in every session, that wait for a decision. */

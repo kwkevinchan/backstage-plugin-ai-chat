@@ -23,6 +23,7 @@ export {
 } from './DraftExecutionPlan';
 export type { DraftItemReader } from './options';
 export {
+  LIST_DELEGATION_WORKSPACES_TOOL_ID,
   PROPOSE_DELEGATION_TOOL_ID,
   ProposeDelegationToolGateway,
 } from './ProposeDelegationToolGateway';

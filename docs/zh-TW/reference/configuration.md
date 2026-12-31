@@ -1028,6 +1028,8 @@ createApiFactory({
 
 AI Chat 用使用者最新一則訊息起草計畫。那則訊息指的是前面談好的事時，聊天的模型可以在 `propose_delegation` 設定 `includeConversation`。起草時就會多給最近幾則使用者和助理的訊息，最多 8,000 個字元，包含先前委派的報告。不會給工具的輸入和輸出、附件、頁面內容，也不會給分支時複製過來的訊息。這樣起草的計畫一定要經過確認。
 
+起草的模型也會拿到使用者先前委派留下的工作區，最多 20 個：ID、目標、儲存庫、基底分支、狀態和時間，每段文字截到 200 個字元。起草的計畫只有指定其中之一時，才保留 `workspaceId`。
+
 `aiChat.delegation.workflows` 裡的每個實體，起草的模型會拿到標題、說明，以及 `spec.contract` 裡 `execute` 操作的輸入 schema。AI Chat 用使用者的身分讀取實體。使用者讀不到的，或被 `denyEntities` 封鎖的，都不會給。這份清單不限制計畫可以啟動哪些工作流。要封鎖工作流，請用 `denyEntities`。
 
 確認卡出現之前，AI Chat 會用 contract 的輸入 schema 檢查每個 `workflow` 步驟的輸入。輸入不符合時，模型可以改正一次。兩次呼叫共用 `draftTimeoutSeconds`。改正後仍不符合，或缺少資訊時，AI Chat 不會產生計畫，並會告訴聊天的模型哪裡有問題。

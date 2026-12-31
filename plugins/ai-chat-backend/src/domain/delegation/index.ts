@@ -40,6 +40,12 @@ export type {
   DelegationOfflineAuthConfig,
 } from './settings';
 export {
+  DEFAULT_REUSABLE_WORKSPACES,
+  MAX_REUSABLE_WORKSPACES,
+  WORKSPACE_ID_RE,
+  type ReusableWorkspace,
+} from './workspace';
+export {
   ACTIVE_DELEGATION_STATUSES,
   ENDED_DELEGATION_STATUSES,
   hasDelegationEnded,

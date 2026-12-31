@@ -19,7 +19,10 @@ import {
   type PolicySettings,
   type ToolLoadingOptions,
 } from '@kwkevinchan/ai-chat-harness';
-import { PROPOSE_DELEGATION_TOOL_ID } from './delegation/ProposeDelegationToolGateway';
+import {
+  LIST_DELEGATION_WORKSPACES_TOOL_ID,
+  PROPOSE_DELEGATION_TOOL_ID,
+} from './delegation/ProposeDelegationToolGateway';
 import { matchesActionPattern } from '../domain/toolset';
 
 export const DEFAULT_MAX_LOADED_TOOLS = 40;
@@ -85,6 +88,7 @@ export function resolveToolLoadingOptions(options: {
   return {
     isAlwaysLoaded: (toolId: string) =>
       toolId === PROPOSE_DELEGATION_TOOL_ID ||
+      toolId === LIST_DELEGATION_WORKSPACES_TOOL_ID ||
       effectiveAlwaysLoad.some(pattern =>
         matchesActionPattern(pattern, toolId),
       ),

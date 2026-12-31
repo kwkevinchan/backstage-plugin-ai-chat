@@ -30,6 +30,7 @@ import type {
 } from './draft';
 import { clampInt, clampLimit, isBelowLimit, lowerLimit } from './limits';
 import { matchesAnyToolPattern, matchesEntityDenyList } from './matching';
+import { WORKSPACE_ID_RE } from './workspace';
 
 /**
  * Returns true when the confirmed plan includes write steps or direct write
@@ -57,6 +58,8 @@ type PlanLimits = {
   maxStepsPerChain: DelegationBudgetLimit;
   defaultPlanTtlSeconds: number;
   brief?: ExecutionPlanBrief;
+  /** The workspaces of the user. A plan keeps no other `workspaceId`. */
+  allowedWorkspaceIds?: ReadonlySet<string>;
 };
 
 /**
@@ -85,7 +88,7 @@ export function sanitizeAndClampPlan(
   ];
   const steps = clampSteps(raw.steps, maxSteps, denyEntities);
   const { allowedTools, directWriteTools } = clampTools(raw, options);
-  const workspaceId = raw.workspaceId?.trim() || undefined;
+  const workspaceId = reusedWorkspaceId(raw, options.allowedWorkspaceIds);
 
   return {
     goal,
@@ -106,6 +109,15 @@ export function sanitizeAndClampPlan(
       upperBound.maxPlanTtlSeconds,
     ),
   };
+}
+
+/** The `workspaceId` of the draft, when it is one of the user's. */
+function reusedWorkspaceId(
+  raw: RawExecutionPlanDraft,
+  allowed: ReadonlySet<string> | undefined,
+): string | undefined {
+  const id = raw.workspaceId?.trim();
+  return id && WORKSPACE_ID_RE.test(id) && allowed?.has(id) ? id : undefined;
 }
 
 /** The steps with a title and a definition of done, up to the limit. */
