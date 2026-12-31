@@ -45,7 +45,16 @@ function seconds(value: number): string {
 
 /** The share of the input tokens that came from the prompt cache, if any. */
 function cached({ inputTokens, cachedInputTokens }: ChatRunUsage): string {
-  if (!inputTokens || !cachedInputTokens) return '';
+  if (
+    !(
+      inputTokens &&
+      inputTokens > 0 &&
+      cachedInputTokens &&
+      cachedInputTokens > 0
+    )
+  ) {
+    return '';
+  }
   const percent = Math.round((cachedInputTokens / inputTokens) * 100);
   return ` (${Math.min(percent, 100)}% cached)`;
 }

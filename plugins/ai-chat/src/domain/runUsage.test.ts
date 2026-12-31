@@ -67,6 +67,7 @@ describe('runUsageParts', () => {
     [100, 120, '100 input tokens (100% cached)'],
     [100, 0, '100 input tokens'],
     [0, 5, '0 input tokens'],
+    [100, -20, '100 input tokens'],
   ])(
     'says how much of %d input tokens came from the cache (%d)',
     (inputTokens, cachedInputTokens, expected) => {

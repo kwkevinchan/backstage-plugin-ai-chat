@@ -81,6 +81,8 @@ describe('AdvanceRun: the tokens of the run', () => {
     expect(t.lastUsage()).not.toHaveProperty('inputTokens');
     expect(t.lastUsage()).not.toHaveProperty('outputTokens');
     expect(t.lastUsage()).not.toHaveProperty('lastInputTokens');
+    expect(t.lastUsage()).not.toHaveProperty('cachedInputTokens');
+    expect(t.lastUsage()).not.toHaveProperty('cacheWriteTokens');
   });
 
   it('adds the cache tokens of the calls that report them', async () => {

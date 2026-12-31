@@ -84,7 +84,12 @@ function setup(
     reasoning?: boolean;
     onStream?: () => void | Promise<void>;
     /** Tokens the model reports after its text. */
-    usage?: { inputTokens: number; outputTokens: number };
+    usage?: {
+      inputTokens: number;
+      outputTokens: number;
+      cachedInputTokens?: number;
+      cacheWriteTokens?: number;
+    };
     /** Seconds the fake clock moves while the model answers. */
     takes?: number;
     agent?: Partial<AgentDefinition>;
@@ -370,6 +375,22 @@ describe('NameSession', () => {
         outputTokens: 4,
       },
     ]);
+  });
+
+  it('passes the cache tokens on to the measurement', async () => {
+    const t = setup({
+      usage: {
+        inputTokens: 90,
+        outputTokens: 4,
+        cachedInputTokens: 60,
+        cacheWriteTokens: 0,
+      },
+    });
+    await t.name.execute({ run, outcome: normal });
+    expect(t.titleCalls[0]).toMatchObject({
+      cachedInputTokens: 60,
+      cacheWriteTokens: 0,
+    });
   });
 
   it('measures a failed call with its status, an empty answer and a timeout (O-01)', async () => {
