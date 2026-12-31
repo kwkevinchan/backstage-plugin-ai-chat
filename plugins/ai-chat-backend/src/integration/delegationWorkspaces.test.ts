@@ -24,12 +24,16 @@ import {
   ProposeDelegationToolGateway,
 } from '../application/delegation/ProposeDelegationToolGateway';
 import type { DelegationWorkflowRecord } from '../application/ports/DelegationStore';
-import { createHarness, owner } from './__testUtils__/delegation';
+import { TERMINAL_WORKSPACE_ERRORS } from '../domain/delegation';
+import { createHarness, NOW_ISO, owner } from './__testUtils__/delegation';
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
 const ws = (digit: string) => `ws-${digit.repeat(32)}`;
-const day = (n: number) => `2026-05-0${n}T00:00:00.000Z`;
+// Within the last 7 days of the clock of the harness.
+const day = (n: number) => `2026-05-${25 + n}T00:00:00.000Z`;
+const daysAgo = (n: number) =>
+  new Date(Date.parse(NOW_ISO) - n * 24 * 60 * 60 * 1000).toISOString();
 
 function record(
   id: string,
@@ -158,6 +162,64 @@ describe('reusable workspaces', () => {
         (await h.store.listReusableWorkspaces(owner.userRef, { limit })).length;
       expect(await count()).toBe(10);
       expect(await count(50)).toBe(20);
+      expect(await count(0)).toBe(0);
+      expect(await count(-1)).toBe(0);
+    } finally {
+      await h.db.destroy();
+    }
+  });
+
+  it('leaves out a workspace that cannot be used again', async () => {
+    const h = await createHarness();
+    try {
+      const used = (
+        id: string,
+        digit: string,
+        created: number,
+        updated: number,
+        endReason?: string,
+      ) =>
+        record(id, {
+          workspaceId: ws(digit),
+          createdAt: daysAgo(created),
+          updatedAt: daysAgo(updated),
+          endReason,
+        });
+      const records = [
+        used('active', '1', 29, 6),
+        used('idle', '2', 8, 8),
+        used('first', '3', 31, 31),
+        used('again', '3', 1, 1),
+        ...TERMINAL_WORKSPACE_ERRORS.map((error, i) =>
+          used(error, String(4 + i), 1, 1, error),
+        ),
+      ];
+      for (const entry of records) await h.store.createRecord(entry);
+      const listed = await h.store.listReusableWorkspaces(owner.userRef);
+      expect(listed.map(w => w.workspaceId)).toEqual([ws('1')]);
+    } finally {
+      await h.db.destroy();
+    }
+  });
+
+  it('names the repository of a workflow step', async () => {
+    const h = await createHarness();
+    try {
+      await h.store.createRecord(
+        record('flow', {
+          workspaceId: ws('1'),
+          planJson: JSON.stringify({
+            steps: [
+              {
+                kind: 'workflow',
+                input: { repo: 'acme/api', baseBranch: 'main' },
+              },
+            ],
+          }),
+        }),
+      );
+      const [listed] = await h.store.listReusableWorkspaces(owner.userRef);
+      expect(listed).toMatchObject({ repo: 'acme/api', baseBranch: 'main' });
     } finally {
       await h.db.destroy();
     }

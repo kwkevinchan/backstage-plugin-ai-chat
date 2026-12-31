@@ -35,7 +35,10 @@ import type {
 import {
   ACTIVE_DELEGATION_STATUSES,
   DEFAULT_REUSABLE_WORKSPACES,
+  DEFAULT_WORKSPACE_IDLE_TTL_DAYS,
+  DEFAULT_WORKSPACE_MAX_LIFETIME_DAYS,
   MAX_REUSABLE_WORKSPACES,
+  TERMINAL_WORKSPACE_ERRORS,
   WORKSPACE_ID_RE,
   type ReusableWorkspace,
 } from '../../domain';
@@ -212,7 +215,12 @@ function toRecord(row: RecordRow): DelegationWorkflowRecord {
   };
 }
 
-/** The repository and the branch of the first step of a plan that names one. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The repository and the branch of the first step of a plan that names one. A
+ * `workflow` step names them in its `input`.
+ */
 function repositoryOf(planJson: string): {
   repo?: string;
   baseBranch?: string;
@@ -220,13 +228,14 @@ function repositoryOf(planJson: string): {
   try {
     const steps: unknown = JSON.parse(planJson)?.steps;
     if (!Array.isArray(steps)) return {};
-    const step = steps.find(s => typeof s?.repo === 'string' && s.repo);
-    if (!step) return {};
+    const named = (value: unknown) => typeof value === 'string' && value !== '';
+    const target = steps
+      .map(step => (named(step?.repo) ? step : step?.input))
+      .find(source => named(source?.repo));
+    if (!target) return {};
     return {
-      repo: step.repo,
-      ...(typeof step.baseBranch === 'string' && step.baseBranch
-        ? { baseBranch: step.baseBranch }
-        : {}),
+      repo: target.repo,
+      ...(named(target.baseBranch) ? { baseBranch: target.baseBranch } : {}),
     };
   } catch {
     return {};
@@ -575,19 +584,36 @@ export class KnexDelegationStore implements DelegationStore {
 
   async listReusableWorkspaces(
     ownerRef: string,
-    options: { sessionId?: string; limit?: number } = {},
+    options: {
+      sessionId?: string;
+      limit?: number;
+      now?: Date;
+      idleTtlMs?: number;
+      maxLifetimeMs?: number;
+    } = {},
   ): Promise<ReusableWorkspace[]> {
-    const limit = Math.min(
-      options.limit ?? DEFAULT_REUSABLE_WORKSPACES,
-      MAX_REUSABLE_WORKSPACES,
+    const limit = Math.max(
+      0,
+      Math.min(
+        Math.trunc(options.limit ?? DEFAULT_REUSABLE_WORKSPACES),
+        MAX_REUSABLE_WORKSPACES,
+      ),
     );
+    if (limit === 0) return [];
+    const now = (options.now ?? this.clock.now()).getTime();
+    const idleTtlMs =
+      options.idleTtlMs ?? DEFAULT_WORKSPACE_IDLE_TTL_DAYS * DAY_MS;
+    const maxLifetimeMs =
+      options.maxLifetimeMs ?? DEFAULT_WORKSPACE_MAX_LIFETIME_DAYS * DAY_MS;
     const groups: Array<{
       workspace_id: string;
+      earliest: string;
       latest: string;
       in_session: number | string;
     }> = await this.knex('delegation_records')
       .select(
         'workspace_id',
+        this.knex.raw('min(created_at) as earliest'),
         this.knex.raw('max(updated_at) as latest'),
         this.knex.raw(
           'max(case when session_id = ? then 1 else 0 end) as in_session',
@@ -604,9 +630,14 @@ export class KnexDelegationStore implements DelegationStore {
 
     const found = await Promise.all(
       groups
-        // Before the limit, so that a made up ID takes no place in the list.
-        .filter(group => WORKSPACE_ID_RE.test(group.workspace_id))
-        .slice(0, limit)
+        // Before the limit, so that a made up or an expired workspace takes no
+        // place in the list.
+        .filter(
+          group =>
+            WORKSPACE_ID_RE.test(group.workspace_id) &&
+            now - Date.parse(group.latest) <= idleTtlMs &&
+            now - Date.parse(group.earliest) <= maxLifetimeMs,
+        )
         .map(async group => {
           const row = await this.knex<RecordRow>('delegation_records')
             .where({
@@ -614,8 +645,12 @@ export class KnexDelegationStore implements DelegationStore {
               workspace_id: group.workspace_id,
               updated_at: group.latest,
             })
-            .first('goal', 'plan_json', 'status');
+            .first('goal', 'plan_json', 'status', 'end_reason');
           if (!row) return undefined;
+          const gone = TERMINAL_WORKSPACE_ERRORS.some(error =>
+            row.end_reason?.includes(error),
+          );
+          if (gone) return undefined;
           return {
             workspaceId: group.workspace_id,
             goal: row.goal,
@@ -626,7 +661,7 @@ export class KnexDelegationStore implements DelegationStore {
           };
         }),
     );
-    return found.filter(workspace => workspace !== undefined);
+    return found.filter(workspace => workspace !== undefined).slice(0, limit);
   }
 
   async updateRecordSnapshot(input: {

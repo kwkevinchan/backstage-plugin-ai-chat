@@ -274,10 +274,21 @@ export interface DelegationStore {
    * The workspaces of the delegations of the owner, one entry each, described
    * by the latest delegation that used it. The ones of `sessionId` come first,
    * then the latest change. At most `limit`, 10 by default and 20 at most.
+   *
+   * A workspace is left out when it was idle for longer than `idleTtlMs`
+   * (7 days), is older than `maxLifetimeMs` (30 days), or its latest
+   * delegation ended with an error that says the workspace is gone.
    */
   listReusableWorkspaces(
     ownerRef: string,
-    options?: { sessionId?: string; limit?: number },
+    options?: {
+      sessionId?: string;
+      limit?: number;
+      /** Default: the time of the clock of the store. */
+      now?: Date;
+      idleTtlMs?: number;
+      maxLifetimeMs?: number;
+    },
   ): Promise<ReusableWorkspace[]>;
 
   updateRecordSnapshot(input: {

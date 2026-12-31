@@ -25,6 +25,19 @@ export const DEFAULT_REUSABLE_WORKSPACES = 10;
 /** The most reusable workspaces that are listed at once. */
 export const MAX_REUSABLE_WORKSPACES = 20;
 
+/** How many days an idle workspace of the agent runtime stays usable. */
+export const DEFAULT_WORKSPACE_IDLE_TTL_DAYS = 7;
+
+/** How many days after its creation a workspace of the agent runtime ends. */
+export const DEFAULT_WORKSPACE_MAX_LIFETIME_DAYS = 30;
+
+/** The errors of the agent runtime that say a workspace cannot be used again. */
+export const TERMINAL_WORKSPACE_ERRORS = [
+  'workspace_expired',
+  'workspace_destroyed',
+  'workspace_not_found',
+] as const;
+
 /** A workspace of an earlier delegation of the user. */
 export type ReusableWorkspace = {
   workspaceId: string;
