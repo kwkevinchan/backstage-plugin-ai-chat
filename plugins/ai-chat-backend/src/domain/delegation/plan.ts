@@ -22,7 +22,11 @@ import type {
   ExecutionPlanBrief,
   ExecutionPlanStep,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { DelegationDraftEmptySteps, DelegationEntityDenied } from '../errors';
+import {
+  DelegationDraftEmptySteps,
+  DelegationDraftFormatInvalid,
+  DelegationEntityDenied,
+} from '../errors';
 import type {
   DraftAvailableTool,
   PlanUpperBoundTemplate,
@@ -154,6 +158,13 @@ function clampSteps(
           .filter(Boolean)
       : undefined;
     const verifyCwd = rawStep.verifyCwd?.trim() || undefined;
+    const publishPr = kind === 'agent' && rawStep.publishPr === true;
+    if (publishPr && (role === 'researcher' || !repo || !baseBranch)) {
+      throw new DelegationDraftFormatInvalid(
+        `Step "${title}" sets "publishPr", which needs role "coder", "repo" and "baseBranch"`,
+      );
+    }
+    const prTitle = publishPr ? rawStep.prTitle?.trim() : undefined;
     steps.push({
       id: `step-${steps.length + 1}`,
       title,
@@ -162,13 +173,15 @@ function clampSteps(
       ...(entityRef ? { entityRef } : {}),
       ...(rawStep.requiresApproval === true ? { requiresApproval: true } : {}),
       ...(instructions ? { instructions } : {}),
-      ...(role ? { role } : {}),
+      ...(role || publishPr ? { role: role ?? 'coder' } : {}),
       ...(repo ? { repo } : {}),
       ...(baseBranch ? { baseBranch } : {}),
       ...(verifyCommands && verifyCommands.length > 0
         ? { verifyCommands }
         : {}),
       ...(verifyCwd ? { verifyCwd } : {}),
+      ...(publishPr ? { publishPr } : {}),
+      ...(prTitle ? { prTitle } : {}),
       ...(rawStep.input &&
       typeof rawStep.input === 'object' &&
       !Array.isArray(rawStep.input)
