@@ -23,6 +23,7 @@ import type {
   RunUsage,
   ToolCallRecord,
 } from '@kwkevinchan/ai-chat-harness';
+import type { DelegationOfflineDegradedReason } from '../domain';
 import type {
   Logger,
   MetricAttributes,
@@ -161,6 +162,7 @@ export class RunTelemetry implements RunObserver {
   private readonly notificationsSent: MetricCounter;
   private readonly storageOperations: MetricCounter;
   private readonly sessionsExpired: MetricCounter;
+  private readonly offlineAuthDegradations: MetricCounter;
   private readonly loggedToolLoadingModels = new Set<string>();
   private failed = false;
 
@@ -253,6 +255,19 @@ export class RunTelemetry implements RunObserver {
         'Expired sessions processed by retention, by whether they were kept and result',
       unit: '{session}',
     });
+    this.offlineAuthDegradations = metrics.counter(
+      'ai_chat.delegation.offline_auth_degraded',
+      {
+        description:
+          'Delegation sign-ins whose refresh token was not confirmed as an offline token',
+        unit: '{sign_in}',
+      },
+    );
+  }
+
+  /** A delegation sign-in returned no confirmed offline token. */
+  offlineAuthDegraded(reason: DelegationOfflineDegradedReason): void {
+    this.safely(() => this.offlineAuthDegradations.add(1, { reason }));
   }
 
   /** A place for a run on this backend was taken (1) or given back (-1). */

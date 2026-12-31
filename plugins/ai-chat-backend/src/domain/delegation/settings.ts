@@ -37,4 +37,14 @@ export type DelegationOfflineAuthConfig = {
   ticketTtlSeconds: number;
   timeoutMs: number;
   frontendReturnBaseUrl?: string;
+  /** Also revoke a refresh token that has no readable `typ`. */
+  revokeOpaqueTokens?: boolean;
+  /** Start no delegation without a confirmed offline token. */
+  requireOfflineToken?: boolean;
 };
+
+/** Why the refresh token of a sign-in is not confirmed as an offline token. */
+export type DelegationOfflineDegradedReason =
+  | 'online_refresh_typ'
+  | 'missing_offline_scope'
+  | 'unknown_typ';

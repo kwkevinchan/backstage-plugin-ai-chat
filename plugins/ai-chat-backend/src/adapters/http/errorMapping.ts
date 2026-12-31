@@ -44,6 +44,7 @@ import {
   DelegationIdpTokenRequired,
   DelegationNotFound,
   DelegationOAuthStateInvalid,
+  DelegationOfflineTokenRequired,
   DelegationWorkflowError,
   EmptyMessage,
   ExpiredSessionNotFound,
@@ -191,7 +192,14 @@ const ANSWERS: readonly [(error: Error) => Error, readonly ErrorClass[]][] = [
   [named(413), [AttachmentTooLarge]],
   [named(415), [UnsupportedAttachmentType]],
   [named(429), [TooManyActiveRuns, AsyncTaskPollLimited]],
-  [named(502), [DelegationDraftFormatInvalid, DelegationDraftEmptySteps]],
+  [
+    named(502),
+    [
+      DelegationDraftFormatInvalid,
+      DelegationDraftEmptySteps,
+      DelegationOfflineTokenRequired,
+    ],
+  ],
   [named(503), [BackendBusy]],
   [named(504), [DelegationDraftTimeout]],
 ];

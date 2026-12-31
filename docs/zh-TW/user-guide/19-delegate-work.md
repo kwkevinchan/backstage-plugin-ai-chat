@@ -173,6 +173,7 @@
 - agent 在執行中自己加的 workflow 步驟會等待核准。面板的核准區塊不顯示這個步驟的 `input`。核准前先看標題、實體與完成定義。
 - 兩個 agent 步驟相隔超過 24 小時時，程式代理可能已經清掉工作目錄。後面的步驟找不到前面步驟的檔案。
 - 委派沒有再次登入。簽入一次只發生在確認時的離線授權碼重新導向。再次登入是長任務的 reauth，見 [10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md)。
+- AI Chat 只在 refresh token 是離線權杖（JWT `typ: "Offline"`）時向身分提供者撤銷。`typ: "Refresh"` 的權杖永遠不撤銷，因為撤銷它可能讓使用者的瀏覽器登出。身分提供者發的是 opaque 離線權杖時，設定 `offlineAuth.revokeOpaqueTokens`，並在程式代理設定 `TOKEN_EXCHANGE_REVOKE_OPAQUE`。登入拿不到可確認的離線權杖時，後端記一筆警告、累加 `ai_chat.delegation.offline_auth_degraded`，委派照常啟動。要改成拒絕，設定 `offlineAuth.requireOfflineToken`：聊天畫面會顯示 `DELEGATION_OFFLINE_TOKEN_REQUIRED`，由管理員檢查身分提供者的 `offline_access` scope 與角色。
 - 鏈的上限。`temporal-code-agent` 對每個值都有自己的上限，預設值和下表相同，兩邊以較小的為準。要調高，AI Chat 和程式代理都要改：
 
   | 上限                                               | 預設     | 說明                                                       |
@@ -222,6 +223,8 @@
 | `aiChat.delegation.enabled`                               | `false`                                   | 委派的總開關。還要離線授權與 Temporal 模組才會真的啟動        |
 | `aiChat.delegation.offlineAuth.enabled`                   | `false`                                   | 必須為 true，否則委派保持未啟用                               |
 | `aiChat.delegation.offlineAuth.encryptionKey`             | 無                                        | 32-byte 金鑰，等於程式代理的 `TOKEN_EXCHANGE_KEY`             |
+| `aiChat.delegation.offlineAuth.revokeOpaqueTokens`        | `false`                                   | 沒有可讀 `typ` 的權杖也撤銷                                   |
+| `aiChat.delegation.offlineAuth.requireOfflineToken`       | `false`                                   | 拿不到可確認的離線權杖就拒絕                                  |
 | `aiChat.delegation.grant.secret`                          | 不送 grant                                | 等於程式代理的 `ASYNC_TASK_GRANT_SECRET`。寫了 `grant` 就必填 |
 | `aiChat.delegation.grant.audience`                        | `code-agent-worker`                       | 寫進 grant 的 audience                                        |
 | `aiChat.delegation.grant.action`                          | `temporal:start-workflow`                 | 寫進 grant 的 action                                          |

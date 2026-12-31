@@ -53,6 +53,7 @@ export {
   DelegationIdpTokenRequired,
   DelegationNotFound,
   DelegationOAuthStateInvalid,
+  DelegationOfflineTokenRequired,
   DelegationWorkflowError,
   EmptyMessage,
   ExpiredSessionNotFound,

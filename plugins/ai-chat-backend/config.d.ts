@@ -1755,6 +1755,19 @@ export interface Config {
          * @visibility backend
          */
         frontendReturnBaseUrl?: string;
+        /**
+         * Also revokes a refresh token that has no readable `typ`, such as an
+         * opaque token. A token with `typ` `Refresh` is never revoked.
+         * Defaults to false.
+         * @visibility backend
+         */
+        revokeOpaqueTokens?: boolean;
+        /**
+         * Does not start a delegation when the sign-in returns a token that is
+         * not confirmed as an offline token. Defaults to false.
+         * @visibility backend
+         */
+        requireOfflineToken?: boolean;
       };
     };
     /**

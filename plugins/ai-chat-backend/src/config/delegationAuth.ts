@@ -140,8 +140,15 @@ export function readOfflineAuthConfig(
     assertHttpUrl(rawReturnBase, `${path}.frontendReturnBaseUrl`);
   }
 
+  const revokeOpaqueTokens =
+    block.getOptionalBoolean('revokeOpaqueTokens') ?? false;
+  const requireOfflineToken =
+    block.getOptionalBoolean('requireOfflineToken') ?? false;
+
   return {
     enabled: true,
+    revokeOpaqueTokens,
+    requireOfflineToken,
     authorizationUrl,
     tokenUrl,
     clientId,

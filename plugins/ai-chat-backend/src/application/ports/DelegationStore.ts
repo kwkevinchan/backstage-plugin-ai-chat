@@ -23,6 +23,7 @@ import type {
 import type { DelegationTargetSpec } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type {
   DelegationOfflineAuthConfig,
+  DelegationOfflineDegradedReason,
   DraftWorkflow,
   ReusableWorkspace,
 } from '../../domain';
@@ -53,6 +54,8 @@ export interface DelegationOfflineAuthPort {
     accessToken?: string;
     refreshToken?: string;
     idToken?: string;
+    /** Set when the refresh token is not confirmed as an offline token. */
+    degradedReason?: DelegationOfflineDegradedReason;
   }>;
   revokeRefreshToken(input: {
     offlineAuth: DelegationOfflineAuthConfig;
