@@ -25,7 +25,9 @@ import {
   DelegationDraftTimeout,
 } from '../../domain/errors';
 import {
+  buildDraftModelInput,
   DraftExecutionPlan,
+  parseRawExecutionPlanDraft,
   type DraftExecutionPlanOptions,
 } from './DraftExecutionPlan';
 
@@ -285,5 +287,57 @@ describe('DraftExecutionPlan', () => {
         policyDeniedToolIds: new Set(),
       }),
     ).rejects.toBeInstanceOf(DelegationDraftTimeout);
+  });
+});
+
+describe('workspaces in a draft', () => {
+  const workspaceId = `ws-${'0'.repeat(32)}`;
+  const answer = (value: string) =>
+    JSON.stringify({ goal: 'g', workspaceId: value, steps: [] });
+
+  it.each(['default', 'optional-id', 'ws-123', `ws-${'A'.repeat(32)}`])(
+    'leaves out the made up workspaceId %s',
+    value => {
+      expect(parseRawExecutionPlanDraft(answer(value))).not.toHaveProperty(
+        'workspaceId',
+      );
+    },
+  );
+
+  it('keeps a workspaceId with the format of the runtime', () => {
+    expect(parseRawExecutionPlanDraft(answer(workspaceId)).workspaceId).toBe(
+      workspaceId,
+    );
+  });
+
+  it('gives the model the workspaces of the user, with their text cut short', () => {
+    const payload = (over: Partial<ExecutionPlanDraftInput>) =>
+      JSON.parse(
+        String(buildDraftModelInput({ ...input, ...over }).messages[0].content),
+      );
+    expect(payload({})).not.toHaveProperty('availableWorkspaces');
+    expect(payload({ availableWorkspaces: [] })).not.toHaveProperty(
+      'availableWorkspaces',
+    );
+    const long = 'x'.repeat(500);
+    const [workspace] = payload({
+      availableWorkspaces: [
+        {
+          workspaceId,
+          goal: long,
+          repo: long,
+          baseBranch: 'main',
+          status: 'completed',
+          inCurrentSession: true,
+          updatedAt: '2026-06-01T12:00:00.000Z',
+        },
+      ],
+    }).availableWorkspaces;
+    expect(workspace).toMatchObject({
+      workspaceId,
+      goal: 'x'.repeat(200),
+      repo: 'x'.repeat(200),
+      baseBranch: 'main',
+    });
   });
 });

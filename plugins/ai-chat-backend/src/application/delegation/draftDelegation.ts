@@ -26,6 +26,7 @@ import {
   evaluateAutoApproveEligibility,
   hasDelegationEnded,
   matchesEntityDenyList,
+  MAX_REUSABLE_WORKSPACES,
   type DelegationPlanOrigin,
   type DraftAvailableTool,
   type DraftWorkflow,
@@ -224,6 +225,11 @@ async function draftPlan(
   const { credentials } = input.principal;
   const { targetResolver } = deps;
   const workflows = await readableWorkflows(deps, credentials);
+  // The most there can be, so that any workspace the chat listed is in it.
+  const availableWorkspaces = await deps.store.listReusableWorkspaces(
+    session.ownerRef,
+    { sessionId: session.id, limit: MAX_REUSABLE_WORKSPACES },
+  );
 
   const plan = await deps.drafter.execute({
     input: {
@@ -236,6 +242,7 @@ async function draftPlan(
       ...(session.entityRef ? { sessionEntityRef: session.entityRef } : {}),
       ...(conversation ? { conversation } : {}),
       ...(workflows.length > 0 ? { workflows } : {}),
+      ...(availableWorkspaces.length > 0 ? { availableWorkspaces } : {}),
     },
     model,
     sessionId: session.id,

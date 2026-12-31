@@ -198,8 +198,9 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 
 ## 12. Delegated runs
 
-- Delegation is active only when it is enabled, offline authorization is enabled, a workflow client is registered, and Backstage DCR and CIMD are off. Otherwise its routes answer 404, and the model does not get `propose_delegation`.
+- Delegation is active only when it is enabled, offline authorization is enabled, a workflow client is registered, and Backstage DCR and CIMD are off. Otherwise its routes answer 404, and the model does not get `propose_delegation` or `list_delegation_workspaces`.
 - A plan is drafted in a separate model call. The call gets the latest user message and, only when the model asks for it, earlier messages. It never gets tool output or page content.
+- A drafted plan can only name a workspace of an earlier delegation of the same user.
 - The backend cuts a drafted plan to the administrator's upper bound before anyone sees it.
 - A plan starts without confirmation only when all of these hold: the permission and the Session toggle allow it, it is inside the auto-approve template, it was drafted from one message, its budget is below the thresholds, and no recent circuit breaker trip applies. A plan with a workflow step always needs confirmation.
 - Every start goes through the identity provider. The `state` is used one time, and the user who signed in must be the owner.

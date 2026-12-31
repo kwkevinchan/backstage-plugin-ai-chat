@@ -51,7 +51,7 @@ function mockLogger(): jest.Mocked<Logger> {
 function gateway(proposePlan: jest.Mock, logger?: Logger) {
   return new ProposeDelegationToolGateway({
     inner: { list: async () => [] } as unknown as ToolGateway,
-    delegations: () => ({ proposePlan }),
+    delegations: () => ({ proposePlan, listReusableWorkspaces: jest.fn() }),
     dispatchAuth: {} as never,
     ...(logger ? { logger } : {}),
   });

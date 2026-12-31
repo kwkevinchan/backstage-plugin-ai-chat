@@ -363,7 +363,7 @@ describe('delegationPlan domain rules', () => {
     const plan = sanitizeAndClampPlan(
       {
         goal: 'Inspect service',
-        workspaceId: 'ws-123',
+        workspaceId: `ws-${'a'.repeat(32)}`,
         steps: [
           {
             title: 'Inspect',
@@ -389,9 +389,10 @@ describe('delegationPlan domain rules', () => {
           instructions: 'Inspect dev-api',
           skills: ['triage'],
         },
+        allowedWorkspaceIds: new Set([`ws-${'a'.repeat(32)}`]),
       },
     );
-    expect(plan.workspaceId).toBe('ws-123');
+    expect(plan.workspaceId).toBe(`ws-${'a'.repeat(32)}`);
     expect(plan.brief).toEqual({
       instructions: 'Inspect dev-api',
       skills: ['triage'],

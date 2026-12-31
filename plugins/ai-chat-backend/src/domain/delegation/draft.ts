@@ -19,6 +19,7 @@ import type {
   DelegationBudget,
   DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { ReusableWorkspace } from './workspace';
 
 /**
  * Sanitized tool descriptor passed into plan drafting. The text of remote MCP
@@ -61,6 +62,8 @@ export type ExecutionPlanDraftInput = {
   conversation?: DraftConversation;
   /** Workflows that the administrator listed and the user can read. */
   workflows?: readonly DraftWorkflow[];
+  /** Workspaces of earlier delegations of the user that a plan may reuse. */
+  availableWorkspaces?: readonly ReusableWorkspace[];
 };
 
 /** Recent messages of the user and the assistant, oldest first. */

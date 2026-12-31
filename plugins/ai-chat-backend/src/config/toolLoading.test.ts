@@ -16,7 +16,10 @@
 
 import { mockServices } from '@backstage/backend-test-utils';
 import { LOAD_TOOLS_TOOL_ID } from '@kwkevinchan/ai-chat-harness';
-import { PROPOSE_DELEGATION_TOOL_ID } from '../application/delegation/ProposeDelegationToolGateway';
+import {
+  LIST_DELEGATION_WORKSPACES_TOOL_ID,
+  PROPOSE_DELEGATION_TOOL_ID,
+} from '../application/delegation/ProposeDelegationToolGateway';
 import { readAiChatConfig } from '.';
 import { disabledPromptNotices } from './prompts';
 import {
@@ -208,6 +211,9 @@ describe('toolLoadingConfig', () => {
     expect(withOverride.isAlwaysLoaded('catalog:get')).toBe(false);
     expect(withOverride.isAlwaysLoaded('github:list_issues')).toBe(true);
     expect(withOverride.isAlwaysLoaded(PROPOSE_DELEGATION_TOOL_ID)).toBe(true);
+    expect(
+      withOverride.isAlwaysLoaded(LIST_DELEGATION_WORKSPACES_TOOL_ID),
+    ).toBe(true);
     expect(withOverride.maxLoadedTools).toBe(15);
     expect(withOverride.maxLoadToolsOutputChars).toBe(
       DEFAULT_MAX_LOAD_TOOLS_OUTPUT_CHARS,

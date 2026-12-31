@@ -1048,6 +1048,8 @@ To start external delegation workflows, install `@kwkevinchan/backstage-plugin-a
 
 AI Chat drafts a plan from the latest message of the user. When that message refers to something agreed earlier, the chat model can set `includeConversation` on `propose_delegation`. The draft then also gets the recent messages of the user and the assistant, up to 8,000 characters. This includes the reports of earlier delegations. It does not include tool inputs and outputs, attachments, page content, or messages copied by a fork. A plan that is drafted this way always needs a confirmation.
 
+The drafting model also gets up to 20 workspaces of earlier delegations of the user: the ID, goal, repository, base branch, status, and time, with each text cut at 200 characters. A drafted plan keeps a `workspaceId` only when it is one of them.
+
 For each entity in `aiChat.delegation.workflows`, the drafting model gets the title, the description, and the input schema of the `execute` operation in `spec.contract`. AI Chat reads the entities as the user. It leaves out entities that the user cannot read or that `denyEntities` blocks. The list does not limit which workflows a plan can start. To block a workflow, use `denyEntities`.
 
 Before the confirmation card appears, AI Chat checks the input of each `workflow` step against the input schema of its contract. If the input is not valid, the model can correct it once. Both calls share `draftTimeoutSeconds`. If the input is still not valid, or if information is missing, AI Chat makes no plan and tells the chat model what is wrong.

@@ -21,7 +21,11 @@ import type {
   DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { DelegationTargetSpec } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import type { DelegationOfflineAuthConfig, DraftWorkflow } from '../../domain';
+import type {
+  DelegationOfflineAuthConfig,
+  DraftWorkflow,
+  ReusableWorkspace,
+} from '../../domain';
 
 /** Port for cryptographic primitives, PKCE generation, JWE sealing, and OAuth code exchange. */
 export interface DelegationOfflineAuthPort {
@@ -265,6 +269,16 @@ export interface DelegationStore {
   }): Promise<DelegationWorkflowRecord[]>;
 
   hasActiveRecordForSession(sessionId: string): Promise<boolean>;
+
+  /**
+   * The workspaces of the delegations of the owner, one entry each, described
+   * by the latest delegation that used it. The ones of `sessionId` come first,
+   * then the latest change. At most `limit`, 10 by default and 20 at most.
+   */
+  listReusableWorkspaces(
+    ownerRef: string,
+    options?: { sessionId?: string; limit?: number },
+  ): Promise<ReusableWorkspace[]>;
 
   updateRecordSnapshot(input: {
     id: string;

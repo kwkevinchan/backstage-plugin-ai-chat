@@ -14,7 +14,10 @@
  * limitations under the License.
  */
 
-import { PROPOSE_DELEGATION_TOOL_ID } from '../../application/delegation/ProposeDelegationToolGateway';
+import {
+  LIST_DELEGATION_WORKSPACES_TOOL_ID,
+  PROPOSE_DELEGATION_TOOL_ID,
+} from '../../application/delegation/ProposeDelegationToolGateway';
 import type { Logger } from '../../application/ports';
 import type {
   ToolLoadingOverride,
@@ -115,6 +118,7 @@ export class ToolLoadingMissWarner {
       ...(this.mcpToolIds ?? []),
       ...BUILT_IN_TOOL_IDS,
       PROPOSE_DELEGATION_TOOL_ID,
+      LIST_DELEGATION_WORKSPACES_TOOL_ID,
     ];
 
     for (const { configPath, pattern } of this.alwaysLoadEntries) {
