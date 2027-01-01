@@ -52,6 +52,9 @@ export function stepContextOf(
       : {}),
     agentId: req.agent.id,
     step,
+    ...(req.personalMemory !== undefined && {
+      personalMemory: req.personalMemory,
+    }),
     signal: req.signal,
   };
 }

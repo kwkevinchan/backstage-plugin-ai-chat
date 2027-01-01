@@ -123,4 +123,6 @@ export type AdvanceRunRequest = {
    * for this run (mirrors `aiChat.input.pageSnapshot.enabled`).
    */
   readCurrentPageEnabled?: boolean;
+  /** Passed on to every `StepContext`; see `StepContext.personalMemory`. */
+  personalMemory?: 'deny';
 };

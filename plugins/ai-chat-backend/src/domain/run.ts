@@ -21,6 +21,23 @@ import type {
   RunUsage,
 } from '@kwkevinchan/ai-chat-harness';
 
+/** Seconds a run may wait in `waiting_approval` before expiring, by default. */
+export const DEFAULT_APPROVAL_TIMEOUT_SECONDS = 86400;
+
+/**
+ * What a run that was started through `AiChatConversations` may not do. It is
+ * stored with the run, so a run that waited for an approval, or is retried,
+ * keeps it.
+ */
+export type RunPolicy = {
+  /** Only tools that read, keep the data inside and need no approval. */
+  readOnly?: boolean;
+  /** `deny`: no long tasks and no delegations. */
+  longTasks?: 'allow' | 'deny';
+  /** `deny`: the personal memory of the user is not read or written. */
+  personalMemory?: 'allow' | 'deny';
+};
+
 /**
  * One go of the agent loop in a session: from a message of the user to the
  * answer, over as many steps and approvals as it takes. A session has at most
@@ -35,6 +52,10 @@ export type Run = {
   /** Reasoning effort requested for this run, when set. */
   reasoningEffort?: ReasoningEffort;
   status: RunStatus;
+  /** Set on a run of `AiChatConversations`, also when it restricts nothing. */
+  policy?: RunPolicy;
+  /** ISO 8601; since when the run waits for an approval. */
+  waitingSince?: string;
   /** Who runs the loop now; unset while nobody does (for example while waiting for an approval). */
   leaseOwner?: string;
   /** ISO 8601; the lease is not held after this time. */

@@ -26,6 +26,7 @@ import {
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
 import {
+  aiChatConversationsExtensionPoint,
   aiChatDelegationExtensionPoint,
   aiChatHarnessExtensionPoint,
   aiChatMcpCredentialsExtensionPoint,
@@ -70,6 +71,10 @@ import {
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
 import { dispatchAuth } from './adapters/tokenExchange/context';
+import {
+  BackstageConversations,
+  DeferredAiChatConversations,
+} from './adapters/conversations/BackstageConversations';
 import { DeferredTokenExchangeHandle } from './adapters/tokenExchange/DeferredTokenExchangeHandle';
 import { ToolLoadingMissWarner } from './adapters/tools/ToolLoadingMissWarner';
 import {
@@ -146,6 +151,10 @@ export const aiChatPlugin = createBackendPlugin({
     const runItems = new DeferredRunItemsReader();
     env.registerExtensionPoint(aiChatRunItemsExtensionPoint, {
       getRunItemsReader: () => runItems,
+    });
+    const conversations = new DeferredAiChatConversations();
+    env.registerExtensionPoint(aiChatConversationsExtensionPoint, {
+      getConversations: () => conversations,
     });
     const modelsHandle = new DeferredModelsHandle();
     env.registerExtensionPoint(aiChatModelsExtensionPoint, {
@@ -468,6 +477,7 @@ export const aiChatPlugin = createBackendPlugin({
           notifier,
           expiredRunNotifier,
           cancelSignal,
+          approvalTimeoutSeconds: aiChat.approvalTimeoutSeconds,
           delegation,
           ...(asyncTools && {
             asyncTasks: asyncTaskPollingPorts(
@@ -500,6 +510,14 @@ export const aiChatPlugin = createBackendPlugin({
         // header. Both callbacks check the single-use 256-bit PKCE state. The
         // delegation callback then checks the owner of the new token; the MCP
         // callback checks the user cookie that the start of the flow set.
+        conversations.connect(
+          new BackstageConversations({
+            conversations: host.useCases.conversations,
+            auth,
+            userInfo,
+            guestUserRef,
+          }),
+        );
         httpRouter.addAuthPolicy({
           path: '/delegations/oauth/callback',
           allow: 'unauthenticated',

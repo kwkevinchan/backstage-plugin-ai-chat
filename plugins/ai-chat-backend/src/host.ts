@@ -144,6 +144,8 @@ export type HostPorts = {
     externalRuntime?: 'truncate' | 'llm';
   };
   queueMaxMessages?: number;
+  /** As in the run repository, to tell when a pending approval expires. */
+  approvalTimeoutSeconds?: number;
   insertMaxPerRun?: number;
   images?: ImageSettings;
   references?: ReferenceSettings;

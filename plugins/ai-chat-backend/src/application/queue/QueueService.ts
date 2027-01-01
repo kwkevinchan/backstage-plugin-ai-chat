@@ -28,6 +28,7 @@ import {
   type PageSnapshotSettings,
   type Principal,
   type QueuedMessage,
+  type RunPolicy,
 } from '../../domain';
 import {
   bindAttachments,
@@ -159,6 +160,30 @@ export class QueueService {
     references?: ReferenceInput[];
   }): Promise<QueuedMessage> {
     assertNotDelegated(input.principal);
+    return this.add(input);
+  }
+
+  /**
+   * The message of `AiChatConversations`: a delegated principal may queue it,
+   * and the run it starts keeps `policy`. No route calls this.
+   */
+  async queueBridged(input: {
+    principal: Principal;
+    sessionId: string;
+    text: string;
+    attachmentIds?: string[];
+    policy: RunPolicy;
+    origin: string;
+  }): Promise<QueuedMessage> {
+    return this.add(input);
+  }
+
+  private async add(
+    input: Parameters<QueueService['queue']>[0] & {
+      policy?: RunPolicy;
+      origin?: string;
+    },
+  ): Promise<QueuedMessage> {
     const { sessions, queue, maxMessages } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
@@ -180,6 +205,8 @@ export class QueueService {
         attachmentIds: input.attachmentIds ?? [],
         ...(page && { page }),
         ...(references.length > 0 && { references }),
+        ...(input.policy !== undefined && { policy: input.policy }),
+        ...(input.origin !== undefined && { origin: input.origin }),
       },
       { max: maxMessages },
     );

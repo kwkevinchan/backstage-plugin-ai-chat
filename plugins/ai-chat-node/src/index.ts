@@ -19,6 +19,9 @@
  * in the harness and re-exported here, so a module does not import the
  * harness or the backend plugin.
  *
+ * {@link aiChatConversationsExtensionPoint} gives a module the conversations
+ * of a user.
+ *
  * This version exposes `addAgent`, `addAgentRuntime`, `addContextProvider`,
  * `addHook`, `addModelClient`, `addModelProvider`, `addSkill` and
  * `addSkillProvider`.
@@ -33,6 +36,18 @@ export {
   type AiChatRunItemsExtensionPoint,
   type AiChatRunItemsReader,
 } from './runItems';
+export {
+  aiChatConversationsExtensionPoint,
+  type AiChatAgentSummary,
+  type AiChatCaller,
+  type AiChatConversations,
+  type AiChatConversationsExtensionPoint,
+  type AiChatRunPolicy,
+  type AiChatRunSnapshot,
+  type AiChatSessionSummary,
+  type AiChatSessionTranscript,
+  type AiChatStartResult,
+} from './conversations';
 export {
   aiChatModelsExtensionPoint,
   type AiChatGenerateTextInput,

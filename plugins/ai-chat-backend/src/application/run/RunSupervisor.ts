@@ -423,6 +423,8 @@ export class RunSupervisor {
         leaseOwner: loop.run.fence.leaseOwner,
         sessionId: loop.run.sessionId,
         userRef: principal?.userRef ?? '',
+        // Only the user may approve a call of a run that has a policy.
+        ...(principal?.runPolicy !== undefined && { manualApproval: true }),
       },
       () => this.driveLoop(loop),
     );

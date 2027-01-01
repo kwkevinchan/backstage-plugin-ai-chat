@@ -53,6 +53,8 @@ export type Session = {
   autoApproveDelegation?: boolean;
   /** The language of the app when the owner last sent a message, when known. */
   language?: string;
+  /** Where a session made through `AiChatConversations` came from. */
+  origin?: string;
   /** ISO 8601; set when the session is archived. */
   archivedAt?: string;
   createdAt: string;
@@ -72,6 +74,7 @@ export type NewSession = {
   enabledToolsets?: string[];
   forkedFrom?: { sessionId: string; seq: number };
   forkedCopiedUpToSeq?: number;
+  origin?: string;
 };
 
 /** The fields of a session the owner can change. */

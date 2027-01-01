@@ -63,6 +63,12 @@ export interface SessionRepository {
       after?: SessionListCursor;
       query?: string;
       entityRef?: string;
+      agentId?: string;
+      /**
+       * `updated` lists the most recently updated first, pinned or not, and
+       * takes no `after`. `pinned` (the default) puts the pinned ones first.
+       */
+      order?: 'pinned' | 'updated';
     },
   ): Promise<Session[]>;
 

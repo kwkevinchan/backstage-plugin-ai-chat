@@ -33,6 +33,7 @@ export type SessionRow = {
   auto_approve_tasks: boolean | number;
   auto_approve_delegation?: boolean | number;
   language?: string | null;
+  origin?: string | null;
   archived_at: string | null;
   created_at: string;
   updated_at: string;
@@ -67,6 +68,7 @@ export function toSession(row: SessionRow): Session {
       autoApproveDelegation: true,
     }),
     ...(row.language && { language: row.language }),
+    ...(row.origin && { origin: row.origin }),
     ...(row.archived_at !== null && { archivedAt: row.archived_at }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,

@@ -467,3 +467,30 @@ describe('dual personal memory providers (prefix Core + trailing Recall)', () =>
     );
   });
 });
+
+describe('a run that must leave personal memory alone', () => {
+  it('reads no memory and adds nothing', async () => {
+    const store = new MemoryMemoryStore();
+    await store.upsert('user:default/alice', {
+      content: 'Alice prefers TypeScript',
+      source: 'stated',
+      pinned: true,
+    });
+    const list = jest.spyOn(store, 'list');
+    const readRunItems = jest.fn();
+    const deps = { store, runItemsReader: { readRunItems } };
+    const ctx: StepContext = {
+      ...makeStepCtx('user:default/alice', 'run-1'),
+      personalMemory: 'deny',
+    };
+
+    for (const provider of [
+      createMemoryContextProvider(deps),
+      ...createPersonalMemoryContextProviders(deps),
+    ]) {
+      expect(await provider.provide(ctx)).toBeUndefined();
+    }
+    expect(list).not.toHaveBeenCalled();
+    expect(readRunItems).not.toHaveBeenCalled();
+  });
+});

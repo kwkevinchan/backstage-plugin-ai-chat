@@ -39,6 +39,11 @@ export interface StepContext extends CallContext {
   /** 1-based step number about to run inside the current run. */
   step: number;
   /**
+   * `deny` when the run must not read or write the personal memory of the
+   * user: a context provider of such memory then adds nothing.
+   */
+  personalMemory?: 'deny';
+  /**
    * Aborts when the run stops, and for a context provider also when its time
    * is up. The loop stops waiting for the call then.
    */
@@ -110,6 +115,11 @@ export interface RunSummary {
   readonly endReason?: string;
   /** What the run used. */
   readonly usage: RunUsage;
+  /**
+   * `deny` when the run must not read or write the personal memory of the
+   * user: a hook that learns from runs then leaves this one out.
+   */
+  readonly personalMemory?: 'deny';
 }
 
 /**

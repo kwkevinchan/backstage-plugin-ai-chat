@@ -298,6 +298,7 @@ export function createAiChatMemoryModule(
           // onRunEnd only enqueues the run; extraction runs asynchronously via scheduler.
           harness.addHook('onRunEnd', async summary => {
             if (summary.status !== 'completed') return;
+            if (summary.personalMemory === 'deny') return;
             try {
               await queue.enqueue({
                 runId: summary.runId,

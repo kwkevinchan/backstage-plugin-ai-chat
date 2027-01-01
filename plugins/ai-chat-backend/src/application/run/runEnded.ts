@@ -75,6 +75,9 @@ export function createRunEnded(deps: {
       status,
       ...(run.endReason !== undefined && { endReason: run.endReason }),
       usage: { ...run.usage },
+      ...(run.policy?.personalMemory === 'deny' && {
+        personalMemory: 'deny' as const,
+      }),
     });
     if (hooks.length === 0) return;
     const summary: RunSummary = {
@@ -85,6 +88,9 @@ export function createRunEnded(deps: {
       status,
       ...(run.endReason !== undefined && { endReason: run.endReason }),
       usage: { ...run.usage },
+      ...(run.policy?.personalMemory === 'deny' && {
+        personalMemory: 'deny' as const,
+      }),
     };
     const chain = (async () => {
       // The caller goes on first, also when a hook does its work before it

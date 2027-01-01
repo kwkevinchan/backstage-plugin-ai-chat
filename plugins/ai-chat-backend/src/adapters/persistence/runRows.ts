@@ -22,7 +22,13 @@ import type {
 } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
 import { isPostgres } from './postgres';
-import { TooManyActiveRuns, type LeasedRun, type Run } from '../../domain';
+import {
+  DEFAULT_APPROVAL_TIMEOUT_SECONDS,
+  TooManyActiveRuns,
+  type LeasedRun,
+  type Run,
+  type RunPolicy,
+} from '../../domain';
 
 /*
  * The steps that more than one repository takes inside a transaction are in
@@ -59,6 +65,7 @@ export type RunRow = {
   cached_input_tokens: number | null;
   cache_write_tokens: number | null;
   cancel_requested: boolean | number;
+  policy?: string | null;
   end_reason: string | null;
   started_at: string;
   ended_at: string | null;
@@ -71,6 +78,7 @@ export function newRunRow(
   opts?: {
     modelId?: string;
     reasoningEffort?: ReasoningEffort;
+    policy?: RunPolicy;
   },
 ): RunRow {
   const now = deps.clock.now();
@@ -95,6 +103,7 @@ export function newRunRow(
     cached_input_tokens: null,
     cache_write_tokens: null,
     cancel_requested: false,
+    ...(opts?.policy !== undefined && { policy: JSON.stringify(opts.policy) }),
     end_reason: null,
     started_at: now.toISOString(),
     ended_at: null,
@@ -104,8 +113,7 @@ export function newRunRow(
 /** Runs one user may have going on at the same time, by default (P-05). */
 export const DEFAULT_RUNS_PER_USER = 3;
 
-/** Seconds a run may wait in `waiting_approval` before expiring, by default. */
-export const DEFAULT_APPROVAL_TIMEOUT_SECONDS = 86400;
+export { DEFAULT_APPROVAL_TIMEOUT_SECONDS };
 
 /**
  * Inserts the row of a new run, in the transaction of the caller, once the
@@ -161,6 +169,8 @@ export function toRun(row: RunRow): Run {
       reasoningEffort: row.reasoning_effort,
     }),
     status: row.status,
+    ...(row.policy && { policy: JSON.parse(row.policy) as RunPolicy }),
+    ...(row.waiting_since && { waitingSince: row.waiting_since }),
     ...(row.lease_owner !== null && { leaseOwner: row.lease_owner }),
     ...(row.lease_expires_at !== null && {
       leaseExpiresAt: row.lease_expires_at,

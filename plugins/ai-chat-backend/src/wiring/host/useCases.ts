@@ -57,9 +57,11 @@ import {
   type ReferenceSettings,
   type RunSettings,
   type RunTelemetry,
+  Conversations,
 } from '../../application';
 import type { ActivityNotifier } from '../../application/run/notifyActivity';
 import {
+  DEFAULT_APPROVAL_TIMEOUT_SECONDS,
   DEFAULT_INSERT_MAX_PER_RUN,
   DEFAULT_LIVE_SHARE_LIMITS,
   DEFAULT_QUEUE_MAX_MESSAGES,
@@ -84,12 +86,24 @@ type UseCaseDeps = {
 
 /** The use cases that the routes, the schedules and the actions call. */
 export function createUseCases(deps: UseCaseDeps) {
+  const sessions = sessionUseCases(deps);
+  const runs = runUseCases(deps);
+  const { queueBridged, ...queue } = queueUseCases(deps);
+  const attachments = attachmentUseCases(deps);
   return {
-    ...sessionUseCases(deps),
-    ...runUseCases(deps),
-    ...queueUseCases(deps),
+    conversations: new Conversations({
+      ...conversationDeps(deps),
+      createSession: sessions.createSession,
+      sendMessage: runs.sendMessage,
+      queueMessage: { queueBridged },
+      cancelRun: runs.cancelRun,
+      uploadAttachment: attachments.uploadAttachment,
+    }),
+    ...sessions,
+    ...runs,
+    ...queue,
     ...shareUseCases(deps),
-    ...attachmentUseCases(deps),
+    ...attachments,
     ...expiredSessionUseCases(deps),
     ...asyncTaskUseCases(deps),
     ...backgroundTaskUseCases(deps),
@@ -181,6 +195,25 @@ function sessionUseCases(deps: UseCaseDeps) {
       modelInputs: ports.modelInputs,
       ...(ports.prompts !== undefined && { prompts: ports.prompts }),
     }),
+  };
+}
+
+function conversationDeps(deps: UseCaseDeps) {
+  const { ports, models, images } = deps;
+  return {
+    sessions: ports.sessions,
+    access: ports.access,
+    runs: ports.runs,
+    items: ports.items,
+    queue: ports.queue,
+    agents: ports.agents,
+    models,
+    images,
+    runtimes: ports.agentRuntimes,
+    approvalTimeoutSeconds:
+      ports.approvalTimeoutSeconds ?? DEFAULT_APPROVAL_TIMEOUT_SECONDS,
+    clock: ports.clock,
+    logger: ports.logger,
   };
 }
 
@@ -285,6 +318,7 @@ function queueUseCases(deps: UseCaseDeps) {
     reorderQueue: { execute: service.reorder.bind(service) },
     listQueue: { execute: service.list.bind(service) },
     resumeQueue: { execute: service.resume.bind(service) },
+    queueBridged: service.queueBridged.bind(service),
   };
 }
 

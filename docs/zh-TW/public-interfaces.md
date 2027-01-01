@@ -27,7 +27,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 139    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 172    |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 93     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 103    |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 9      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 31     |
@@ -469,6 +469,16 @@ const path = chatPaths.session('s1');
 | `aiChatRunItemsExtensionPoint`       | const     | 唯讀的擴充點：讀一個 Run 的 Session Item                                                       |
 | `AiChatRunItemsReader`               | interface | `readRunItems({ runId, userRef })`：該 Run 的 Item，沒有就回 `undefined`                       |
 | `AiChatRunItems`                     | interface | `readRunItems` 回傳的 session id、run id 和 Item                                               |
+| `aiChatConversationsExtensionPoint`  | const     | 延遲繫結擴充點：列出、讀取、續聊使用者自己的對話                                               |
+| `AiChatConversationsExtensionPoint`  | interface | `getConversations()`：回傳延遲繫結的 `AiChatConversations`，`ai-chat-backend` 啟動後可用       |
+| `AiChatConversations`                | interface | `listSessions`、`getSession`、`getAgent`、`start`、`get`、`follow`、`followQueued`、`cancel`   |
+| `AiChatCaller`                       | interface | 使用者已驗證的 Backstage 憑證                                                                  |
+| `AiChatRunPolicy`                    | interface | Run 不能做的事：`readOnly`、`longTasks`、`personalMemory`                                      |
+| `AiChatRunSnapshot`                  | interface | Run 目前的狀態，不含 reasoning、工具輸入與工具輸出                                             |
+| `AiChatStartResult`                  | type      | `started` 附快照，或排在進行中的 Run 後面（`queued`）                                          |
+| `AiChatSessionSummary`               | interface | 呼叫者的一個 Session                                                                           |
+| `AiChatSessionTranscript`            | interface | Session 的訊息，一次一頁                                                                       |
+| `AiChatAgentSummary`                 | interface | 一個 Agent（設定檔或模組註冊的）                                                               |
 | `aiChatModelsExtensionPoint`         | const     | 延遲繫結擴充點，讓後端模組於執行期存取 `ai-chat-backend` 納管的 LLM 與 embedding               |
 | `AiChatModelsExtensionPoint`         | interface | `getModelsHandle()`：取得在 `ai-chat-backend` 啟動後自動連線的延遲 `AiChatModelsHandle`        |
 | `AiChatModelsHandle`                 | interface | 執行期呼叫介面：`generateText(...)` 與 `getEmbeddingClient(embeddingId?)`                      |
@@ -517,6 +527,8 @@ const path = chatPaths.session('s1');
 | `isBlockedIpAddress`                 | function  | IP 位址是否屬於 loopback、私有、link-local 或保留的範圍                                        |
 | `urlForLog`                          | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段                                                    |
 | `sanitizeErrorForLog`                | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                                                         |
+
+`AiChatConversations.start` 啟動的 Run 一律視為委派（不論用什麼憑證）：它不能核准任何呼叫，需要核准的呼叫會等使用者在聊天頁面決定，使用者開了長任務自動核准的 Session 也一樣。只能碰呼叫者自己的 Session；別人分享的 Session 和不存在的 Session 看起來一樣。Session 有進行中的 Run 時，訊息會排進佇列（`onBusy: 'reject'` 則拒絕），排隊的 Run 保留它的政策。`personalMemory: 'deny'` 時，context provider 看得到 `StepContext.personalMemory`，`onRunEnd` hook 看得到 `RunSummary.personalMemory`，記憶模組會略過這個 Run。執行政策由 AI Chat 自己的迴圈執行，外部 agent runtime 不受它限制。
 
 下列 25 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`Item`、`ModelChunk`、`ModelClient`、`ModelFailureReason`、`ModelFinishReason`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`SkillProvider`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
 

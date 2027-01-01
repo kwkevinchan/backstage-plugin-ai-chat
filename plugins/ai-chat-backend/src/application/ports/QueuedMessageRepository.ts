@@ -20,7 +20,7 @@ import type {
   PageContext,
   ReasoningEffort,
 } from '@kwkevinchan/ai-chat-harness';
-import type { LeasedRun, QueuedMessage } from '../../domain';
+import type { LeasedRun, QueuedMessage, RunPolicy } from '../../domain';
 
 /**
  * Where the queued messages are kept (IN-13, IN-14). Every change of the queue
@@ -44,6 +44,8 @@ export interface QueuedMessageRepository {
       attachmentIds?: string[];
       page?: PageContext;
       references?: MessageReference[];
+      policy?: RunPolicy;
+      origin?: string;
     },
     opts: { max: number },
   ): Promise<QueuedMessage>;
@@ -87,6 +89,12 @@ export interface QueuedMessageRepository {
     sessionId: string,
     opts?: { modelId?: string; reasoningEffort?: ReasoningEffort },
   ): Promise<{ run: LeasedRun; message: QueuedMessage } | undefined>;
+
+  /**
+   * The run that took the queued message `id` out of the queue, started with
+   * it or had it inserted. `undefined` while it waits, or when it was removed.
+   */
+  runOfSent(sessionId: string, id: string): Promise<string | undefined>;
 
   /**
    * One transaction: verifies `runId` belongs to the session, is `running`,

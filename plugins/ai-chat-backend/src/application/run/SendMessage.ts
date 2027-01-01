@@ -27,6 +27,7 @@ import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   type PageSnapshotSettings,
   type Principal,
+  type RunPolicy,
   type Session,
 } from '../../domain';
 import {
@@ -129,6 +130,26 @@ export class SendMessage {
     language?: string;
   }): Promise<RunHandle> {
     assertNotDelegated(input.principal);
+    return this.send(input);
+  }
+
+  /**
+   * The message of `AiChatConversations`: a delegated principal may send it,
+   * and the run it starts keeps `policy`. No route calls this.
+   */
+  async executeBridged(input: {
+    principal: Principal;
+    sessionId: string;
+    text: string;
+    attachmentIds?: string[];
+    policy: RunPolicy;
+  }): Promise<RunHandle> {
+    return this.send(input);
+  }
+
+  private async send(
+    input: Parameters<SendMessage['execute']>[0] & { policy?: RunPolicy },
+  ): Promise<RunHandle> {
     const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
@@ -143,7 +164,7 @@ export class SendMessage {
 
   private async start(
     session: Session,
-    input: Parameters<SendMessage['execute']>[0],
+    input: Parameters<SendMessage['execute']>[0] & { policy?: RunPolicy },
     slot: RunSlot,
   ): Promise<RunHandle> {
     const { runs, items, agents, models, clock, settings } = this.deps;
@@ -171,7 +192,12 @@ export class SendMessage {
       page: input.page,
     });
 
-    const run = await runs.start(session.id, runModel);
+    const run = await runs.start(
+      session.id,
+      input.policy === undefined
+        ? runModel
+        : { ...runModel, policy: input.policy },
+    );
     return launchRun(this.deps, run, slot, async recordStart => {
       await recordStart({
         eventId: 'run-start',
