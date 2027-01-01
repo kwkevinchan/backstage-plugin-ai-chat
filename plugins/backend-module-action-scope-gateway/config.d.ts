@@ -76,7 +76,9 @@ export interface Config {
     actionScopes?: Record<string, string | string[]>;
     /**
      * Full Backstage action ids blocked on MCP `tools/call` requests regardless
-     * of caller token scopes. Defaults to `['ai-chat:deliver-delegation-result']`.
+     * of caller token scopes. Defaults to `ai-chat:deliver-delegation-result`
+     * and the actions that change personal memory (`ai-chat:memory.save`,
+     * `ai-chat:memory.update`, `ai-chat:memory.delete`).
      */
     mcpDeniedActions?: string | string[];
   };

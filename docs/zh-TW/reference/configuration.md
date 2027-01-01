@@ -1095,22 +1095,27 @@ actionScopeGateway:
     'ai-chat:deliver-delegation-result': backstage-actions:deliver
   mcpDeniedActions:
     - 'ai-chat:deliver-delegation-result'
+    - 'ai-chat:memory.save'
+    - 'ai-chat:memory.update'
+    - 'ai-chat:memory.delete'
 ```
 
-| 設定鍵                                     | 型別               | 預設值                                  | 說明                                                                                          |
-| ------------------------------------------ | ------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `actionScopeGateway`                       | object             | —                                       | Action scope 閘道。                                                                           |
-| `actionScopeGateway.enabled`               | boolean            | `true`                                  | 工廠有安裝時，預設開啟 scope 檢查。                                                           |
-| `actionScopeGateway.enforceDelegatedScope` | boolean            | `false`                                 | 為 true 時，`delegated: true` 且沒有已設定 scope 的 token 回 403。為 false 時寫警告並放行。   |
-| `actionScopeGateway.mcpPathPrefix`         | string             | `/api/mcp-actions`                      | `@backstage/plugin-mcp-actions-backend` 的掛載前綴。結尾的 `/` 會去掉。                       |
-| `actionScopeGateway.actionCacheTtlMs`      | number             | `30000`                                 | 從 action 屬性端點讀到的中繼資料快取毫秒數。必須是大於或等於 0 的數。                         |
-| `actionScopeGateway.scopes`                | object             | —                                       | 依 action 屬性分類對應需要的 OAuth scope。                                                    |
-| `actionScopeGateway.scopes.read`           | string 或 string[] | `backstage-actions:read`                | 允許 `readOnly: true` 的 action。                                                             |
-| `actionScopeGateway.scopes.write`          | string 或 string[] | `backstage-actions:write`               | 允許非 readOnly 且 `destructive: false` 的 action。                                           |
-| `actionScopeGateway.scopes.destructive`    | string 或 string[] | `backstage-actions:destructive`         | 允許 `destructive: true`，或沒有宣告 `destructive` 的 action。                                |
-| `actionScopeGateway.actionScopes`          | object             | `{}`                                    | 依完整 action id 覆寫 scope。有對到的 action 不再用上面的分類對照。                           |
-| `actionScopeGateway.actionScopes.*`        | string 或 string[] | —                                       | 某個 action id 需要的 scope。                                                                 |
-| `actionScopeGateway.mcpDeniedActions`      | string 或 string[] | `['ai-chat:deliver-delegation-result']` | MCP `tools/call` 一律拒絕的 action id。鍵不存在時用這個預設。鍵有寫時，連空清單也照設定使用。 |
+| 設定鍵                                     | 型別               | 預設值                                                                                                           | 說明                                                                                          |
+| ------------------------------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `actionScopeGateway`                       | object             | —                                                                                                                | Action scope 閘道。                                                                           |
+| `actionScopeGateway.enabled`               | boolean            | `true`                                                                                                           | 工廠有安裝時，預設開啟 scope 檢查。                                                           |
+| `actionScopeGateway.enforceDelegatedScope` | boolean            | `false`                                                                                                          | 為 true 時，`delegated: true` 且沒有已設定 scope 的 token 回 403。為 false 時寫警告並放行。   |
+| `actionScopeGateway.mcpPathPrefix`         | string             | `/api/mcp-actions`                                                                                               | `@backstage/plugin-mcp-actions-backend` 的掛載前綴。結尾的 `/` 會去掉。                       |
+| `actionScopeGateway.actionCacheTtlMs`      | number             | `30000`                                                                                                          | 從 action 屬性端點讀到的中繼資料快取毫秒數。必須是大於或等於 0 的數。                         |
+| `actionScopeGateway.scopes`                | object             | —                                                                                                                | 依 action 屬性分類對應需要的 OAuth scope。                                                    |
+| `actionScopeGateway.scopes.read`           | string 或 string[] | `backstage-actions:read`                                                                                         | 允許 `readOnly: true` 的 action。                                                             |
+| `actionScopeGateway.scopes.write`          | string 或 string[] | `backstage-actions:write`                                                                                        | 允許非 readOnly 且 `destructive: false` 的 action。                                           |
+| `actionScopeGateway.scopes.destructive`    | string 或 string[] | `backstage-actions:destructive`                                                                                  | 允許 `destructive: true`，或沒有宣告 `destructive` 的 action。                                |
+| `actionScopeGateway.actionScopes`          | object             | `{}`                                                                                                             | 依完整 action id 覆寫 scope。有對到的 action 不再用上面的分類對照。                           |
+| `actionScopeGateway.actionScopes.*`        | string 或 string[] | —                                                                                                                | 某個 action id 需要的 scope。                                                                 |
+| `actionScopeGateway.mcpDeniedActions`      | string 或 string[] | `['ai-chat:deliver-delegation-result', 'ai-chat:memory.save', 'ai-chat:memory.update', 'ai-chat:memory.delete']` | MCP `tools/call` 一律拒絕的 action id。鍵不存在時用這個預設。鍵有寫時，連空清單也照設定使用。 |
+
+預設情況下，外部 MCP 用戶端可以讀取個人記憶（`ai-chat:memory.list`），但不能新增、修改或刪除。AI Chat 站內的 agent 不經過 MCP，不受影響。`/api/ai-chat/memories` 底下的 HTTP 路由也拒絕 delegated 憑證的變更。
 
 沒有任何已設定的 scope、也沒有 `delegated: true` 的使用者 token（例如互動式登入）會直接通過。`openid` 之類的其他 scope 不算。閘道只檢查 `vnd.backstage.user` token。
 

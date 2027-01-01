@@ -950,4 +950,105 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
   });
+
+  it('blocks the memory write actions on MCP by default and keeps memory.list', async () => {
+    const makeJwt = (payload: Record<string, unknown>) =>
+      `${[{ alg: 'none', typ: 'vnd.backstage.user' }, payload]
+        .map(part => Buffer.from(JSON.stringify(part)).toString('base64url'))
+        .join('.')}.sig`;
+    const passThrough = makeJwt({ sub: 'user:default/alice' });
+    const scopedUser = makeJwt({
+      sub: 'user:default/alice',
+      delegated: true,
+      scope: 'backstage-actions:read backstage-actions:write',
+    });
+    const writes = ['memory.save', 'memory.update', 'memory.delete'];
+
+    const start = async (
+      data: ConstructorParameters<typeof ConfigReader>[0],
+    ) => {
+      const attributesOf = (actionId: string) => ({
+        status: 'found' as const,
+        actionId,
+        attributes: {
+          readOnly: actionId === 'ai-chat:memory.list',
+          destructive: false,
+        },
+      });
+      const app = express();
+      app.use(
+        createActionScopeGatewayMiddleware({
+          config: readActionScopeGatewayConfig(new ConfigReader(data)),
+          logger: mockServices.logger.mock(),
+          actionAttributesResolver: {
+            async resolveInvokeAction({ actionId }) {
+              return attributesOf(actionId);
+            },
+            async resolveMcpTool({ toolName }) {
+              return attributesOf(toolName.replace('.', ':'));
+            },
+          },
+        }),
+      );
+      app.post('*', (_req, res) => res.status(200).json({ ok: true }));
+      const server = await new Promise<import('node:http').Server>(resolve => {
+        const s = app.listen(0, '127.0.0.1', () => resolve(s));
+      });
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      const post = async (path: string, token: string, body: object) =>
+        (
+          await fetch(`http://127.0.0.1:${port}${path}`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+          })
+        ).status;
+      return {
+        mcp: (action: string, token: string) =>
+          post('/api/mcp-actions/v1', token, {
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: `ai-chat.${action}`, arguments: {} },
+          }),
+        invoke: (action: string, token: string) =>
+          post(
+            `/api/ai-chat/.backstage/actions/v1/actions/${encodeURIComponent(
+              `ai-chat:${action}`,
+            )}/invoke`,
+            token,
+            {},
+          ),
+        close: () =>
+          new Promise<void>(resolve => server.close(() => resolve())),
+      };
+    };
+
+    const byDefault = await start({});
+    try {
+      for (const token of [passThrough, scopedUser]) {
+        for (const action of writes) {
+          expect(await byDefault.mcp(action, token)).toBe(403);
+          expect(await byDefault.invoke(action, token)).toBe(200);
+        }
+        expect(await byDefault.mcp('memory.list', token)).toBe(200);
+      }
+    } finally {
+      await byDefault.close();
+    }
+
+    const overridden = await start({
+      actionScopeGateway: { mcpDeniedActions: [] },
+    });
+    try {
+      expect(await overridden.mcp('memory.save', passThrough)).toBe(200);
+      expect(await overridden.mcp('memory.save', scopedUser)).toBe(200);
+    } finally {
+      await overridden.close();
+    }
+  });
 });

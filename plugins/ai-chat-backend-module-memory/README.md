@@ -64,6 +64,8 @@ aiChat:
 
 All routes require authenticated `user` credentials (service tokens and unauthenticated callers are rejected) and strictly scope reads and writes to the signed-in user:
 
+A delegated credential reads only: every other route returns `403` `DelegatedApprovalForbidden`. With `auth.omitIdentityTokenOwnershipClaim: false`, this includes the tokens that Backstage DCR or CIMD issues.
+
 - `GET /api/ai-chat/memories`: lists the caller's personal memories along with usage metadata (`{ memories, limit, longTermCount, longTermInjectedCount, organizeEnabled }`).
 - `POST /api/ai-chat/memories`: creates a `stated` personal memory (`{ content, kind? }`, `content` 1–500 chars) and returns `201` with `{ memory }` (`409` if `maxMemoriesPerUser` is full of long-term memories).
 - `PATCH /api/ai-chat/memories/:id`: updates `content` and/or `kind` (`long_term` clears `expiresAt`) and returns `200` with `{ memory }` (`404` when not found or owned by another user).
@@ -74,6 +76,8 @@ All routes require authenticated `user` credentials (service tokens and unauthen
 ## Backstage Actions (`memory.*`)
 
 Registered via `actionsRegistryServiceRef` so AI Chat and MCP clients can manage personal memories under Backstage's approval flow. All four actions derive `userRef` strictly from `credentials` (never from tool input) and reject non-user principals:
+
+With the [action scope gateway](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/plugins/backend-module-action-scope-gateway/README.md), external MCP clients can call only `memory.list` by default.
 
 - `memory.list` (`readOnly: true`): lists the signed-in user's memories with optional `kind`, `query`, and `limit` filters.
 - `memory.save` (`readOnly: false`, `destructive: false`): creates a `stated` memory (`content`, optional `kind`) after explicit user approval.

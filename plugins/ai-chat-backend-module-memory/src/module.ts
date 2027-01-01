@@ -345,6 +345,10 @@ export function createAiChatMemoryModule(
               maxMemoriesPerUser,
               coreMaxChars,
               logger,
+              requireOwnershipClaim:
+                config.getOptionalBoolean(
+                  'auth.omitIdentityTokenOwnershipClaim',
+                ) === false,
             }),
           );
           httpRouter.use(mount);
