@@ -284,4 +284,5 @@ Content-Security-Policy: img-src 'self' data:
 - 正式環境不設 `allowHttp: true` 和 `allowPrivateNetwork: true`。
 - 用 `aiChat.toolOutput` 遮蔽會帶出密碼的欄位。
 - 不把有寫入工具的工具集的 `ai-chat.toolset.use` 給不可信的使用者。
+- Backstage 有開 DCR 或 CIMD 時（例如給 MCP Actions 用），即使沒有啟用委派，也要設 `auth.omitIdentityTokenOwnershipClaim: false`。否則它簽出的 token 會被當成互動網頁登入，能呼叫 AI Chat 的寫入與核准 API；後端啟動時會記一條警告。代價是群組多的使用者，登入 token 會變大。
 - 監看稽核事件 `tool-call-approve`、`tool-call-invoke`、`session-share` 和 `mcp-tool-change`。

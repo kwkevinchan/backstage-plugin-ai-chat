@@ -85,6 +85,7 @@ import {
   NoopRunCancelSignal,
 } from './application/ports';
 import { readAiChatConfig } from './config';
+import { warnOfUnmarkedDcrTokens } from './config/delegation';
 import { readMcpConfig } from './config/mcp';
 import { urlForLog } from './config/safeUrl';
 import type { Principal } from './domain';
@@ -223,6 +224,7 @@ export const aiChatPlugin = createBackendPlugin({
         });
 
         const aiChat = readAiChatConfig(config);
+        warnOfUnmarkedDcrTokens(config, logger);
         tokenExchangeHandle.setDefaults(aiChat.tokenExchange);
         const mcp = readMcpConfig(config);
         const skills = await wireSkills({

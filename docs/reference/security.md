@@ -288,4 +288,5 @@ The tests below run `fast-check` with fixed seeds to verify security and concurr
 - Do not set `allowHttp: true` or `allowPrivateNetwork: true` in production.
 - Use `aiChat.toolOutput` to redact fields that may carry passwords.
 - Do not grant `ai-chat.toolset.use` for write-capable toolsets to untrusted users.
+- When Backstage DCR or CIMD is on (for example for MCP Actions), set `auth.omitIdentityTokenOwnershipClaim: false`, even without delegation. Otherwise the tokens it issues pass as an interactive sign-in and can call the write and approval APIs of AI Chat; the backend logs a warning at startup. The trade-off is a larger sign-in token for users in many groups.
 - Monitor audit events `tool-call-approve`, `tool-call-invoke`, `session-share`, and `mcp-tool-change`.
