@@ -690,7 +690,7 @@
 
 委派路由起草執行計畫、開始 OAuth 2.0 Authorization Code + PKCE、拒絕草稿，以及對已經啟動的委派工作流送出核准、補充訊息和停止。這些路由都不帶 `Retry-After`。
 
-委派停用時，這些路由回 404 `DelegationDisabled`。`aiChat.delegation.enabled` 不是 true 時，委派是停用的。設成 true 仍會停用的情況有三種：沒有註冊 `DelegationWorkflowClient`、Backstage 開啟了 DCR／CIMD OIDC 端點，或 `aiChat.delegation.offlineAuth.enabled` 不是 true。這三種情況後端只寫一則警告。被分享的人不在上面 6 條路由裡，這些路由對被分享的人回 404。
+委派停用時，這些路由回 404 `DelegationDisabled`。`aiChat.delegation.enabled` 不是 true 時，委派是停用的。設成 true 仍會停用的情況有三種：沒有註冊 `DelegationWorkflowClient`、Backstage 開啟了 DCR／CIMD OIDC 端點而 `auth.omitIdentityTokenOwnershipClaim` 不是 `false`（設成 `false` 兩者就能並用，代價是群組多的使用者登入權杖會變大），或 `aiChat.delegation.offlineAuth.enabled` 不是 true。這三種情況後端只寫一則警告。被分享的人不在上面 6 條路由裡，這些路由對被分享的人回 404。
 
 帶有 `delegated: true` 的憑證不能起草、授權、確認、拒絕、核准步驟、補訊息或停止。那些路由回 403 `DelegatedApprovalForbidden`。列出草稿和列出委派不先做這項檢查。
 

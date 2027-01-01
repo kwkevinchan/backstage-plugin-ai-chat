@@ -198,7 +198,7 @@
 
 ## 12. 委派執行
 
-- 委派只有在這些都成立時啟用：委派開啟、離線授權開啟、有註冊 workflow client，而且 Backstage 的 DCR 和 CIMD 都關閉。否則相關路由回 404，模型也拿不到 `propose_delegation` 和 `list_delegation_workspaces`。
+- 委派只有在這些都成立時啟用：委派開啟、離線授權開啟、有註冊 workflow client，而且 Backstage 的 DCR 和 CIMD 都關閉。`auth.omitIdentityTokenOwnershipClaim` 為 `false` 時可以開啟 DCR 或 CIMD：它們的權杖沒有 `ent`，視為委派權杖。這時登入權杖會隨使用者的群組變大。否則相關路由回 404，模型也拿不到 `propose_delegation` 和 `list_delegation_workspaces`。
 - 計畫在另一次模型呼叫裡起草。這次呼叫拿到使用者最新的一則訊息，只有模型要求時才拿更早的訊息。它從不拿工具輸出或頁面內容。
 - 起草的計畫只能指定同一位使用者先前委派留下的工作區。
 - 起草的計畫在任何人看到之前，後端先裁到管理者設的上限內。

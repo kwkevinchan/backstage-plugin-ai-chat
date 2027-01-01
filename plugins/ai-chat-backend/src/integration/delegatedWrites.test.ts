@@ -15,11 +15,12 @@
  */
 
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
-import { mockServices } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { say } from '@kwkevinchan/ai-chat-harness/testing';
 import express from 'express';
 import request from 'supertest';
 import { createRouter } from '../adapters/http';
+import { principalFromRequest } from '../adapters/backstage/principalFromRequest';
 import {
   httpRoutes,
   JANE,
@@ -82,6 +83,65 @@ describe('the routes for a delegated credential', () => {
     expect(world.actions.count('demo:write')).toBe(0);
 
     await request(app).get(`/sessions/${id}`).expect(200);
+  });
+
+  it('refuses a token without ent, as DCR/CIMD issues it, when ent is required', async () => {
+    const b = backend([[write()], [say('Done.')]]);
+    const id = await newSession(b);
+    const { callIds } = await waiting(b, id);
+    const httpAuth = mockServices.httpAuth.mock({
+      credentials: jest
+        .fn()
+        .mockResolvedValue(mockCredentials.user('user:default/jane')),
+    });
+    const userInfo = mockServices.userInfo();
+    const auth = mockServices.auth();
+    const app = express()
+      .use(
+        createRouter({
+          principal: req =>
+            principalFromRequest(
+              req,
+              { httpAuth, userInfo, auth },
+              { requireOwnershipClaim: true },
+            ),
+          useCases: b.useCases,
+          inputConfig: testInputConfig,
+          logger: b.logger,
+        }),
+      )
+      .use(
+        MiddlewareFactory.create({
+          config: mockServices.rootConfig(),
+          logger: mockServices.rootLogger(),
+        }).error(),
+      );
+    const bearer = (claims: object) =>
+      `Bearer ${[{ typ: 'vnd.backstage.user', alg: 'ES256' }, claims]
+        .map(part => Buffer.from(JSON.stringify(part)).toString('base64url'))
+        .join('.')}.sig`;
+    const sub = 'user:default/jane';
+    const decide = (authorization: string) =>
+      request(app)
+        .post(`/sessions/${id}/tool-calls/${callIds[0]}/decision`)
+        .set('Authorization', authorization)
+        .send({ approved: true });
+
+    for (const res of [
+      await decide(bearer({ sub })),
+      await request(app)
+        .post('/sessions')
+        .set('Authorization', bearer({ sub })),
+    ]) {
+      expect([res.status, res.body.error?.name]).toEqual([
+        403,
+        'DelegatedApprovalForbidden',
+      ]);
+    }
+    expect(world.actions.count('demo:write')).toBe(0);
+
+    await decide(bearer({ sub, ent: [sub] })).expect(200);
+    expect(world.actions.count('demo:write')).toBe(1);
   });
 
   it('refuses the decision of a delegated principal in the use case too', async () => {

@@ -198,7 +198,7 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 
 ## 12. Delegated runs
 
-- Delegation is active only when it is enabled, offline authorization is enabled, a workflow client is registered, and Backstage DCR and CIMD are off. Otherwise its routes answer 404, and the model does not get `propose_delegation` or `list_delegation_workspaces`.
+- Delegation is active only when it is enabled, offline authorization is enabled, a workflow client is registered, and Backstage DCR and CIMD are off. DCR or CIMD may be on when `auth.omitIdentityTokenOwnershipClaim` is `false`: their tokens lack `ent` and count as delegated. Sign-in tokens then grow with the user's groups. Otherwise its routes answer 404, and the model does not get `propose_delegation` or `list_delegation_workspaces`.
 - A plan is drafted in a separate model call. The call gets the latest user message and, only when the model asks for it, earlier messages. It never gets tool output or page content.
 - A drafted plan can only name a workspace of an earlier delegation of the same user.
 - The backend cuts a drafted plan to the administrator's upper bound before anyone sees it.
