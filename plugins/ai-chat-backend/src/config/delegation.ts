@@ -70,7 +70,8 @@ type DelegationDefaultsConfig = {
  * Delegated-run configuration (`aiChat.delegation`).
  *
  * `active` is true when `enabled` is true, Backstage DCR/CIMD endpoints are
- * not enabled, and `offlineAuth.enabled` is true. At plugin init time, a
+ * not enabled (or `auth.omitIdentityTokenOwnershipClaim` is explicitly
+ * `false`), and `offlineAuth.enabled` is true. At plugin init time, a
  * `DelegationWorkflowClient` must also be registered via
  * `aiChatDelegationExtensionPoint` (for example by
  * `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`).
@@ -276,12 +277,16 @@ export function readDelegationConfig(root: Config): DelegationConfig {
     root.getOptionalBoolean(
       'auth.experimentalClientIdMetadataDocuments.enabled',
     ) === true;
-  if (dcrEnabled || cimdEnabled) {
+  // A DCR/CIMD token carries no `delegated` claim. Only a missing `ent` claim
+  // tells it from an interactive sign-in, so that claim must be in the tokens.
+  const ownershipClaimRequired =
+    root.getOptionalBoolean('auth.omitIdentityTokenOwnershipClaim') === false;
+  if ((dcrEnabled || cimdEnabled) && !ownershipClaimRequired) {
     return {
       enabled: true,
       active: false,
       disabledReason:
-        'aiChat.delegation.enabled is true, but Backstage DCR/CIMD OIDC endpoints are enabled (which allow delegated user tokens to mint tokens without the delegated claim); delegation will remain inactive',
+        'aiChat.delegation.enabled is true, but Backstage DCR/CIMD OIDC endpoints are enabled and their tokens cannot be told apart from an interactive sign-in; turn DCR/CIMD off or set auth.omitIdentityTokenOwnershipClaim: false; delegation will remain inactive',
       ...shared,
     };
   }

@@ -431,34 +431,67 @@ describe('readDelegationConfig', () => {
     expect(() => readDelegationConfig(exceedsChain)).toThrow(/maxSteps/);
   });
 
-  it('stays inactive when Backstage experimental DCR or CIMD OIDC endpoints are enabled', () => {
-    const withDcr = new ConfigReader({
-      auth: { experimentalDynamicClientRegistration: { enabled: true } },
-      aiChat: { delegation: { enabled: true } },
-    });
-    const dcrCfg = readDelegationConfig(withDcr);
-    expect(dcrCfg.enabled).toBe(true);
-    expect(dcrCfg.active).toBe(false);
-    expect(dcrCfg.disabledReason).toMatch(/DCR|CIMD/i);
+  const DCR_CIMD_SWITCHES = [
+    'experimentalDynamicClientRegistration',
+    'clientIdMetadataDocuments',
+    'experimentalClientIdMetadataDocuments',
+  ];
 
-    const withCimd = new ConfigReader({
-      auth: { clientIdMetadataDocuments: { enabled: true } },
-      aiChat: { delegation: { enabled: true } },
-    });
-    const cimdCfg = readDelegationConfig(withCimd);
-    expect(cimdCfg.enabled).toBe(true);
-    expect(cimdCfg.active).toBe(false);
-    expect(cimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
+  it.each(DCR_CIMD_SWITCHES)(
+    'stays inactive when auth.%s is enabled and tokens may omit ent',
+    name => {
+      for (const omit of [undefined, true]) {
+        const cfg = readDelegationConfig(
+          new ConfigReader({
+            auth: {
+              [name]: { enabled: true },
+              ...(omit !== undefined && {
+                omitIdentityTokenOwnershipClaim: omit,
+              }),
+            },
+            aiChat: { delegation: { enabled: true } },
+          }),
+        );
+        expect(cfg.enabled).toBe(true);
+        expect(cfg.active).toBe(false);
+        expect(cfg.disabledReason).toMatch(/DCR\/CIMD/);
+        expect(cfg.disabledReason).toContain(
+          'auth.omitIdentityTokenOwnershipClaim: false',
+        );
+      }
+    },
+  );
 
-    const withExpCimd = new ConfigReader({
-      auth: { experimentalClientIdMetadataDocuments: { enabled: true } },
-      aiChat: { delegation: { enabled: true } },
-    });
-    const expCimdCfg = readDelegationConfig(withExpCimd);
-    expect(expCimdCfg.enabled).toBe(true);
-    expect(expCimdCfg.active).toBe(false);
-    expect(expCimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
-  });
+  it.each(DCR_CIMD_SWITCHES)(
+    'activates with auth.%s enabled when tokens keep ent',
+    name => {
+      const cfg = readDelegationConfig(
+        new ConfigReader({
+          app: { baseUrl: 'http://localhost:3000' },
+          backend: { baseUrl: 'http://localhost:7007' },
+          auth: {
+            [name]: { enabled: true },
+            omitIdentityTokenOwnershipClaim: false,
+          },
+          aiChat: {
+            delegation: {
+              enabled: true,
+              offlineAuth: {
+                enabled: true,
+                baseUrl: 'https://kc.example.com',
+                realm: 'demo',
+                clientId: 'orchestrator',
+                clientSecret: 'orch-secret',
+                encryptionKey: ENCRYPTION_KEY,
+              },
+            },
+          },
+        }),
+      );
+      expect(cfg.active).toBe(true);
+      expect(cfg.disabledReason).toBeUndefined();
+    },
+  );
 
   it('stays inactive when offlineAuth is missing or disabled', () => {
     const withoutOfflineAuth = new ConfigReader({

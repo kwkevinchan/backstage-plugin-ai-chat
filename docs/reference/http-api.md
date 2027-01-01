@@ -690,7 +690,7 @@ Joins an active Run.
 
 Delegation routes draft an execution plan, start OAuth 2.0 Authorization Code + PKCE, reject a draft, and send approval, follow-up message, and stop updates to a delegation workflow that has already started. None of these routes sends `Retry-After`.
 
-While delegation is inactive, these routes return 404 `DelegationDisabled`. Delegation is inactive when `aiChat.delegation.enabled` is not true. It also stays inactive when that key is true and any of these is true: no `DelegationWorkflowClient` is registered, Backstage DCR/CIMD OIDC endpoints are enabled, or `aiChat.delegation.offlineAuth.enabled` is not true. In that case the backend only logs a warning. Share recipients are not in the 6 routes above, so these routes return 404 for them.
+While delegation is inactive, these routes return 404 `DelegationDisabled`. Delegation is inactive when `aiChat.delegation.enabled` is not true. It also stays inactive when that key is true and any of these is true: no `DelegationWorkflowClient` is registered, Backstage DCR/CIMD OIDC endpoints are enabled while `auth.omitIdentityTokenOwnershipClaim` is not `false` (set it to `false` to run both, at the cost of larger sign-in tokens for users in many groups), or `aiChat.delegation.offlineAuth.enabled` is not true. In that case the backend only logs a warning. Share recipients are not in the 6 routes above, so these routes return 404 for them.
 
 Credentials with `delegated: true` cannot draft, authorize, confirm, reject, approve a step, append a message, or stop. Those routes return 403 `DelegatedApprovalForbidden`. Listing drafts and listing delegations do not start with that check.
 

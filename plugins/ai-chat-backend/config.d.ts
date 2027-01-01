@@ -1450,8 +1450,9 @@ export interface Config {
     delegation?: {
       /**
        * Master switch. Off by default. When enabled without a registered
-       * delegation workflow client or while Backstage DCR/CIMD OIDC endpoints
-       * are enabled, startup logs a warning and keeps delegation inactive.
+       * delegation workflow client, or while Backstage DCR/CIMD OIDC endpoints
+       * are enabled and `auth.omitIdentityTokenOwnershipClaim` is not `false`,
+       * startup logs a warning and keeps delegation inactive.
        * @visibility backend
        */
       enabled?: boolean;
