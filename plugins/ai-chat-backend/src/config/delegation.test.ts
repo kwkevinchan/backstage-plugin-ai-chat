@@ -440,12 +440,23 @@ describe('readDelegationConfig', () => {
   it.each(DCR_CIMD_SWITCHES)(
     'warns about auth.%s without delegation when tokens may omit ent',
     name => {
-      const warned = (auth: object) => {
+      const warnings = (auth: object, aiChat: object = {}) => {
         const logger = { warn: jest.fn() };
-        warnOfUnmarkedDcrTokens(new ConfigReader({ auth }), logger);
-        return logger.warn.mock.calls.length;
+        warnOfUnmarkedDcrTokens(new ConfigReader({ auth, aiChat }), logger);
+        return logger.warn.mock.calls;
       };
+      const warned = (auth: object) => warnings(auth).length;
       expect(warned({ [name]: { enabled: true } })).toBe(1);
+      expect(warnings({ [name]: { enabled: true } })[0][0]).toContain(
+        'auth.omitIdentityTokenOwnershipClaim: false',
+      );
+      // With delegation on, its `disabledReason` is the one message.
+      expect(
+        warnings(
+          { [name]: { enabled: true } },
+          { delegation: { enabled: true } },
+        ),
+      ).toHaveLength(0);
       expect(
         warned({
           [name]: { enabled: true },
