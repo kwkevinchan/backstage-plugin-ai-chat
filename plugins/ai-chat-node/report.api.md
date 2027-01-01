@@ -304,6 +304,7 @@ export interface AiChatRunItemsReader {
 
 // @public
 export interface AiChatRunPolicy {
+  callChain?: readonly string[];
   longTasks?: 'allow' | 'deny';
   personalMemory?: 'allow' | 'deny';
   readOnly?: boolean;

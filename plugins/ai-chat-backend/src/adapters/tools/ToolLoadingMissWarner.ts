@@ -24,6 +24,7 @@ import type {
   ToolLoadingSettings,
 } from '../../application/toolLoading';
 import { BUILT_IN_TOOL_IDS, matchesActionPattern } from '../../domain/toolset';
+import { CROSS_SESSION_TOOL_IDS } from '../../application/conversations/CrossSessionToolGateway';
 
 type ConfiguredPatternEntry = {
   configPath: string;
@@ -119,6 +120,7 @@ export class ToolLoadingMissWarner {
       ...BUILT_IN_TOOL_IDS,
       PROPOSE_DELEGATION_TOOL_ID,
       LIST_DELEGATION_WORKSPACES_TOOL_ID,
+      ...CROSS_SESSION_TOOL_IDS,
     ];
 
     for (const { configPath, pattern } of this.alwaysLoadEntries) {

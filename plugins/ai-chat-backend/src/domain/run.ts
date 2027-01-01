@@ -36,6 +36,8 @@ export type RunPolicy = {
   longTasks?: 'allow' | 'deny';
   /** `deny`: the personal memory of the user is not read or written. */
   personalMemory?: 'allow' | 'deny';
+  /** The sessions a chain of `ask_session` calls went through. */
+  callChain?: readonly string[];
 };
 
 /**

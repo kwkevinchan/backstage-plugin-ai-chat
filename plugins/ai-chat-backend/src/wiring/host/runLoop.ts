@@ -27,6 +27,8 @@ import {
   NameSession,
   PROPOSE_DELEGATION_TOOL_ID,
   ProposeDelegationToolGateway,
+  CrossSessionToolGateway,
+  type Conversations,
   RunPolicyToolGateway,
   RunSupervisor,
   StartNextQueued,
@@ -51,6 +53,8 @@ type RunLoopDeps = {
   notify: ActivityNotifier;
   /** Read at each call: the delegations are made after the loop. */
   delegations: () => DelegationService | undefined;
+  /** Read at each call: the use cases are made after the loop. */
+  conversations: () => Conversations | undefined;
 };
 
 export type RunLoop = ReturnType<typeof createRunLoop>;
@@ -146,19 +150,28 @@ function createAdvance(deps: RunLoopDeps) {
       })
     : items;
 
+  const delegationTools = ports.delegation
+    ? new ProposeDelegationToolGateway({
+        inner: ports.tools,
+        delegations,
+        dispatchAuth,
+        logger,
+      })
+    : ports.tools;
+
   const harness = new AdvanceRun({
     items: loopItems,
     tools: new AuditedToolGateway(
       // Outside the delegation tools, so a run policy can leave them out.
       new RunPolicyToolGateway({
-        inner: ports.delegation
-          ? new ProposeDelegationToolGateway({
-              inner: ports.tools,
-              delegations,
-              dispatchAuth,
+        inner: ports.crossSession
+          ? new CrossSessionToolGateway({
+              inner: delegationTools,
+              conversations: deps.conversations,
+              settings: ports.crossSession,
               logger,
             })
-          : ports.tools,
+          : delegationTools,
         policy: () => agents.policy(),
         longTaskToolPatterns: [
           PROPOSE_DELEGATION_TOOL_ID,

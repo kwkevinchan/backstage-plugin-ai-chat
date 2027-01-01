@@ -237,6 +237,15 @@ An async task that was started before this view was installed appears after its 
 
 ![The AI CHAT tab of an entity page: the Sessions that are bound to this entity.](../images/chat-24-entity-tab.png)
 
+### Ask another session
+
+When an administrator turns on
+[`aiChat.conversations.crossSession`](../reference/configuration.md), you can
+ask in one chat for what another of your chats knows, for example "ask my
+release session which checks are left". Approve `ask_session` when the card
+appears. If the other session needs an approval of its own, open the link the
+answer gives and decide there.
+
 ## Result
 
 You can talk to AI Chat on the chat page, in the floating panel and in the entity tab. The empty page can show starter cards. When more than one model is allowed, you can switch models. When the model has reasoning turned on, you can choose a reasoning effort. After the model reports usage, you can see context usage. You can see the input and the result of every tool call. A tool that changes the system runs only after you approve it. Outside the chat page, the current-page reference can carry a page outline.

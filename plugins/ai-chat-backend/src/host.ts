@@ -46,6 +46,8 @@ import {
   type PageContextSettings,
   type ReferenceSettings,
   type RunSettings,
+  type Conversations,
+  type CrossSessionSettings,
 } from './application';
 import {
   NoopMetrics,
@@ -96,6 +98,8 @@ import { createUseCases } from './wiring/host/useCases';
 
 /** The ports of the host: what the use cases and the supervisor run on. */
 export type HostPorts = {
+  /** The tools on the other sessions of a user; off when left out. */
+  crossSession?: CrossSessionSettings;
   items: ItemLog & SessionPreviewReader & DraftItemReader;
   sessions: SessionRepository;
   runs: RunRepository;
@@ -262,6 +266,7 @@ export function createHost(ports: HostPorts) {
   // The loop offers a tool of the delegations, and the delegations read the
   // tools and the models of the loop.
   const delegationRef: { current?: DelegationService } = {};
+  const conversationsRef: { current?: Conversations } = {};
   const loop = createRunLoop({
     ports,
     settings,
@@ -270,24 +275,27 @@ export function createHost(ports: HostPorts) {
     telemetry,
     notify,
     delegations: () => delegationRef.current,
+    conversations: () => conversationsRef.current,
   });
   delegationRef.current = createDelegationService(ports, models, telemetry);
+  const useCases = createUseCases({
+    ports,
+    loop,
+    models,
+    settings,
+    images,
+    references,
+    pageSnapshot,
+    telemetry,
+    notify,
+    delegation: delegationRef.current,
+  });
+  conversationsRef.current = useCases.conversations;
 
   return {
     supervisor: loop.supervisor,
     models,
     ...(delegationRef.current && { delegation: delegationRef.current }),
-    useCases: createUseCases({
-      ports,
-      loop,
-      models,
-      settings,
-      images,
-      references,
-      pageSnapshot,
-      telemetry,
-      notify,
-      delegation: delegationRef.current,
-    }),
+    useCases,
   };
 }

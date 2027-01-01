@@ -421,8 +421,15 @@ export const aiChatPlugin = createBackendPlugin({
           logger,
         });
 
+        const { crossSession } = aiChat.conversations;
         const host = createHost({
           ...hostSettings(config, aiChat),
+          ...(crossSession.enabled && {
+            crossSession: {
+              ...crossSession,
+              appBaseUrl: config.getString('app.baseUrl'),
+            },
+          }),
           items,
           sessions,
           runs,

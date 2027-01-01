@@ -72,6 +72,11 @@ export type {
 export { CancelRun } from './run/CancelRun';
 export { CreateSession } from './session/CreateSession';
 export { Conversations } from './conversations/Conversations';
+export {
+  CROSS_SESSION_TOOL_IDS,
+  CrossSessionToolGateway,
+  type CrossSessionSettings,
+} from './conversations/CrossSessionToolGateway';
 export { RunPolicyToolGateway } from './RunPolicyToolGateway';
 export { DecideApproval } from './run/DecideApproval';
 export type { DecisionResult } from './run/DecideApproval';

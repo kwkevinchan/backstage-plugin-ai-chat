@@ -23,6 +23,7 @@ import {
   LIST_DELEGATION_WORKSPACES_TOOL_ID,
   PROPOSE_DELEGATION_TOOL_ID,
 } from './delegation/ProposeDelegationToolGateway';
+import { CROSS_SESSION_TOOL_IDS } from './conversations/CrossSessionToolGateway';
 import { matchesActionPattern } from '../domain/toolset';
 
 export const DEFAULT_MAX_LOADED_TOOLS = 40;
@@ -90,6 +91,7 @@ export function resolveToolLoadingOptions(options: {
     isAlwaysLoaded: (toolId: string) =>
       toolId === PROPOSE_DELEGATION_TOOL_ID ||
       toolId === LIST_DELEGATION_WORKSPACES_TOOL_ID ||
+      CROSS_SESSION_TOOL_IDS.includes(toolId) ||
       effectiveAlwaysLoad.some(pattern =>
         matchesActionPattern(pattern, toolId),
       ),

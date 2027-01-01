@@ -37,6 +37,11 @@ export interface AiChatRunPolicy {
   longTasks?: 'allow' | 'deny';
   /** `deny`: the personal memory of the user is not read or written. */
   personalMemory?: 'allow' | 'deny';
+  /**
+   * The sessions a chain of calls between sessions went through, the session
+   * of this run last. The chat does not call back into one of them.
+   */
+  callChain?: readonly string[];
 }
 
 /**

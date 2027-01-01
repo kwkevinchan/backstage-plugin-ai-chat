@@ -813,7 +813,8 @@ export interface Config {
     };
     /**
      * Reading and continuing the conversations of a user from outside the
-     * chat page. Read at startup; everything here is off by default.
+     * chat page or from another session. Read at startup; everything here is
+     * off by default.
      */
     conversations?: {
       /**
@@ -833,6 +834,36 @@ export interface Config {
          * Longest wait in seconds; a longer `waitSeconds` is cut to it. Keep
          * it below the timeout of the proxy in front of the backend. A
          * non-negative integer. Defaults to 50.
+         */
+        maxWaitSeconds?: number;
+        /**
+         * Path of the chat page in the app, used in `approvalUrl`. Defaults
+         * to `/ai-chat`.
+         */
+        chatPath?: string;
+      };
+      /**
+       * Built-in tools of a run on the other sessions of its user:
+       * `list_sessions`, `read_session`, `ask_session`, `get_session_run` and
+       * `cancel_session_run`.
+       */
+      crossSession?: {
+        /** Offers the tools. Defaults to false. */
+        enabled?: boolean;
+        /**
+         * The most sessions a chain of `ask_session` calls goes through. An
+         * integer from 1 to 3. Defaults to 2.
+         */
+        maxDepth?: number;
+        /**
+         * Seconds `ask_session` and `get_session_run` wait when the call
+         * names none. A non-negative integer. Defaults to 20.
+         */
+        defaultWaitSeconds?: number;
+        /**
+         * Longest wait in seconds; a longer `waitSeconds` is cut to it. Keep
+         * it below `aiChat.toolTimeoutSeconds`. A non-negative integer.
+         * Defaults to 50.
          */
         maxWaitSeconds?: number;
         /**

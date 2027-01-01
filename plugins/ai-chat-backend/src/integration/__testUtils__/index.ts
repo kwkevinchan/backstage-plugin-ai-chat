@@ -441,6 +441,7 @@ export async function createWorld(
       maxToolOutputChars?: number;
       tools?: HostPorts['tools'];
       pageSnapshot?: HostPorts['pageSnapshot'];
+      crossSession?: HostPorts['crossSession'];
       pageContext?: HostPorts['pageContext'];
     } = {},
   ) {
@@ -559,6 +560,7 @@ export async function createWorld(
       }),
       ...(extra.pageSnapshot && { pageSnapshot: extra.pageSnapshot }),
       ...(extra.pageContext && { pageContext: extra.pageContext }),
+      ...(extra.crossSession && { crossSession: extra.crossSession }),
       agents: catalog,
       tools: extra.tools ?? asyncTools ?? actionsGateway,
       model: extra.model ?? modelForHost,
