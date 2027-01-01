@@ -30,6 +30,7 @@ import type { ToolLoadingSettings } from '../application/toolLoading';
 import { DEFAULT_RETENTION_DAYS, type ToolOutputRule } from '../domain';
 import { readAsyncTasks } from './asyncTasks';
 import type { AsyncTasksConfig } from './asyncTaskSource';
+import { readConversations, type ConversationsConfig } from './conversations';
 import { readDelegationConfig, type DelegationConfig } from './delegation';
 import {
   readEmbedding,
@@ -68,6 +69,8 @@ const MAX_TITLE_TIMEOUT_SECONDS = 120;
 
 /** The checked `aiChat` section. */
 export type AiChatConfig = RunLimitSettings & {
+  /** `aiChat.conversations`. */
+  conversations: ConversationsConfig;
   /** The model `default`. */
   llm: ModelSettings;
   /** The models of `aiChat.models`, by id; `default` is not among them. */
@@ -269,6 +272,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     ...(titlePrompt !== undefined && { titlePrompt }),
     toolLoading: readToolLoadingSettings(config),
     pageContext: readPageContextSettings(config),
+    conversations: readConversations(config),
     title: readTitle(config, models),
   };
 }

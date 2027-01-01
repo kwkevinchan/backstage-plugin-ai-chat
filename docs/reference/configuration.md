@@ -1056,6 +1056,42 @@ For each entity in `aiChat.delegation.workflows`, the drafting model gets the ti
 
 Before the confirmation card appears, AI Chat checks the input of each `workflow` step against the input schema of its contract. If the input is not valid, the model can correct it once. Both calls share `draftTimeoutSeconds`. If the input is still not valid, or if information is missing, AI Chat makes no plan and tells the chat model what is wrong.
 
+## Conversations between sessions (`aiChat.conversations`, off by default)
+
+How to use it in a chat: [15 — Use the Chat](../user-guide/15-use-chat.md).
+
+With `crossSession.enabled`, a run gets built-in tools on the other sessions
+of its own user: `list_sessions`, `read_session`, `ask_session`,
+`get_session_run` and `cancel_session_run`. The settings are read at startup.
+
+```yaml
+aiChat:
+  conversations:
+    crossSession:
+      enabled: true
+      # The most sessions a chain of ask_session calls goes through (1 to 3).
+      maxDepth: 2
+      defaultWaitSeconds: 20
+      maxWaitSeconds: 50
+      chatPath: /ai-chat
+```
+
+- The tools reach only sessions the user owns, a fork included. A session
+  another user shared is not found, and no tool reaches the session of the run
+  itself.
+- `list_sessions`, `read_session` and `get_session_run` are read-only tools.
+  `ask_session` and `cancel_session_run` are write tools, so they wait for an
+  approval as other write tools do.
+- The asked session runs with its own tools and memory. It cannot start long
+  tasks, and its writes wait for an approval in its chat page; the result then
+  has `status: waiting_approval` and an `approvalUrl`.
+- A message to a busy session is queued, and the result has `status: queued`.
+- `ask_session` does not enter a session its chain of calls already went
+  through, also after an approval in the chat page. With `maxDepth: 2`, an
+  asked session has no `ask_session`.
+- `waitSeconds` above `maxWaitSeconds` is cut to it; `0` does not wait. Keep
+  `maxWaitSeconds` below `aiChat.toolTimeoutSeconds`.
+
 ## Keycloak bearer provider (`auth.providers.keycloak-bearer`)
 
 How this provider is used by a delegated run: [19 — Delegate Work to a Code Agent](../user-guide/19-delegate-work.md).

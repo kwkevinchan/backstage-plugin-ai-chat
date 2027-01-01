@@ -1036,6 +1036,38 @@ AI Chat 用使用者最新一則訊息起草計畫。那則訊息指的是前面
 
 確認卡出現之前，AI Chat 會用 contract 的輸入 schema 檢查每個 `workflow` 步驟的輸入。輸入不符合時，模型可以改正一次。兩次呼叫共用 `draftTimeoutSeconds`。改正後仍不符合，或缺少資訊時，AI Chat 不會產生計畫，並會告訴聊天的模型哪裡有問題。
 
+## Session 之間的對話（`aiChat.conversations`，預設關閉）
+
+在聊天裡怎麼用：[15 — 使用對話畫面](../user-guide/15-use-chat.md)。
+
+開啟 `crossSession.enabled` 後，Run 會拿到操作同一使用者其他 Session 的內建
+工具：`list_sessions`、`read_session`、`ask_session`、`get_session_run` 和
+`cancel_session_run`。這些設定在啟動時讀取。
+
+```yaml
+aiChat:
+  conversations:
+    crossSession:
+      enabled: true
+      # 一串 ask_session 呼叫最多經過幾個 Session（1 到 3）。
+      maxDepth: 2
+      defaultWaitSeconds: 20
+      maxWaitSeconds: 50
+      chatPath: /ai-chat
+```
+
+- 這些工具只能碰使用者自己擁有的 Session（包含 fork）。別人分享的 Session
+  會回「找不到」，也沒有工具能碰 Run 自己所在的 Session。
+- `list_sessions`、`read_session`、`get_session_run` 是唯讀工具。
+  `ask_session` 和 `cancel_session_run` 是寫入工具，和其他寫入工具一樣要等核准。
+- 被詢問的 Session 用它自己的工具和記憶執行。它不能啟動長任務，寫入要在它的
+  聊天頁核准；此時結果是 `status: waiting_approval`，並附 `approvalUrl`。
+- 傳給忙碌中 Session 的訊息會排隊，結果是 `status: queued`。
+- `ask_session` 不會進入同一串呼叫已經經過的 Session，在聊天頁核准之後也一樣。
+  `maxDepth: 2` 時，被詢問的 Session 沒有 `ask_session`。
+- `waitSeconds` 超過 `maxWaitSeconds` 時以後者為準；`0` 表示不等。
+  `maxWaitSeconds` 請設得比 `aiChat.toolTimeoutSeconds` 小。
+
 ## Keycloak Bearer 提供者（`auth.providers.keycloak-bearer`）
 
 委派執行如何使用這個提供者：[19 — 把工作委派給程式代理](../user-guide/19-delegate-work.md)。

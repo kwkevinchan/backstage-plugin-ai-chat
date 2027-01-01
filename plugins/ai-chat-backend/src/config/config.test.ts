@@ -65,6 +65,15 @@ describe('readAiChatConfig', () => {
         pageSnapshot: { enabled: true, maxChars: 6000 },
       },
       systemPrompt: undefined,
+      conversations: {
+        crossSession: {
+          enabled: false,
+          maxDepth: 2,
+          defaultWaitSeconds: 20,
+          maxWaitSeconds: 50,
+          chatPath: '/ai-chat',
+        },
+      },
       maxToolOutputChars: 20000,
       toolOutput: [],
       writesPerMinute: undefined,
@@ -524,6 +533,30 @@ describe('readAiChatConfig', () => {
     expect(() => read({ queue: { maxMessages: 1.5 } })).toThrow(
       /aiChat\.input\.queue\.maxMessages must be a positive integer/,
     );
+  });
+
+  it('reads conversations.crossSession and refuses a depth out of range', () => {
+    const read = (crossSession: JsonObject) =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: { aiChat: { llm, conversations: { crossSession } } },
+        }),
+      ).conversations.crossSession;
+    expect(
+      read({ enabled: true, maxDepth: 3, maxWaitSeconds: 0, chatPath: '/c/' }),
+    ).toMatchObject({
+      enabled: true,
+      maxDepth: 3,
+      maxWaitSeconds: 0,
+      chatPath: '/c',
+    });
+    expect(() => read({ maxDepth: 0 })).toThrow(
+      /aiChat\.conversations\.crossSession\.maxDepth/,
+    );
+    expect(() => read({ maxDepth: 4 })).toThrow(
+      /aiChat\.conversations\.crossSession\.maxDepth/,
+    );
+    expect(() => read({ chatPath: 'chat' })).toThrow(/must start with "\/"/);
   });
 
   it('reads input.references.maxPerMessage, 5 by default, and refuses more than 5', () => {
