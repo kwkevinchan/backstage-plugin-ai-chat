@@ -47,6 +47,7 @@ import {
   runGuardedExecute,
 } from '../tools/toolGuard';
 import { schemaHashOf } from '../tools/schemaHash';
+import { CONVERSATION_ACTION_IDS } from './conversationActions';
 
 /** @internal */
 export type ActionsToolGatewayDeps = {
@@ -71,6 +72,8 @@ export type ActionsToolGatewayDeps = {
 
 const EXCLUDED_CHAT_ACTION_IDS = new Set<string>([
   DELIVER_DELEGATION_RESULT_ACTION_ID,
+  // A run must not drive conversations through the actions of this plugin.
+  ...CONVERSATION_ACTION_IDS,
 ]);
 
 /**

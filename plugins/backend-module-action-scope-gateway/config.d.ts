@@ -81,5 +81,13 @@ export interface Config {
      * `ai-chat:memory.update`, `ai-chat:memory.delete`).
      */
     mcpDeniedActions?: string | string[];
+    /**
+     * Full Backstage action ids blocked on MCP `tools/call` requests of
+     * delegated and scoped tokens only; an interactive token is not
+     * affected. Defaults to the actions on AI chat conversations
+     * (`ai-chat:list-sessions`, `ai-chat:get-session`, `ai-chat:ask-session`,
+     * `ai-chat:get-run`, `ai-chat:cancel-run`).
+     */
+    delegatedMcpDeniedActions?: string | string[];
   };
 }

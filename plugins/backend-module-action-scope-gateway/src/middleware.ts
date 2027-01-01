@@ -162,6 +162,24 @@ function parseJsonIfNeeded(
   });
 }
 
+/** Matches a tool name or action id against a list of denied action ids. */
+function deniedMatcher(
+  actionIds: readonly string[] | undefined,
+): (candidate: string) => boolean {
+  const denied = new Set<string>();
+  for (const id of actionIds ?? []) {
+    const lower = id.trim().toLowerCase();
+    if (!lower) continue;
+    denied.add(lower);
+    denied.add(lower.replace(/:/g, '.'));
+  }
+  return candidate => {
+    const lower = candidate.trim().toLowerCase();
+    if (!lower) return false;
+    return denied.has(lower) || denied.has(lower.replace(/:/g, '.'));
+  };
+}
+
 /**
  * Creates the root HTTP router Express middleware that enforces OAuth2 scopes
  * on delegated Backstage user tokens across both:
@@ -197,21 +215,8 @@ export function createActionScopeGatewayMiddleware(
     ...config.scopes.destructive,
     ...Object.values(config.actionScopes ?? {}).flat(),
   ]);
-  const mcpDeniedNormalized = new Set<string>();
-  for (const id of config.mcpDeniedActions ?? []) {
-    const lower = id.trim().toLowerCase();
-    if (!lower) continue;
-    mcpDeniedNormalized.add(lower);
-    mcpDeniedNormalized.add(lower.replace(/:/g, '.'));
-  }
-  const isMcpDenied = (candidate: string): boolean => {
-    const lower = candidate.trim().toLowerCase();
-    if (!lower) return false;
-    return (
-      mcpDeniedNormalized.has(lower) ||
-      mcpDeniedNormalized.has(lower.replace(/:/g, '.'))
-    );
-  };
+  const isMcpDenied = deniedMatcher(config.mcpDeniedActions);
+  const isDelegatedMcpDenied = deniedMatcher(config.delegatedMcpDeniedActions);
   const jsonParser = express.json();
 
   return (req, res, next) => {
@@ -266,6 +271,18 @@ export function createActionScopeGatewayMiddleware(
           return;
         }
 
+        const delegatedDenied = toolNames.find(isDelegatedMcpDenied);
+        if (delegatedDenied !== undefined) {
+          logger.warn(
+            `Action scope gateway denied MCP tools/call "${delegatedDenied}" because it is blocked on MCP for delegated tokens`,
+          );
+          sendForbidden(
+            res,
+            `Action "${delegatedDenied}" is not allowed via MCP for a delegated token`,
+          );
+          return;
+        }
+
         if (token.kind === 'delegated-without-scope') {
           if (config.enforceDelegatedScope) {
             logger.warn(
@@ -293,7 +310,11 @@ export function createActionScopeGatewayMiddleware(
             toolName,
             authorizationHeader: authHeader!,
           });
-          if (lookup.status === 'found' && isMcpDenied(lookup.actionId)) {
+          if (
+            lookup.status === 'found' &&
+            (isMcpDenied(lookup.actionId) ||
+              isDelegatedMcpDenied(lookup.actionId))
+          ) {
             logger.warn(
               `Action scope gateway denied MCP tools/call "${toolName}" (${lookup.actionId}) because it is blocked on MCP`,
             );

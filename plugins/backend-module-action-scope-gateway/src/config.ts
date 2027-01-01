@@ -49,6 +49,11 @@ export interface ActionScopeGatewayConfig {
   actionScopes?: Record<string, string[]>;
   /** Full action ids denied on MCP `tools/call` requests (regardless of token scope). */
   mcpDeniedActions: string[];
+  /**
+   * Full action ids denied on MCP `tools/call` requests of delegated and
+   * scoped tokens only. An interactive token is not affected.
+   */
+  delegatedMcpDeniedActions?: string[];
   pluginSources: string[];
 }
 
@@ -74,6 +79,21 @@ export const DEFAULT_MCP_DENIED_ACTIONS: readonly string[] = [
   'ai-chat:memory.save',
   'ai-chat:memory.update',
   'ai-chat:memory.delete',
+];
+
+/**
+ * Actions blocked on MCP `tools/call` by default for delegated and scoped
+ * tokens, such as those of a delegation sandbox: the actions on AI chat
+ * conversations.
+ *
+ * @public
+ */
+export const DEFAULT_DELEGATED_MCP_DENIED_ACTIONS: readonly string[] = [
+  'ai-chat:list-sessions',
+  'ai-chat:get-session',
+  'ai-chat:ask-session',
+  'ai-chat:get-run',
+  'ai-chat:cancel-run',
 ];
 
 const DEFAULT_MCP_PATH_PREFIX = '/api/mcp-actions';
@@ -164,6 +184,12 @@ export function readActionScopeGatewayConfig(
     ? readScopeList(config, 'actionScopeGateway.mcpDeniedActions', [])
     : [...DEFAULT_MCP_DENIED_ACTIONS];
 
+  const delegatedMcpDeniedActions = config.has(
+    'actionScopeGateway.delegatedMcpDeniedActions',
+  )
+    ? readScopeList(config, 'actionScopeGateway.delegatedMcpDeniedActions', [])
+    : [...DEFAULT_DELEGATED_MCP_DENIED_ACTIONS];
+
   return {
     enabled,
     enforceDelegatedScope,
@@ -188,6 +214,7 @@ export function readActionScopeGatewayConfig(
     },
     actionScopes: readActionScopes(config),
     mcpDeniedActions,
+    delegatedMcpDeniedActions,
     pluginSources,
   };
 }

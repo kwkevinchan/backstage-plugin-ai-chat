@@ -51,6 +51,7 @@ export interface ActionScopeGatewayConfig {
   // (undocumented)
   actionCacheTtlMs: number;
   actionScopes?: Record<string, string[]>;
+  delegatedMcpDeniedActions?: string[];
   // (undocumented)
   enabled: boolean;
   // (undocumented)
