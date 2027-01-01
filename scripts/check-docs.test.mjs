@@ -394,7 +394,7 @@ test('config schema: owned roots include keycloak bearer and the action scope ga
   assert.ok(paths.includes('actionScopeGateway.mcpDeniedActions'));
   assert.equal(
     paths.filter(pathName => !pathName.startsWith('aiChat')).length,
-    21,
+    22,
   );
 
   const doc = [

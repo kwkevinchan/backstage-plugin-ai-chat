@@ -812,6 +812,37 @@ export interface Config {
       };
     };
     /**
+     * Reading and continuing the conversations of a user from outside the
+     * chat page. Read at startup; everything here is off by default.
+     */
+    conversations?: {
+      /**
+       * Actions an MCP client calls through `mcp-actions`:
+       * `ai-chat:list-sessions`, `ai-chat:get-session`,
+       * `ai-chat:ask-session`, `ai-chat:get-run` and `ai-chat:cancel-run`.
+       */
+      mcpActions?: {
+        /** Registers the actions. Defaults to false. */
+        enabled?: boolean;
+        /**
+         * Seconds `ask-session` and `get-run` wait when the caller names
+         * none. A non-negative integer. Defaults to 20.
+         */
+        defaultWaitSeconds?: number;
+        /**
+         * Longest wait in seconds; a longer `waitSeconds` is cut to it. Keep
+         * it below the timeout of the proxy in front of the backend. A
+         * non-negative integer. Defaults to 50.
+         */
+        maxWaitSeconds?: number;
+        /**
+         * Path of the chat page in the app, used in `approvalUrl`. Defaults
+         * to `/ai-chat`.
+         */
+        chatPath?: string;
+      };
+    };
+    /**
      * Limits for a share that keeps updating, whether a share may target
      * every signed-in user, and which catalog entities may be recipients.
      * Read at startup. When `sharing`, `live`, `signedInUsers` or

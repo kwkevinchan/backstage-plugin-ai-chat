@@ -43,6 +43,7 @@ import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
 import { CatalogEntityReader } from './adapters/backstage/CatalogEntityReader';
 import { CatalogShareRecipients } from './adapters/backstage/CatalogShareRecipients';
+import { registerConversationActions } from './adapters/backstage/conversationActions';
 import { registerDeliverDelegationResultAction } from './adapters/backstage/deliverDelegationResultAction';
 import { registerExcalidrawAction } from './adapters/backstage/excalidrawAction';
 import {
@@ -234,6 +235,15 @@ export const aiChatPlugin = createBackendPlugin({
 
         const aiChat = readAiChatConfig(config);
         warnOfUnmarkedDcrTokens(config, logger);
+        if (aiChat.conversations.mcpActions.enabled) {
+          registerConversationActions({
+            actionsRegistry,
+            auth,
+            conversations,
+            settings: aiChat.conversations.mcpActions,
+            appBaseUrl: config.getString('app.baseUrl'),
+          });
+        }
         tokenExchangeHandle.setDefaults(aiChat.tokenExchange);
         const mcp = readMcpConfig(config);
         const skills = await wireSkills({

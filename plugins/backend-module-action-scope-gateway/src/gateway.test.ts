@@ -1051,4 +1051,103 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
       await overridden.close();
     }
   });
+
+  it('blocks the conversation actions on MCP for delegated tokens only', async () => {
+    const makeJwt = (payload: Record<string, unknown>) =>
+      `${[{ alg: 'none', typ: 'vnd.backstage.user' }, payload]
+        .map(part => Buffer.from(JSON.stringify(part)).toString('base64url'))
+        .join('.')}.sig`;
+    const passThrough = makeJwt({ sub: 'user:default/alice' });
+    const delegated = makeJwt({ sub: 'user:default/alice', delegated: true });
+    const scopedUser = makeJwt({
+      sub: 'user:default/alice',
+      delegated: true,
+      scope: 'backstage-actions:read backstage-actions:write',
+    });
+    const readOnly = ['list-sessions', 'get-session', 'get-run'];
+    const actions = [...readOnly, 'ask-session', 'cancel-run'];
+
+    const start = async (
+      data: ConstructorParameters<typeof ConfigReader>[0],
+    ) => {
+      const attributesOf = (actionId: string) => ({
+        status: 'found' as const,
+        actionId,
+        attributes: {
+          readOnly: readOnly.includes(actionId.split(':')[1]),
+          destructive: false,
+        },
+      });
+      const app = express();
+      app.use(
+        createActionScopeGatewayMiddleware({
+          config: readActionScopeGatewayConfig(new ConfigReader(data)),
+          logger: mockServices.logger.mock(),
+          actionAttributesResolver: {
+            async resolveInvokeAction({ actionId }) {
+              return attributesOf(actionId);
+            },
+            async resolveMcpTool({ toolName }) {
+              return attributesOf(toolName.replace('.', ':'));
+            },
+          },
+        }),
+      );
+      app.post('*', (_req, res) => res.status(200).json({ ok: true }));
+      const server = await new Promise<import('node:http').Server>(resolve => {
+        const s = app.listen(0, '127.0.0.1', () => resolve(s));
+      });
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      return {
+        mcp: async (action: string, token: string) =>
+          (
+            await fetch(`http://127.0.0.1:${port}/api/mcp-actions/v1`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                jsonrpc: '2.0',
+                id: 1,
+                method: 'tools/call',
+                params: { name: `ai-chat.${action}`, arguments: {} },
+              }),
+            })
+          ).status,
+        close: () =>
+          new Promise<void>(resolve => server.close(() => resolve())),
+      };
+    };
+
+    const byDefault = await start({});
+    try {
+      for (const action of actions) {
+        expect(await byDefault.mcp(action, delegated)).toBe(403);
+        expect(await byDefault.mcp(action, scopedUser)).toBe(403);
+        expect(await byDefault.mcp(action, passThrough)).toBe(200);
+      }
+    } finally {
+      await byDefault.close();
+    }
+
+    // Opened to a subagent; the scopes still apply.
+    const opened = await start({
+      actionScopeGateway: { delegatedMcpDeniedActions: ['ai-chat:cancel-run'] },
+    });
+    try {
+      const reader = makeJwt({
+        sub: 'user:default/alice',
+        delegated: true,
+        scope: 'backstage-actions:read',
+      });
+      expect(await opened.mcp('ask-session', scopedUser)).toBe(200);
+      expect(await opened.mcp('ask-session', reader)).toBe(403);
+      expect(await opened.mcp('get-session', reader)).toBe(200);
+      expect(await opened.mcp('cancel-run', scopedUser)).toBe(403);
+    } finally {
+      await opened.close();
+    }
+  });
 });
