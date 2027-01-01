@@ -160,11 +160,11 @@ function createAdvance(deps: RunLoopDeps) {
             })
           : ports.tools,
         policy: () => agents.policy(),
-        longTaskToolIds: new Set([
+        longTaskToolPatterns: [
           PROPOSE_DELEGATION_TOOL_ID,
           LIST_DELEGATION_WORKSPACES_TOOL_ID,
           ...sources.flatMap(source => source.dispatchActions),
-        ]),
+        ],
       }),
       audit,
       logger,

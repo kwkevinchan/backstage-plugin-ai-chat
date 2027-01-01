@@ -98,6 +98,7 @@ export function createUseCases(deps: UseCaseDeps) {
       queueMessage: { queueBridged },
       cancelRun: runs.cancelRun,
       uploadAttachment: attachments.uploadAttachment,
+      deleteAttachment: attachments.deleteAttachment,
     }),
     ...sessions,
     ...runs,

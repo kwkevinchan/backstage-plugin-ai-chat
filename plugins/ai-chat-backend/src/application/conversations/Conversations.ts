@@ -42,6 +42,7 @@ import {
   resolveSessionImagesEnabled,
   type ImageSettings,
 } from '../attachments/attachments';
+import type { DeleteAttachment } from '../attachments/DeleteAttachment';
 import type { UploadAttachment } from '../attachments/UploadAttachment';
 import { isExternalAgent } from '../externalRuntime/externalAgent';
 import type { ModelCatalog } from '../models/ModelCatalog';
@@ -94,6 +95,7 @@ export class Conversations {
       sendMessage: Pick<SendMessage, 'executeBridged'>;
       queueMessage: Pick<QueueService, 'queueBridged'>;
       uploadAttachment: Pick<UploadAttachment, 'execute'>;
+      deleteAttachment: Pick<DeleteAttachment, 'execute'>;
       cancelRun: Pick<CancelRun, 'execute'>;
       approvalTimeoutSeconds: number;
       clock: Clock;
@@ -274,16 +276,37 @@ export class Conversations {
     sessionId: string,
     input: Parameters<Conversations['start']>[0],
   ): Promise<AiChatStartResult> {
-    const { principal, text } = input;
+    const { principal } = input;
     const attachmentIds: string[] = [];
-    for (const attachment of input.attachments ?? []) {
-      const stored = await this.deps.uploadAttachment.execute({
-        principal,
-        sessionId,
-        ...attachment,
-      });
-      attachmentIds.push(stored.id);
+    try {
+      for (const attachment of input.attachments ?? []) {
+        const stored = await this.deps.uploadAttachment.execute({
+          principal,
+          sessionId,
+          ...attachment,
+        });
+        attachmentIds.push(stored.id);
+      }
+      return await this.sendOrQueue(sessionId, input, attachmentIds);
+    } catch (error) {
+      // No run and no queued message took them: do not leave them pending.
+      for (const attachmentId of attachmentIds) {
+        await this.deps.deleteAttachment
+          .execute({ principal, sessionId, attachmentId })
+          .catch(() => {
+            // In use after all, or gone. The send error is the one to report.
+          });
+      }
+      throw error;
     }
+  }
+
+  private async sendOrQueue(
+    sessionId: string,
+    input: Parameters<Conversations['start']>[0],
+    attachmentIds: string[],
+  ): Promise<AiChatStartResult> {
+    const { principal, text } = input;
     const message = {
       principal,
       sessionId,

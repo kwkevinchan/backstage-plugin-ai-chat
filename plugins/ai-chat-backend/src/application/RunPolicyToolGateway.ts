@@ -26,6 +26,7 @@ import type {
 } from '@kwkevinchan/ai-chat-harness';
 import { decidePolicy } from '@kwkevinchan/ai-chat-harness';
 import type { Principal, RunPolicy } from '../domain';
+import { matchesActionPattern } from '../domain/toolset';
 
 /** The tools that read or write the personal memory of the memory module. */
 const MEMORY_TOOL_PREFIX = 'ai-chat:memory.';
@@ -40,8 +41,11 @@ export class RunPolicyToolGateway implements ToolGateway {
       inner: ToolGateway;
       /** The policy of the administrator. */
       policy: () => Promise<PolicySettings>;
-      /** The tools that start a long task or a delegation. */
-      longTaskToolIds: ReadonlySet<string>;
+      /**
+       * The tools that start a long task or a delegation: ids or `*` patterns,
+       * as in `dispatchActions`.
+       */
+      longTaskToolPatterns: readonly string[];
     },
   ) {}
 
@@ -103,7 +107,10 @@ export class RunPolicyToolGateway implements ToolGateway {
 
   private isBlockedId(toolId: string, run: RunPolicy): boolean {
     return (
-      (run.longTasks === 'deny' && this.deps.longTaskToolIds.has(toolId)) ||
+      (run.longTasks === 'deny' &&
+        this.deps.longTaskToolPatterns.some(pattern =>
+          matchesActionPattern(pattern, toolId),
+        )) ||
       (run.personalMemory === 'deny' && toolId.startsWith(MEMORY_TOOL_PREFIX))
     );
   }

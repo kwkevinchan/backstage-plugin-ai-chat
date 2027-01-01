@@ -41,6 +41,7 @@ const tools = [
   tool('demo:send-out', { egress: true }),
   tool('demo:write', { readOnly: false }),
   tool('demo:dispatch', { readOnly: false }),
+  tool('demo:dispatch-build', { readOnly: false }),
   tool('propose_delegation'),
   tool('list_delegation_workspaces'),
   tool('ai-chat:memory.list'),
@@ -55,11 +56,11 @@ const inner: ToolGateway = {
 const gateway = new RunPolicyToolGateway({
   inner,
   policy: async () => ({ byTool: { 'demo:asks': 'ask' } }),
-  longTaskToolIds: new Set([
-    'demo:dispatch',
+  longTaskToolPatterns: [
+    'demo:dispatch*',
     'propose_delegation',
     'list_delegation_workspaces',
-  ]),
+  ],
 });
 
 const ctx = (runPolicy?: RunPolicy): CallContext => ({
@@ -89,6 +90,7 @@ describe('RunPolicyToolGateway', () => {
   it('leaves out long tasks and delegations', async () => {
     const left = await ids({ longTasks: 'deny' });
     expect(left).not.toContain('demo:dispatch');
+    expect(left).not.toContain('demo:dispatch-build');
     expect(left).not.toContain('propose_delegation');
     expect(left).not.toContain('list_delegation_workspaces');
     expect(left).toContain('demo:write');
