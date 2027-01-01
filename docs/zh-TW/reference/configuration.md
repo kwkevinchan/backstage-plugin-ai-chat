@@ -1036,6 +1036,29 @@ AI Chat 用使用者最新一則訊息起草計畫。那則訊息指的是前面
 
 確認卡出現之前，AI Chat 會用 contract 的輸入 schema 檢查每個 `workflow` 步驟的輸入。輸入不符合時，模型可以改正一次。兩次呼叫共用 `draftTimeoutSeconds`。改正後仍不符合，或缺少資訊時，AI Chat 不會產生計畫，並會告訴聊天的模型哪裡有問題。
 
+## 從 MCP 用戶端接續對話（`aiChat.conversations`，預設關閉）
+
+設定步驟見 [21 — 在本機 AI 接續對話](../user-guide/21-continue-from-a-local-ai.md)。
+
+```yaml
+aiChat:
+  conversations:
+    mcpActions:
+      enabled: false
+      defaultWaitSeconds: 20
+      maxWaitSeconds: 50
+      chatPath: /ai-chat
+```
+
+| 設定                                                 | 型別    | 預設值     | 說明                                                                                                                         |
+| ---------------------------------------------------- | ------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `aiChat.conversations`                               | object  | —          | 從聊天頁面以外讀取和接續對話。啟動時讀取。                                                                                   |
+| `aiChat.conversations.mcpActions`                    | object  | —          | `ai-chat:list-sessions`、`ai-chat:get-session`、`ai-chat:ask-session`、`ai-chat:get-run`、`ai-chat:cancel-run` 五個 action。 |
+| `aiChat.conversations.mcpActions.enabled`            | boolean | `false`    | 註冊這些 action。                                                                                                            |
+| `aiChat.conversations.mcpActions.defaultWaitSeconds` | number  | `20`       | 呼叫端沒給 `waitSeconds` 時，`ask-session` 和 `get-run` 等待的秒數。非負整數。                                               |
+| `aiChat.conversations.mcpActions.maxWaitSeconds`     | number  | `50`       | 等待上限，超過的 `waitSeconds` 會被截到這個值。要小於後端前方 proxy 或 Ingress 的請求逾時。非負整數。                        |
+| `aiChat.conversations.mcpActions.chatPath`           | string  | `/ai-chat` | 聊天頁面在 app 裡的路徑，和 `app.baseUrl` 組成 `approvalUrl`。                                                               |
+
 ## Session 之間的對話（`aiChat.conversations`，預設關閉）
 
 在聊天裡怎麼用：[15 — 使用對話畫面](../user-guide/15-use-chat.md)。
@@ -1130,22 +1153,29 @@ actionScopeGateway:
     - 'ai-chat:memory.save'
     - 'ai-chat:memory.update'
     - 'ai-chat:memory.delete'
+  delegatedMcpDeniedActions:
+    - 'ai-chat:list-sessions'
+    - 'ai-chat:get-session'
+    - 'ai-chat:ask-session'
+    - 'ai-chat:get-run'
+    - 'ai-chat:cancel-run'
 ```
 
-| 設定鍵                                     | 型別               | 預設值                                                                                                           | 說明                                                                                          |
-| ------------------------------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `actionScopeGateway`                       | object             | —                                                                                                                | Action scope 閘道。                                                                           |
-| `actionScopeGateway.enabled`               | boolean            | `true`                                                                                                           | 工廠有安裝時，預設開啟 scope 檢查。                                                           |
-| `actionScopeGateway.enforceDelegatedScope` | boolean            | `false`                                                                                                          | 為 true 時，`delegated: true` 且沒有已設定 scope 的 token 回 403。為 false 時寫警告並放行。   |
-| `actionScopeGateway.mcpPathPrefix`         | string             | `/api/mcp-actions`                                                                                               | `@backstage/plugin-mcp-actions-backend` 的掛載前綴。結尾的 `/` 會去掉。                       |
-| `actionScopeGateway.actionCacheTtlMs`      | number             | `30000`                                                                                                          | 從 action 屬性端點讀到的中繼資料快取毫秒數。必須是大於或等於 0 的數。                         |
-| `actionScopeGateway.scopes`                | object             | —                                                                                                                | 依 action 屬性分類對應需要的 OAuth scope。                                                    |
-| `actionScopeGateway.scopes.read`           | string 或 string[] | `backstage-actions:read`                                                                                         | 允許 `readOnly: true` 的 action。                                                             |
-| `actionScopeGateway.scopes.write`          | string 或 string[] | `backstage-actions:write`                                                                                        | 允許非 readOnly 且 `destructive: false` 的 action。                                           |
-| `actionScopeGateway.scopes.destructive`    | string 或 string[] | `backstage-actions:destructive`                                                                                  | 允許 `destructive: true`，或沒有宣告 `destructive` 的 action。                                |
-| `actionScopeGateway.actionScopes`          | object             | `{}`                                                                                                             | 依完整 action id 覆寫 scope。有對到的 action 不再用上面的分類對照。                           |
-| `actionScopeGateway.actionScopes.*`        | string 或 string[] | —                                                                                                                | 某個 action id 需要的 scope。                                                                 |
-| `actionScopeGateway.mcpDeniedActions`      | string 或 string[] | `['ai-chat:deliver-delegation-result', 'ai-chat:memory.save', 'ai-chat:memory.update', 'ai-chat:memory.delete']` | MCP `tools/call` 一律拒絕的 action id。鍵不存在時用這個預設。鍵有寫時，連空清單也照設定使用。 |
+| 設定鍵                                         | 型別               | 預設值                                                                                                             | 說明                                                                                                                                                               |
+| ---------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `actionScopeGateway`                           | object             | —                                                                                                                  | Action scope 閘道。                                                                                                                                                |
+| `actionScopeGateway.enabled`                   | boolean            | `true`                                                                                                             | 工廠有安裝時，預設開啟 scope 檢查。                                                                                                                                |
+| `actionScopeGateway.enforceDelegatedScope`     | boolean            | `false`                                                                                                            | 為 true 時，`delegated: true` 且沒有已設定 scope 的 token 回 403。為 false 時寫警告並放行。                                                                        |
+| `actionScopeGateway.mcpPathPrefix`             | string             | `/api/mcp-actions`                                                                                                 | `@backstage/plugin-mcp-actions-backend` 的掛載前綴。結尾的 `/` 會去掉。                                                                                            |
+| `actionScopeGateway.actionCacheTtlMs`          | number             | `30000`                                                                                                            | 從 action 屬性端點讀到的中繼資料快取毫秒數。必須是大於或等於 0 的數。                                                                                              |
+| `actionScopeGateway.scopes`                    | object             | —                                                                                                                  | 依 action 屬性分類對應需要的 OAuth scope。                                                                                                                         |
+| `actionScopeGateway.scopes.read`               | string 或 string[] | `backstage-actions:read`                                                                                           | 允許 `readOnly: true` 的 action。                                                                                                                                  |
+| `actionScopeGateway.scopes.write`              | string 或 string[] | `backstage-actions:write`                                                                                          | 允許非 readOnly 且 `destructive: false` 的 action。                                                                                                                |
+| `actionScopeGateway.scopes.destructive`        | string 或 string[] | `backstage-actions:destructive`                                                                                    | 允許 `destructive: true`，或沒有宣告 `destructive` 的 action。                                                                                                     |
+| `actionScopeGateway.actionScopes`              | object             | `{}`                                                                                                               | 依完整 action id 覆寫 scope。有對到的 action 不再用上面的分類對照。                                                                                                |
+| `actionScopeGateway.actionScopes.*`            | string 或 string[] | —                                                                                                                  | 某個 action id 需要的 scope。                                                                                                                                      |
+| `actionScopeGateway.mcpDeniedActions`          | string 或 string[] | `['ai-chat:deliver-delegation-result', 'ai-chat:memory.save', 'ai-chat:memory.update', 'ai-chat:memory.delete']`   | MCP `tools/call` 一律拒絕的 action id。鍵不存在時用這個預設。鍵有寫時，連空清單也照設定使用。                                                                      |
+| `actionScopeGateway.delegatedMcpDeniedActions` | string 或 string[] | `['ai-chat:list-sessions', 'ai-chat:get-session', 'ai-chat:ask-session', 'ai-chat:get-run', 'ai-chat:cancel-run']` | 只對 delegated 和帶 scope 的 token 拒絕 MCP `tools/call` 的 action id，互動登入 token 不受影響。設了清單就取代預設；空清單代表對這類 token 開放，仍受 scope 控管。 |
 
 預設情況下，外部 MCP 用戶端可以讀取個人記憶（`ai-chat:memory.list`），但不能新增、修改或刪除。AI Chat 站內的 agent 不經過 MCP，不受影響。`/api/ai-chat/memories` 底下的 HTTP 路由也拒絕 delegated 憑證的變更。
 

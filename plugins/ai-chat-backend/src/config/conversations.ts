@@ -30,6 +30,7 @@ export type ConversationWaitSettings = {
 
 /** `aiChat.conversations`. */
 export type ConversationsConfig = {
+  mcpActions: ConversationWaitSettings & { enabled: boolean };
   crossSession: ConversationWaitSettings & {
     enabled: boolean;
     maxDepth: number;
@@ -39,6 +40,11 @@ export type ConversationsConfig = {
 /** Reads `aiChat.conversations`; `config` is the `aiChat` section. */
 export function readConversations(config: Config): ConversationsConfig {
   return {
+    mcpActions: {
+      enabled:
+        config.getOptionalBoolean('conversations.mcpActions.enabled') === true,
+      ...readWaitSettings(config, 'conversations.mcpActions'),
+    },
     crossSession: {
       enabled:
         config.getOptionalBoolean('conversations.crossSession.enabled') ===

@@ -818,6 +818,31 @@ export interface Config {
      */
     conversations?: {
       /**
+       * Actions an MCP client calls through `mcp-actions`:
+       * `ai-chat:list-sessions`, `ai-chat:get-session`,
+       * `ai-chat:ask-session`, `ai-chat:get-run` and `ai-chat:cancel-run`.
+       */
+      mcpActions?: {
+        /** Registers the actions. Defaults to false. */
+        enabled?: boolean;
+        /**
+         * Seconds `ask-session` and `get-run` wait when the caller names
+         * none. A non-negative integer. Defaults to 20.
+         */
+        defaultWaitSeconds?: number;
+        /**
+         * Longest wait in seconds; a longer `waitSeconds` is cut to it. Keep
+         * it below the timeout of the proxy in front of the backend. A
+         * non-negative integer. Defaults to 50.
+         */
+        maxWaitSeconds?: number;
+        /**
+         * Path of the chat page in the app, used in `approvalUrl`. Defaults
+         * to `/ai-chat`.
+         */
+        chatPath?: string;
+      };
+      /**
        * Built-in tools of a run on the other sessions of its user:
        * `list_sessions`, `read_session`, `ask_session`, `get_session_run` and
        * `cancel_session_run`.

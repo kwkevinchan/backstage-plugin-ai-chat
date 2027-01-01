@@ -37,6 +37,7 @@ import type { WriteQuota } from '../../application/ports/WriteQuota';
 import type { ToolOutputRule } from '../../domain/toolOutput';
 import type { Toolset } from '../../domain/toolset';
 import { ActionsToolGateway } from './ActionsToolGateway';
+import { CONVERSATION_ACTION_IDS } from './conversationActions';
 
 const credentials = mockCredentials.user('user:default/alice');
 const ctx: CallContext = {
@@ -967,4 +968,19 @@ describe('ActionsToolGateway.execute, the quota of changes (T-10)', () => {
     expect(actions.invoke).not.toHaveBeenCalled();
     expect(taken).toEqual([]);
   });
+});
+
+it('does not offer the actions on conversations to a run', async () => {
+  const { actions, gateway } = setup({});
+  actions.actions = [
+    action('catalog:get'),
+    ...CONVERSATION_ACTION_IDS.map(id => action(id)),
+  ];
+
+  expect((await gateway.list(ctx)).map(tool => tool.id)).toEqual([
+    'catalog:get',
+  ]);
+  await expect(
+    gateway.validate('ai-chat:ask-session', {}, ctx),
+  ).resolves.toMatchObject({ valid: false });
 });

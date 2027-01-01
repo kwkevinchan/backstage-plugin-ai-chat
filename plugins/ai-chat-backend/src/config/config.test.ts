@@ -22,6 +22,31 @@ import { disabledPromptNotices } from './prompts';
 const llm = { baseUrl: 'https://llm.test/v1/', model: 'm' };
 
 describe('readAiChatConfig', () => {
+  it('reads the actions on conversations', () => {
+    const read = (mcpActions: JsonObject) =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: { aiChat: { llm, conversations: { mcpActions } } },
+        }),
+      ).conversations.mcpActions;
+
+    expect(
+      read({
+        enabled: true,
+        defaultWaitSeconds: 0,
+        maxWaitSeconds: 30,
+        chatPath: '/chat/',
+      }),
+    ).toEqual({
+      enabled: true,
+      defaultWaitSeconds: 0,
+      maxWaitSeconds: 30,
+      chatPath: '/chat',
+    });
+    expect(() => read({ maxWaitSeconds: -1 })).toThrow('maxWaitSeconds');
+    expect(() => read({ chatPath: 'chat' })).toThrow('chatPath');
+  });
+
   it('reads the settings and applies the defaults', () => {
     const config = readAiChatConfig(
       mockServices.rootConfig({ data: { aiChat: { llm } } }),
@@ -65,15 +90,6 @@ describe('readAiChatConfig', () => {
         pageSnapshot: { enabled: true, maxChars: 6000 },
       },
       systemPrompt: undefined,
-      conversations: {
-        crossSession: {
-          enabled: false,
-          maxDepth: 2,
-          defaultWaitSeconds: 20,
-          maxWaitSeconds: 50,
-          chatPath: '/ai-chat',
-        },
-      },
       maxToolOutputChars: 20000,
       toolOutput: [],
       writesPerMinute: undefined,
@@ -145,6 +161,21 @@ describe('readAiChatConfig', () => {
         alwaysLoad: [],
         hints: {},
         maxLoadedTools: 40,
+      },
+      conversations: {
+        mcpActions: {
+          enabled: false,
+          defaultWaitSeconds: 20,
+          maxWaitSeconds: 50,
+          chatPath: '/ai-chat',
+        },
+        crossSession: {
+          enabled: false,
+          maxDepth: 2,
+          defaultWaitSeconds: 20,
+          maxWaitSeconds: 50,
+          chatPath: '/ai-chat',
+        },
       },
       pageContext: { routes: [] },
       title: { timeoutSeconds: 8, externalRuntime: 'truncate' },

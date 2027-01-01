@@ -25,3 +25,4 @@
 19. [18 — 記住使用者與儲存庫](18-remember-users.md)
 20. [19 — 把工作委派給程式代理](19-delegate-work.md)
 21. [20 — 接很多工具與 Skill 綁定工具](20-manage-many-tools.md)
+22. [21 — 在本機 AI 接續對話](21-continue-from-a-local-ai.md)
