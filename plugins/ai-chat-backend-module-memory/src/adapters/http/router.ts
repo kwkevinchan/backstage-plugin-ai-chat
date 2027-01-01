@@ -24,6 +24,7 @@ import {
   NotAllowedError,
   NotFoundError,
 } from '@backstage/errors';
+import { isDelegatedRequest } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import express from 'express';
 import {
   MemoryOrganizeUnavailableError,
@@ -55,6 +56,8 @@ export interface CreateMemoryRouterDeps {
   maxMemoriesPerUser?: number;
   coreMaxChars?: number;
   logger?: Pick<LoggerService, 'warn'>;
+  /** True when `auth.omitIdentityTokenOwnershipClaim` is explicitly false. */
+  requireOwnershipClaim?: boolean;
 }
 
 function serializeMemory(m: MemoryRecord) {
@@ -105,6 +108,8 @@ function causeErrorName(cause: unknown): string | undefined {
  *   `400` invalid input, `409` with `conflictIndices`, `503` if unavailable).
  *
  * Non-user principals (service tokens, unauthenticated callers) are rejected.
+ * A delegated credential reads only: the other routes return `403`
+ * `DelegatedApprovalForbidden`.
  * Deletion removes the memory from storage and search immediately, but does
  * not retroactively modify historical model input logs stored on sessions.
  *
@@ -131,6 +136,20 @@ export function createMemoryRouter(
     const userRef = credentials.principal.userEntityRef;
     if (!userRef) {
       throw new NotAllowedError('User credentials are required');
+    }
+    // A delegated credential reads only, as on the routes of the plugin.
+    if (
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+      isDelegatedRequest(req, credentials, {
+        requireOwnershipClaim: deps.requireOwnershipClaim,
+      })
+    ) {
+      throw Object.assign(
+        new NotAllowedError(
+          'Delegated credentials cannot change data, confirm plans or approve actions',
+        ),
+        { name: 'DelegatedApprovalForbidden', statusCode: 403 },
+      );
     }
     return userRef;
   }

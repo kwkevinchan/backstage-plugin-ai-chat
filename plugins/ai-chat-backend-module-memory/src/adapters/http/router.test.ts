@@ -43,6 +43,7 @@ describe('createMemoryRouter', () => {
       maxMemoriesPerUser?: number;
       coreMaxChars?: number;
       logger?: { warn: jest.Mock };
+      requireOwnershipClaim?: boolean;
     },
   ) {
     const app = express();
@@ -54,6 +55,7 @@ describe('createMemoryRouter', () => {
         maxMemoriesPerUser: options?.maxMemoriesPerUser,
         coreMaxChars: options?.coreMaxChars,
         logger: options?.logger,
+        requireOwnershipClaim: options?.requireOwnershipClaim,
         httpAuth: {
           credentials: async req => {
             const header = req.header('x-test-user');
@@ -88,7 +90,7 @@ describe('createMemoryRouter', () => {
           return;
         }
         if (err instanceof NotAllowedError) {
-          res.status(403).json({ error: err.message });
+          res.status(403).json({ error: err.message, name: err.name });
           return;
         }
         if (err.status === 413 || err.statusCode === 413) {
@@ -684,5 +686,50 @@ describe('createMemoryRouter', () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain(
       'Top secret user memory',
     );
+  });
+
+  it('lets a delegated credential read only', async () => {
+    const jwt = (payload: object) =>
+      `Bearer ${[{ typ: 'vnd.backstage.user', alg: 'ES256' }, payload]
+        .map(part => Buffer.from(JSON.stringify(part)).toString('base64url'))
+        .join('.')}.sig`;
+    const sub = 'user:default/alice';
+    const store = new MemoryMemoryStore();
+    const app = buildApp(store, { requireOwnershipClaim: true });
+    const stored = await store.upsert(sub, {
+      content: 'Alice prefers Go',
+      source: 'stated',
+    });
+    if (stored.status !== 'stored') throw new Error('not stored');
+    const { memory } = stored;
+    const as = (token: string, call: request.Test) =>
+      call.set('x-test-user', sub).set('Authorization', token);
+
+    const delegated = [
+      jwt({ sub, ent: [sub], delegated: true }),
+      // A DCR or CIMD token: no `ent` claim.
+      jwt({ sub }),
+    ];
+    for (const token of delegated) {
+      for (const call of [
+        request(app).post('/memories').send({ content: 'x' }),
+        request(app).patch(`/memories/${memory.id}`).send({ pinned: true }),
+        request(app).delete(`/memories/${memory.id}`),
+        request(app).post('/memories/organize/preview').send({}),
+        request(app).post('/memories/organize/apply').send({ changes: [] }),
+      ]) {
+        const res = await as(token, call).expect(403);
+        expect(res.body.name).toBe('DelegatedApprovalForbidden');
+      }
+      await as(token, request(app).get('/memories')).expect(200);
+    }
+
+    const interactive = jwt({ sub, ent: [sub] });
+    await as(interactive, request(app).post('/memories'))
+      .send({ content: 'Alice owns billing' })
+      .expect(201);
+    await as(interactive, request(app).patch(`/memories/${memory.id}`))
+      .send({ pinned: true })
+      .expect(200);
   });
 });

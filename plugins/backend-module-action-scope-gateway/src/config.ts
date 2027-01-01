@@ -71,6 +71,9 @@ export const DEFAULT_ACTION_SCOPES: ActionScopeMapping = {
  */
 export const DEFAULT_MCP_DENIED_ACTIONS: readonly string[] = [
   'ai-chat:deliver-delegation-result',
+  'ai-chat:memory.save',
+  'ai-chat:memory.update',
+  'ai-chat:memory.delete',
 ];
 
 const DEFAULT_MCP_PATH_PREFIX = '/api/mcp-actions';

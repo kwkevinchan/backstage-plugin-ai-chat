@@ -113,6 +113,7 @@ export interface CreateMemoryRouterDeps {
   maxMemoriesPerUser?: number;
   // (undocumented)
   organizer?: MemoryOrganizer;
+  requireOwnershipClaim?: boolean;
   // (undocumented)
   store: MemoryStore;
 }
