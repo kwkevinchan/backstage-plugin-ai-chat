@@ -15,7 +15,7 @@
  */
 
 import { ConfigReader } from '@backstage/config';
-import { readDelegationConfig } from './delegation';
+import { readDelegationConfig, warnOfUnmarkedDcrTokens } from './delegation';
 import {
   DEFAULT_DELEGATION_OFFLINE_READ_SCOPES,
   DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES,
@@ -436,6 +436,31 @@ describe('readDelegationConfig', () => {
     'clientIdMetadataDocuments',
     'experimentalClientIdMetadataDocuments',
   ];
+
+  it.each(DCR_CIMD_SWITCHES)(
+    'warns about auth.%s without delegation when tokens may omit ent',
+    name => {
+      const warned = (auth: object) => {
+        const logger = { warn: jest.fn() };
+        warnOfUnmarkedDcrTokens(new ConfigReader({ auth }), logger);
+        return logger.warn.mock.calls.length;
+      };
+      expect(warned({ [name]: { enabled: true } })).toBe(1);
+      expect(
+        warned({
+          [name]: { enabled: true },
+          omitIdentityTokenOwnershipClaim: true,
+        }),
+      ).toBe(1);
+      expect(
+        warned({
+          [name]: { enabled: true },
+          omitIdentityTokenOwnershipClaim: false,
+        }),
+      ).toBe(0);
+      expect(warned({ [name]: { enabled: false } })).toBe(0);
+    },
+  );
 
   it.each(DCR_CIMD_SWITCHES)(
     'stays inactive when auth.%s is enabled and tokens may omit ent',

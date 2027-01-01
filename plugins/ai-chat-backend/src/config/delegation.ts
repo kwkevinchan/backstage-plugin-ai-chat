@@ -267,26 +267,12 @@ export function readDelegationConfig(root: Config): DelegationConfig {
     ...(offlineAuth ? { offlineAuth } : {}),
   };
 
-  const dcrEnabled =
-    root.getOptionalBoolean(
-      'auth.experimentalDynamicClientRegistration.enabled',
-    ) === true;
-  const cimdEnabled =
-    root.getOptionalBoolean('auth.clientIdMetadataDocuments.enabled') ===
-      true ||
-    root.getOptionalBoolean(
-      'auth.experimentalClientIdMetadataDocuments.enabled',
-    ) === true;
-  // A DCR/CIMD token carries no `delegated` claim. Only a missing `ent` claim
-  // tells it from an interactive sign-in, so that claim must be in the tokens.
-  const ownershipClaimRequired =
-    root.getOptionalBoolean('auth.omitIdentityTokenOwnershipClaim') === false;
-  if ((dcrEnabled || cimdEnabled) && !ownershipClaimRequired) {
+  if (dcrTokensPassAsSignIn(root)) {
     return {
       enabled: true,
       active: false,
       disabledReason:
-        'aiChat.delegation.enabled is true, but Backstage DCR/CIMD OIDC endpoints are enabled and their tokens cannot be told apart from an interactive sign-in; turn DCR/CIMD off or set auth.omitIdentityTokenOwnershipClaim: false; delegation will remain inactive',
+        'aiChat.delegation.enabled is true, but Backstage DCR/CIMD OIDC endpoints are enabled and their tokens cannot be told apart from an interactive sign-in, so external clients can also call the write and approval APIs of AI Chat; turn DCR/CIMD off or set auth.omitIdentityTokenOwnershipClaim: false; delegation will remain inactive',
       ...shared,
     };
   }
@@ -306,6 +292,38 @@ export function readDelegationConfig(root: Config): DelegationConfig {
     active: true,
     ...shared,
   };
+}
+
+/**
+ * True when Backstage DCR or CIMD is on and its tokens pass as an interactive
+ * sign-in. Such a token carries no `delegated` claim. Only a missing `ent`
+ * claim tells it apart, so that claim must be in the sign-in tokens.
+ */
+function dcrTokensPassAsSignIn(root: Config): boolean {
+  const enabled = [
+    'auth.experimentalDynamicClientRegistration.enabled',
+    'auth.clientIdMetadataDocuments.enabled',
+    'auth.experimentalClientIdMetadataDocuments.enabled',
+  ].some(key => root.getOptionalBoolean(key) === true);
+  return (
+    enabled &&
+    root.getOptionalBoolean('auth.omitIdentityTokenOwnershipClaim') !== false
+  );
+}
+
+/**
+ * Warns at startup about DCR or CIMD tokens that pass as a sign-in. With
+ * delegation enabled, its `disabledReason` already says so.
+ */
+export function warnOfUnmarkedDcrTokens(
+  root: Config,
+  logger: { warn(message: string): void },
+): void {
+  if (root.getOptionalBoolean('aiChat.delegation.enabled') === true) return;
+  if (!dcrTokensPassAsSignIn(root)) return;
+  logger.warn(
+    'Backstage DCR/CIMD OIDC endpoints are enabled and auth.omitIdentityTokenOwnershipClaim is not false: their tokens cannot be told apart from an interactive sign-in, so external MCP or OIDC clients can call the write and approval APIs of AI Chat. Set auth.omitIdentityTokenOwnershipClaim: false, or turn DCR/CIMD off',
+  );
 }
 
 /**
