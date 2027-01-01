@@ -31,9 +31,8 @@ import {
   user,
 } from '../../testData';
 import {
-  INSERT_LIMIT_TEXT,
   QUEUED_GONE_TEXT,
-  RUN_NOT_RUNNING_TEXT,
+  RUN_STILL_STOPPING_TEXT,
 } from '../../application/sessionChatHelpers';
 import { useSessionChat } from '../../application/useSessionChat';
 import { toCompleteAttachment } from './attachmentAdapter';
@@ -110,7 +109,7 @@ function setup(d: ChatSessionDetail) {
       editQueued: chat.editQueued,
       removeQueued: chat.removeQueued,
       moveQueued: chat.moveQueued,
-      insertQueued: chat.insertQueued,
+      sendQueuedNow: chat.sendQueuedNow,
     });
     return { chat, queue };
   });
@@ -272,37 +271,76 @@ describe('queue adapter: changes to the queue', () => {
 describe('queue adapter: move to the steer lane ("send now")', () => {
   const steer = { lane: 'steer', insertAfter: null } as const;
 
-  it('reads the queue, then moves the message into the running run (POST queue/:queuedId/insert)', async () => {
-    const { api, result } = setup(runningDetail());
-    // Another tab changed it: the screen shows the stored text, and the
-    // backend inserts what is stored.
-    api.getQueue.mockResolvedValue({
-      items: [queued('q1', 'a'), queued('q2', 'b changed', 2)],
-      paused: false,
+  /** The session once `b` started the next run. */
+  const sentDetail = () =>
+    detail({
+      run: run('running', 'r-2'),
+      items: items(user('start the work'), user('b')),
+      queue: queueOf('a', 'c'),
     });
-    api.insertQueuedMessage.mockResolvedValue(insertedItem(7, 'b changed'));
-
-    await act(() => result.current.queue.move('q2', steer));
-
-    expect(api.getQueue).toHaveBeenCalledWith('s-1');
-    expect(api.insertQueuedMessage).toHaveBeenCalledWith('s-1', 'q2', {
-      runId: 'r-1',
-    });
-    expect(api.getQueue.mock.invocationCallOrder[0]).toBeLessThan(
-      api.insertQueuedMessage.mock.invocationCallOrder[0],
+  function newRun() {
+    const stream = openStream();
+    stream.push(
+      { type: 'start', messageId: 'run_r-2' },
+      {
+        type: 'data-run',
+        data: { runId: 'r-2', status: 'running' },
+        transient: true,
+      },
     );
-    const { queue } = result.current;
-    expect(queue.items.map(item => item.id)).toEqual(['q1']);
-    expect(queue.steerItems.map(item => item.id)).toEqual([
-      insertedItemId(2),
-      insertedItemId(7),
+    return stream.response;
+  }
+
+  it('reads the queue, then sends the message as a new run and follows its stream', async () => {
+    const { api, result } = setup(runningDetail());
+    // The first read is before the send; later ones are without `b`.
+    api.getQueue
+      .mockResolvedValue(queueOf('a', 'c'))
+      .mockResolvedValueOnce(queueOf('a', 'b', 'c'));
+    api.sendQueuedNow.mockResolvedValue(newRun());
+    api.getSession.mockResolvedValue(sentDetail());
+
+    act(() => {
+      result.current.queue.move('q2', steer);
+    });
+
+    await waitFor(() => expect(result.current.chat.activeRun?.id).toBe('r-2'));
+    expect(api.sendQueuedNow).toHaveBeenCalledWith(
+      's-1',
+      'q2',
+      expect.anything(),
+    );
+    expect(api.getQueue.mock.invocationCallOrder[0]).toBeLessThan(
+      api.sendQueuedNow.mock.invocationCallOrder[0],
+    );
+    // The page does not stop the run itself: the backend does.
+    expect(api.cancelRun).not.toHaveBeenCalled();
+    expect(result.current.queue.items.map(item => item.parts[0])).toEqual([
+      { type: 'text', text: 'a' },
+      { type: 'text', text: 'c' },
     ]);
-    expect(queue.steerItems[1].parts).toEqual([
-      { type: 'text', text: 'b changed' },
-    ]);
+    expect(
+      result.current.chat.messages.filter(m => m.role === 'user').at(-1)?.parts,
+    ).toMatchObject([{ type: 'text', text: 'b' }]);
+    await waitFor(() => expect(result.current.chat.sendingNow).toBe(false));
   });
 
-  it('does not insert a message that the stored queue no longer has', async () => {
+  it('sends while the run waits for a decision', async () => {
+    const { api, result } = setup(waitingDetail());
+    api.getQueue.mockResolvedValue(queueOf('a', 'b', 'c'));
+    api.sendQueuedNow.mockResolvedValue(newRun());
+    api.getSession.mockResolvedValue(sentDetail());
+
+    act(() => {
+      result.current.queue.move('q2', steer);
+    });
+
+    await waitFor(() => expect(result.current.chat.activeRun?.id).toBe('r-2'));
+    expect(api.sendQueuedNow).toHaveBeenCalledTimes(1);
+    expect(result.current.chat.awaiting).toEqual([]);
+  });
+
+  it('does not stop the run for a message that the stored queue no longer has', async () => {
     const { api, result } = setup(runningDetail());
     api.getQueue.mockResolvedValue({
       items: [queued('q1', 'a')],
@@ -311,87 +349,43 @@ describe('queue adapter: move to the steer lane ("send now")', () => {
 
     await act(() => result.current.queue.move('q2', steer));
 
-    expect(api.insertQueuedMessage).not.toHaveBeenCalled();
+    expect(api.sendQueuedNow).not.toHaveBeenCalled();
     expect(result.current.chat.queueNotice).toBe(QUEUED_GONE_TEXT);
     expect(result.current.queue.items.map(item => item.id)).toEqual(['q1']);
   });
 
-  it('404: the message was removed or sent; it says so and reads the queue again', async () => {
-    const { api, result } = setup(runningDetail());
-    api.getQueue
-      .mockResolvedValueOnce(queueOf('a', 'b', 'c'))
-      .mockResolvedValueOnce(queueOf('a', 'c'));
-    api.insertQueuedMessage.mockRejectedValue(
-      await refusal(404, 'QueuedMessageNotFound'),
-    );
+  it.each([
+    [404, 'QueuedMessageNotFound', QUEUED_GONE_TEXT],
+    [409, 'RunStillStopping', RUN_STILL_STOPPING_TEXT],
+  ])(
+    '%i %s: says so, reads the session and follows the run again',
+    async (status, name, notice) => {
+      const { api, result } = setup(runningDetail());
+      api.getQueue.mockResolvedValue(queueOf('a', 'b', 'c'));
+      api.sendQueuedNow.mockRejectedValue(await refusal(status, name));
+      api.getSession.mockResolvedValue(runningDetail());
+      await waitFor(() => expect(api.follow).toHaveBeenCalledTimes(1));
 
-    await act(() => result.current.queue.move('q2', steer));
+      await act(() => result.current.queue.move('q2', steer));
 
-    expect(result.current.chat.queueNotice).toBe(QUEUED_GONE_TEXT);
-    expect(api.getQueue).toHaveBeenCalledTimes(2);
-    expect(result.current.queue.items.map(item => item.parts[0])).toEqual([
-      { type: 'text', text: 'a' },
-      { type: 'text', text: 'c' },
-    ]);
-  });
-
-  it('409 RunNotRunning: the run ended or waits; it says so and reads the session again', async () => {
-    const { api, result } = setup(runningDetail());
-    api.getQueue.mockResolvedValue(queueOf('a', 'b', 'c'));
-    api.insertQueuedMessage.mockRejectedValue(
-      await refusal(409, 'RunNotRunning'),
-    );
-    // The queue sent the first message as the next run.
-    api.getSession.mockResolvedValue(
-      detail({
-        run: run('running', 'r-2'),
-        items: items(user('start the work'), user('b')),
-        queue: queueOf('a', 'c'),
-      }),
-    );
-
-    await act(() => result.current.queue.move('q2', steer));
-
-    expect(result.current.chat.queueNotice).toBe(RUN_NOT_RUNNING_TEXT);
-    expect(api.getSession).toHaveBeenCalledWith('s-1');
-    await waitFor(() => expect(result.current.chat.activeRun?.id).toBe('r-2'));
-    expect(result.current.queue.items).toHaveLength(2);
-  });
-
-  it('409 InsertLimitReached: the message stays in the queue, and it says why', async () => {
-    const { api, result } = setup(runningDetail());
-    api.getQueue.mockResolvedValue(queueOf('a', 'b', 'c'));
-    api.insertQueuedMessage.mockRejectedValue(
-      await refusal(409, 'InsertLimitReached'),
-    );
-
-    await act(() => result.current.queue.move('q2', steer));
-
-    expect(result.current.chat.queueNotice).toBe(INSERT_LIMIT_TEXT);
-    expect(result.current.queue.items.map(item => item.id)).toEqual([
-      'q1',
-      'q2',
-      'q3',
-    ]);
-  });
+      await waitFor(() => expect(api.follow).toHaveBeenCalledTimes(2));
+      expect(result.current.chat.queueNotice).toBe(notice);
+      expect(result.current.chat.error).toBeUndefined();
+      expect(result.current.queue.items).toHaveLength(3);
+    },
+  );
 
   it('takes one send now at a time', async () => {
     const { api, result } = setup(runningDetail());
     api.getQueue.mockResolvedValue(queueOf('a', 'b', 'c'));
-    api.insertQueuedMessage.mockResolvedValue(insertedItem(7, 'b'));
+    api.sendQueuedNow.mockResolvedValue(newRun());
+    api.getSession.mockResolvedValue(sentDetail());
 
     await act(async () => {
       const first = result.current.queue.move('q2', steer);
       const second = result.current.queue.move('q2', steer);
       await Promise.all([first, second]);
     });
-    expect(api.insertQueuedMessage).toHaveBeenCalledTimes(1);
-  });
-
-  it('asks nothing while the run waits for a decision', async () => {
-    const { api, result } = setup(waitingDetail());
-    await act(() => result.current.queue.move('q2', steer));
-    expect(api.getQueue).not.toHaveBeenCalled();
-    expect(api.insertQueuedMessage).not.toHaveBeenCalled();
+    expect(api.sendQueuedNow).toHaveBeenCalledTimes(1);
   });
 });

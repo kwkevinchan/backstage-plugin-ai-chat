@@ -61,14 +61,13 @@ export const aiChatTranslationRef: TranslationRef<
     readonly 'queue.gone': 'That message was sent or removed already.';
     readonly 'queue.tooLong': 'Message exceeds the {{max}}-character limit ({{length}} / {{max}}).';
     readonly 'queue.draftRecovered': 'That message was sent or removed already. Your draft was moved to the message box.';
-    readonly 'queue.insertLimit': 'The run takes no more messages. This one stays in the queue.';
     readonly 'queue.newFirst': 'New messages go first, the queue follows';
     readonly 'queue.pausedCredentials': 'Queue paused. Your sign-in is about to expire; Continue uses your new sign-in.';
     readonly 'queue.pausedRunNotCompleted': 'Queue paused. The last run did not end normally.';
     readonly 'queue.pausedShuttingDown': 'Queue paused. The server was shutting down.';
     readonly 'queue.runCannotTake': 'The run could not take the message. Send it again when the run has ended.';
-    readonly 'queue.runNotRunning': 'The run is not running any more. The queue is up to date now.';
-    readonly 'queue.sendNowHint': 'Add this message to the run that goes on';
+    readonly 'queue.sendNowHint': 'Stop the current run and send this message now';
+    readonly 'queue.stillStopping': 'The run has not stopped yet. Your message is still queued; try again.';
     readonly 'composer.placeholder': 'Write a message (Enter sends, Shift+Enter starts a new line)';
     readonly 'composer.hintAfterSend': 'After you send, the queue continues when this run ends.';
     readonly 'composer.hintWaiting': 'An action waits for your decision. New messages can only be queued; they are sent when the run ends.';

@@ -63,46 +63,47 @@
 
 後端在下列路由詢問 `ai-chat.session.read`。沒有通過時，路由回 404，和對話不存在一樣。
 
-| 路由                                               | 誰可以呼叫                     | 詢問後還檢查                             |
-| -------------------------------------------------- | ------------------------------ | ---------------------------------------- |
-| `GET /sessions`                                    | 任何使用者，只列自己的對話     | 每一列各問一次；沒通過的列不列出         |
-| `GET /sessions/{id}`                               | 擁有者、被分享的人             | 被分享的人只看到分享範圍內的紀錄         |
-| `GET /sessions/{id}/stream`                        | 擁有者、被分享的人             | 被分享的人只能跟隨沒到期的即時分享       |
-| `GET /sessions/{id}/attachments/{attachmentId}`    | 擁有者、被分享的人             | 被分享的人只能讀分享範圍內訊息的圖片     |
-| `GET /sessions/{id}/async-tasks/{taskId}`          | 擁有者、被分享的人             | 任務必須出現在看得到的工具結果裡         |
-| `POST /sessions/{id}/fork`                         | 擁有者、被分享的人             | 只複製看得到的紀錄                       |
-| `POST /sessions/{id}/runs/{runId}/cancel`          | 讀得到對話的人                 | 再詢問 `ai-chat.run.cancel`              |
-| `GET /sessions/{id}/runs/{runId}/model-inputs`     | 擁有者                         | 被分享的人回 404                         |
-| `GET /sessions/{id}/queue`                         | 擁有者                         | 被分享的人回 404                         |
-| `PATCH /sessions/{id}`                             | 擁有者                         | 新加的工具集要通過 `ai-chat.toolset.use` |
-| `DELETE /sessions/{id}`                            | 擁有者                         | —                                        |
-| `GET /sessions/{id}/tools`                         | 擁有者                         | —                                        |
-| `POST /sessions/{id}/attachments`                  | 擁有者                         | —                                        |
-| `DELETE /sessions/{id}/attachments/{attachmentId}` | 擁有者                         | —                                        |
-| `POST /sessions/{id}/runs`                         | 擁有者                         | —                                        |
-| `POST /sessions/{id}/runs/{runId}/messages`        | 擁有者                         | —                                        |
-| `POST /sessions/{id}/tool-calls/{callId}/decision` | 擁有者                         | —                                        |
-| `POST /sessions/{id}/resume`                       | 擁有者                         | —                                        |
-| `POST /sessions/{id}/queue`                        | 擁有者                         | —                                        |
-| `PUT /sessions/{id}/queue/order`                   | 擁有者                         | —                                        |
-| `POST /sessions/{id}/queue/resume`                 | 擁有者                         | —                                        |
-| `PATCH /sessions/{id}/queue/{queuedId}`            | 擁有者                         | —                                        |
-| `DELETE /sessions/{id}/queue/{queuedId}`           | 擁有者                         | —                                        |
-| `POST /sessions/{id}/queue/{queuedId}/insert`      | 擁有者                         | —                                        |
-| `GET /sessions/{id}/shares`                        | 擁有者                         | —                                        |
-| `POST /sessions/{id}/shares`                       | 擁有者                         | —                                        |
-| `PATCH /sessions/{id}/shares/{shareId}`            | 擁有者                         | —                                        |
-| `DELETE /sessions/{id}/shares/{shareId}`           | 擁有者                         | —                                        |
-| `GET /expired-sessions`                            | 任何使用者，只列自己的過期對話 | 每一列各問一次；沒通過的列不列出         |
-| `GET /expired-sessions/{id}`                       | 擁有者                         | 分享不延續到過期對話                     |
-| `POST /expired-sessions/{id}/fork`                 | 擁有者                         | 同 `GET /expired-sessions/{id}`          |
+| 路由                                               | 誰可以呼叫                     | 詢問後還檢查                               |
+| -------------------------------------------------- | ------------------------------ | ------------------------------------------ |
+| `GET /sessions`                                    | 任何使用者，只列自己的對話     | 每一列各問一次；沒通過的列不列出           |
+| `GET /sessions/{id}`                               | 擁有者、被分享的人             | 被分享的人只看到分享範圍內的紀錄           |
+| `GET /sessions/{id}/stream`                        | 擁有者、被分享的人             | 被分享的人只能跟隨沒到期的即時分享         |
+| `GET /sessions/{id}/attachments/{attachmentId}`    | 擁有者、被分享的人             | 被分享的人只能讀分享範圍內訊息的圖片       |
+| `GET /sessions/{id}/async-tasks/{taskId}`          | 擁有者、被分享的人             | 任務必須出現在看得到的工具結果裡           |
+| `POST /sessions/{id}/fork`                         | 擁有者、被分享的人             | 只複製看得到的紀錄                         |
+| `POST /sessions/{id}/runs/{runId}/cancel`          | 讀得到對話的人                 | 再詢問 `ai-chat.run.cancel`                |
+| `GET /sessions/{id}/runs/{runId}/model-inputs`     | 擁有者                         | 被分享的人回 404                           |
+| `GET /sessions/{id}/queue`                         | 擁有者                         | 被分享的人回 404                           |
+| `PATCH /sessions/{id}`                             | 擁有者                         | 新加的工具集要通過 `ai-chat.toolset.use`   |
+| `DELETE /sessions/{id}`                            | 擁有者                         | —                                          |
+| `GET /sessions/{id}/tools`                         | 擁有者                         | —                                          |
+| `POST /sessions/{id}/attachments`                  | 擁有者                         | —                                          |
+| `DELETE /sessions/{id}/attachments/{attachmentId}` | 擁有者                         | —                                          |
+| `POST /sessions/{id}/runs`                         | 擁有者                         | —                                          |
+| `POST /sessions/{id}/runs/{runId}/messages`        | 擁有者                         | —                                          |
+| `POST /sessions/{id}/tool-calls/{callId}/decision` | 擁有者                         | —                                          |
+| `POST /sessions/{id}/resume`                       | 擁有者                         | —                                          |
+| `POST /sessions/{id}/queue`                        | 擁有者                         | —                                          |
+| `PUT /sessions/{id}/queue/order`                   | 擁有者                         | —                                          |
+| `POST /sessions/{id}/queue/resume`                 | 擁有者                         | —                                          |
+| `PATCH /sessions/{id}/queue/{queuedId}`            | 擁有者                         | —                                          |
+| `DELETE /sessions/{id}/queue/{queuedId}`           | 擁有者                         | —                                          |
+| `POST /sessions/{id}/queue/{queuedId}/send-now`    | 擁有者                         | 有進行中的 Run 時詢問 `ai-chat.run.cancel` |
+| `POST /sessions/{id}/queue/{queuedId}/insert`      | 擁有者                         | —                                          |
+| `GET /sessions/{id}/shares`                        | 擁有者                         | —                                          |
+| `POST /sessions/{id}/shares`                       | 擁有者                         | —                                          |
+| `PATCH /sessions/{id}/shares/{shareId}`            | 擁有者                         | —                                          |
+| `DELETE /sessions/{id}/shares/{shareId}`           | 擁有者                         | —                                          |
+| `GET /expired-sessions`                            | 任何使用者，只列自己的過期對話 | 每一列各問一次；沒通過的列不列出           |
+| `GET /expired-sessions/{id}`                       | 擁有者                         | 分享不延續到過期對話                       |
+| `POST /expired-sessions/{id}/fork`                 | 擁有者                         | 同 `GET /expired-sessions/{id}`            |
 
 - 只有擁有者能呼叫的路由，後端先檢查擁有者，再詢問 `ai-chat.session.read`。權限政策回答 DENY 時，擁有者也收到 404。
 - 佇列裡的訊息在前一個 Run 結束後自動送出時，後端用同樣的規則檢查擁有者和權限。
 
 ### `ai-chat.run.cancel`
 
-只有 `POST /sessions/{id}/runs/{runId}/cancel` 詢問這個權限。後端先詢問 `ai-chat.session.read`，通過後再詢問 `ai-chat.run.cancel`。任何一個沒通過時，路由回 404。
+`POST /sessions/{id}/runs/{runId}/cancel` 詢問這個權限；`POST /sessions/{id}/queue/{queuedId}/send-now` 需要中斷 Run 時也會詢問。後端先詢問 `ai-chat.session.read`，通過後再詢問 `ai-chat.run.cancel`。任何一個沒通過時，路由回 404。
 
 所以，權限政策不能讓一個群組停止它讀不到的對話的 Run。要讓群組停止別人的 Run，擁有者必須先把對話分享給那個群組。
 

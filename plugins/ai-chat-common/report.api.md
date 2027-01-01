@@ -705,6 +705,7 @@ export const chatPaths: {
   queue: (id: string) => string;
   queuedMessage: (id: string, queuedId: string) => string;
   insertQueuedMessage: (id: string, queuedId: string) => string;
+  sendQueuedNow: (id: string, queuedId: string) => string;
   queueOrder: (id: string) => string;
   queueResume: (id: string) => string;
   resume: (id: string) => string;

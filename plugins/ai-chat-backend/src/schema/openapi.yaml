@@ -2634,6 +2634,34 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /sessions/{id}/queue/{queuedId}/send-now:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - $ref: '#/components/parameters/queuedId'
+    post:
+      operationId: sendQueuedMessageNow
+      tags: [Queue]
+      summary: Stop the active run, send this queued message and stream its run.
+      parameters:
+        - $ref: '#/components/parameters/idpToken'
+      description: 'Checks the queued message, then stops the active run as the cancel route does (`ai-chat.run.cancel`), and starts a run with that message; with no active run it only starts it. The other queued messages keep their order. 404 `QueuedMessageNotFound` when the message was removed or sent; nothing is stopped then. 409 `RunStillStopping` when the run does not stop in time. 400 `ImagesNotSupported`, 429 `TooManyActiveRuns` and 503 as for the queue resume route. The message stays queued when no run starts with it.'
+      responses:
+        '200':
+          $ref: '#/components/responses/Stream'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /sessions/{id}/queue/{queuedId}/insert:
     parameters:
       - $ref: '#/components/parameters/sessionId'

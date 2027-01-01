@@ -450,6 +450,10 @@ export class AiChatClient implements AiChatApi {
     return response.status === 204 ? undefined : response;
   }
 
+  sendQueuedNow(id: string, queuedId: string, signal?: AbortSignal) {
+    return this.post(chatPaths.sendQueuedNow(id, queuedId), {}, signal, true);
+  }
+
   async getInputConfig() {
     const response = await this.request(chatPaths.inputConfig());
     return (await response.json()) as ChatInputConfig;

@@ -21,7 +21,6 @@ import {
   call,
   detail,
   inserted,
-  insertedItem,
   items,
   mockApi,
   openStream,
@@ -248,68 +247,57 @@ describe('the queue while a run is running', () => {
     ).toBeEnabled();
   });
 
-  it('Send now moves the queued message into the run: it leaves the queue and waits to be read', async () => {
+  /** The stream of the run that the queued message started. */
+  function newRun() {
+    const stream = openStream();
+    stream.push(
+      { type: 'start', messageId: 'run_r-2' },
+      {
+        type: 'data-run',
+        data: { runId: 'r-2', status: 'running' },
+        transient: true,
+      },
+    );
+    return stream.response;
+  }
+
+  it('Send now sends the queued message as a new run: it leaves the queue and shows in the chat', async () => {
     const api = mockApi();
-    api.getQueue.mockResolvedValue({
-      items: [queued('q1', 'first'), queued('q2', 'second', 2)],
-      paused: false,
-    });
-    api.insertQueuedMessage.mockResolvedValue(insertedItem(5, 'second'));
+    api.getQueue
+      .mockResolvedValue({ items: [queued('q1', 'first')], paused: false })
+      .mockResolvedValueOnce({
+        items: [queued('q1', 'first'), queued('q2', 'second', 2)],
+        paused: false,
+      });
+    api.sendQueuedNow.mockResolvedValue(newRun());
     await open(api, runningWithQueue('first', 'second'));
+    api.getSession.mockResolvedValue(
+      detail({
+        run: run('running', 'r-2'),
+        items: items(user('start the work'), user('second')),
+        queue: { items: [queued('q1', 'first')], paused: false },
+      }),
+    );
+    expect(
+      within(row('second')).getByRole('button', { name: 'Send now' }),
+    ).toHaveAttribute('title', t('queue.sendNowHint'));
 
     await userEvent.click(
       within(row('second')).getByRole('button', { name: 'Send now' }),
     );
 
     await waitFor(() =>
-      expect(api.insertQueuedMessage).toHaveBeenCalledWith('s-1', 'q2', {
-        runId: 'r-1',
-      }),
+      expect(api.sendQueuedNow).toHaveBeenCalledWith(
+        's-1',
+        'q2',
+        expect.anything(),
+      ),
     );
     await waitFor(() =>
       expect(within(queueRegion()).getAllByRole('listitem')).toHaveLength(1),
     );
     expect(queueRegion()).not.toHaveTextContent('second');
-    expect(
-      screen.getByRole('list', { name: 'Waiting to be read' }),
-    ).toHaveTextContent('second');
-  });
-
-  it('Send now keeps the tags of the page and the references of the message', async () => {
-    const api = mockApi();
-    api.getQueue.mockResolvedValue({
-      items: [queued('q1', 'later')],
-      paused: false,
-    });
-    api.insertQueuedMessage.mockResolvedValue({
-      ...insertedItem(5, 'later'),
-      page: {
-        path: '/catalog/default/component/payments',
-        entityRef: 'component:default/payments',
-      },
-      references: [
-        {
-          kind: 'entity',
-          entityRef: 'system:default/billing',
-          readable: false,
-        },
-      ],
-    } as ReturnType<typeof insertedItem>);
-    await open(api, runningWithQueue('later'));
-
-    await userEvent.click(
-      within(row('later')).getByRole('button', { name: 'Send now' }),
-    );
-
-    const waiting = await screen.findByRole('list', {
-      name: 'Waiting to be read',
-    });
-    expect(
-      within(waiting).getByTitle('component:default/payments'),
-    ).toHaveTextContent('payments');
-    expect(
-      within(waiting).getByTitle('system:default/billing'),
-    ).toHaveTextContent('billing');
+    expect(await screen.findByText('second')).toBeInTheDocument();
   });
 
   it('sends now once: the button is off while the request is on its way', async () => {
@@ -318,81 +306,62 @@ describe('the queue while a run is running', () => {
       items: [queued('q1', 'later')],
       paused: false,
     });
-    let respond!: (item: ReturnType<typeof insertedItem>) => void;
-    api.insertQueuedMessage.mockReturnValue(
-      new Promise(resolve => {
-        respond = resolve;
-      }),
-    );
+    api.sendQueuedNow.mockReturnValue(new Promise(() => {}));
     await open(api, runningWithQueue('later'));
     const sendNow = () =>
       within(row('later')).getByRole('button', { name: 'Send now' });
 
     await userEvent.click(sendNow());
-    await waitFor(() => expect(api.insertQueuedMessage).toHaveBeenCalled());
+    await waitFor(() => expect(api.sendQueuedNow).toHaveBeenCalled());
     expect(sendNow()).toBeDisabled();
     await userEvent.click(sendNow());
-    expect(api.insertQueuedMessage).toHaveBeenCalledTimes(1);
-
-    respond(insertedItem(5, 'later'));
-    await waitFor(() =>
-      expect(
-        screen.getByRole('list', { name: 'Waiting to be read' }),
-      ).toHaveTextContent('later'),
-    );
+    expect(api.sendQueuedNow).toHaveBeenCalledTimes(1);
   });
 
-  it('has Send now off while the run waits for a decision', async () => {
-    const api = mockApi();
-    await open(
-      api,
-      detail({
+  it.each([
+    [
+      'waits for a decision',
+      {
         run: run('waiting_approval'),
         awaitingDecision: ['c1'],
         items: items(user('go'), call('c1')),
         queue: { items: [queued('q1', 'later')], paused: false },
-      }),
-    );
+      },
+    ],
+    [
+      'is over and the queue is paused',
+      {
+        items: items(user('go'), answer('done', 1)),
+        queue: { items: [queued('q1', 'later')], paused: true },
+      },
+    ],
+  ])('has Send now on while the run %s', async (_name, state) => {
+    const api = mockApi();
+    await open(api, detail(state));
     expect(
       within(row('later')).getByRole('button', { name: 'Send now' }),
-    ).toBeDisabled();
+    ).toBeEnabled();
   });
 
-  it('says why Send now did not move the message (409)', async () => {
+  it('says that the run has not stopped yet, and keeps the message (409)', async () => {
     const api = mockApi();
     api.getQueue.mockResolvedValue({
       items: [queued('q1', 'later')],
       paused: false,
     });
-    api.insertQueuedMessage.mockRejectedValueOnce(
-      await refusal(409, 'InsertLimitReached'),
+    api.sendQueuedNow.mockRejectedValueOnce(
+      await refusal(409, 'RunStillStopping'),
     );
     await open(api, runningWithQueue('later'));
+    api.getSession.mockResolvedValue(runningWithQueue('later'));
 
     await userEvent.click(
       within(row('later')).getByRole('button', { name: 'Send now' }),
     );
     expect(
-      await within(queueRegion()).findByText(t('queue.insertLimit')),
+      await within(queueRegion()).findByText(t('queue.stillStopping')),
     ).toBeInTheDocument();
     expect(row('later')).toBeDefined();
-
-    api.insertQueuedMessage.mockRejectedValueOnce(
-      await refusal(409, 'RunNotRunning'),
-    );
-    api.getSession.mockResolvedValue(
-      detail({
-        items: items(user('start the work'), answer('done', 2)),
-        queue: { items: [queued('q1', 'later')], paused: true },
-      }),
-    );
-    await userEvent.click(
-      within(row('later')).getByRole('button', { name: 'Send now' }),
-    );
-    expect(
-      await within(queueRegion()).findByText(t('queue.runNotRunning')),
-    ).toBeInTheDocument();
-    expect(api.getSession).toHaveBeenCalledWith('s-1');
   });
 
   it('says when the queue is full, and shows the images of a queued message', async () => {

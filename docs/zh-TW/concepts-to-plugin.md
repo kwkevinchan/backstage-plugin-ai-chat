@@ -104,6 +104,7 @@
 | 佇列               | `input.queue.maxMessages`                   | `GET`、`POST /sessions/:id/queue`；`PATCH`、`DELETE /sessions/:id/queue/:queuedId`；`PUT /sessions/:id/queue/order` | 列出是擁有者讀取，其他是擁有者 |
 | 佇列的一則改成插入 | —                                           | `POST /sessions/:id/queue/:queuedId/insert`                                                                         | 擁有者                         |
 | 繼續暫停的佇列     | —                                           | `POST /sessions/:id/queue/resume`                                                                                   | 擁有者                         |
+| 立刻送出佇列的一則 | —                                           | `POST /sessions/:id/queue/:queuedId/send-now`                                                                       | 擁有者                         |
 | 圖片               | `llm.images`、`input.images`、`attachments` | `POST /sessions/:id/attachments`；`GET`、`DELETE /sessions/:id/attachments/:attachmentId`                           | 上傳和刪除是擁有者，讀取是讀取 |
 | 引用               | `input.references.maxPerMessage`            | 送訊息時的 `references`                                                                                             | 用使用者的身分讀實體           |
 

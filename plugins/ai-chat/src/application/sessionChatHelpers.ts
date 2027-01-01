@@ -41,13 +41,12 @@ export type QueueState = ChatQueue & { pausedReason?: ChatQueuePausedReason };
 export const QUEUE_CHANGED_TEXT: UiText = { say: t => t('queue.changed') };
 export const QUEUED_GONE_TEXT: UiText = { say: t => t('queue.gone') };
 export const QUEUE_FULL_TEXT: UiText = { say: t => t('queue.full') };
+export const RUN_STILL_STOPPING_TEXT: UiText = {
+  say: t => t('queue.stillStopping'),
+};
 export const RUN_CANNOT_TAKE_TEXT: UiText = {
   say: t => t('queue.runCannotTake'),
 };
-export const RUN_NOT_RUNNING_TEXT: UiText = {
-  say: t => t('queue.runNotRunning'),
-};
-export const INSERT_LIMIT_TEXT: UiText = { say: t => t('queue.insertLimit') };
 
 /** The time that a direct send waits for the stream of an ended run to close. */
 export const IDLE_WAIT_MS = 3000;

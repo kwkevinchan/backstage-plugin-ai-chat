@@ -78,6 +78,7 @@ export {
   RunNotFound,
   RunNotLast,
   RunNotRunning,
+  RunStillStopping,
   RunNotWaiting,
   SessionNotFound,
   ShareNotFound,

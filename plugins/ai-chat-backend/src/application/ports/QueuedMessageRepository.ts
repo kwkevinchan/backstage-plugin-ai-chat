@@ -77,17 +77,23 @@ export interface QueuedMessageRepository {
   reorder(sessionId: string, ids: string[]): Promise<QueuedMessage[]>;
 
   /**
-   * One transaction: starts a run, takes the first queued message out of the
-   * queue and writes it as the first message of the run (`delivery: queued`).
+   * One transaction: starts a run, takes the first queued message, or the one
+   * with `queuedId`, out of the queue and writes it as the first message of the run (`delivery: queued`).
    * The attachments of the message get `used_seq` in the same transaction.
    * Returns `undefined`, with nothing changed, when the queue is empty or the
-   * session has a run that has not ended already. Throws `TooManyActiveRuns`,
+   * session has a run that has not ended already. Throws
+   * `QueuedMessageNotFound` when `queuedId` is not in the queue, and
+   * `TooManyActiveRuns`,
    * with nothing changed, when the user has `runsPerUser` runs going on in
    * other sessions (P-05).
    */
   startNext(
     sessionId: string,
-    opts?: { modelId?: string; reasoningEffort?: ReasoningEffort },
+    opts?: {
+      modelId?: string;
+      reasoningEffort?: ReasoningEffort;
+      queuedId?: string;
+    },
   ): Promise<{ run: LeasedRun; message: QueuedMessage } | undefined>;
 
   /**

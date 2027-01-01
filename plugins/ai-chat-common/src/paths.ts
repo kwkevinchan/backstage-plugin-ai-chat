@@ -57,6 +57,10 @@ export const chatPaths = {
     `/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(
       queuedId,
     )}/insert`,
+  sendQueuedNow: (id: string, queuedId: string) =>
+    `/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(
+      queuedId,
+    )}/send-now`,
   queueOrder: (id: string) => `/sessions/${encodeURIComponent(id)}/queue/order`,
   queueResume: (id: string) =>
     `/sessions/${encodeURIComponent(id)}/queue/resume`,

@@ -144,6 +144,7 @@
 | `POST`   | `/sessions/{id}/queue/resume`                            | 200 串流、204   | 擁有者                                                |
 | `PATCH`  | `/sessions/{id}/queue/{queuedId}`                        | 200             | 擁有者                                                |
 | `DELETE` | `/sessions/{id}/queue/{queuedId}`                        | 204             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/send-now`               | 200 串流        | 擁有者                                                |
 | `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                 | 201             | 擁有者                                                |
 | `GET`    | `/sessions/{id}/stream`                                  | 200 串流、204   | 擁有者、被分享的人                                    |
 | `POST`   | `/sessions/{id}/delegations/draft`                       | 201             | 擁有者                                                |
@@ -651,9 +652,19 @@
 - 回應 204。
 - 錯誤：404 `QueuedMessageNotFound`。
 
+### `POST /sessions/{id}/queue/{queuedId}/send-now`
+
+用和取消路由相同的方式中斷進行中的 Run，再把這則佇列訊息送出成新的 Run，回傳它的串流。沒有進行中的 Run（佇列暫停）時，直接啟動。
+
+- 誰可以呼叫：擁有者；有進行中的 Run 時，還要通過 `ai-chat.run.cancel`。
+- 後端先檢查訊息，再中斷。其他佇列訊息的順序不變。
+- Run 用這個請求的憑證。
+- 回應 200：串流。
+- 錯誤：400 `ImagesNotSupported`、404（`QueuedMessageNotFound`：訊息已移除或已送出）、409 `RunStillStopping`（Run 在 5 秒內沒有停下）、429 `TooManyActiveRuns`、503 `BackendBusy`（`Retry-After: 3`）。沒有 Run 用它啟動時，訊息仍留在佇列。
+
 ### `POST /sessions/{id}/queue/{queuedId}/insert`
 
-把一則佇列訊息移進執行中的 Run，變成插入訊息。
+把一則佇列訊息移進執行中的 Run，變成插入訊息。聊天頁的 **Send now** 不再用這個路由；它保留給其他用戶端。
 
 - 請求本文：`runId`（必填，1 到 255 字元）。
 - 後端在一個交易裡移除佇列訊息、把它寫成 `delivery: inserted` 的 `user_message`、把它的圖片標成已用。

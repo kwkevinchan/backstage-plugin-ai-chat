@@ -88,6 +88,7 @@ The backend checks `ai-chat.session.read` on the routes below. When denied, the 
 | `POST /sessions/{id}/queue/resume`                 | Owner                                        | —                                                    |
 | `PATCH /sessions/{id}/queue/{queuedId}`            | Owner                                        | —                                                    |
 | `DELETE /sessions/{id}/queue/{queuedId}`           | Owner                                        | —                                                    |
+| `POST /sessions/{id}/queue/{queuedId}/send-now`    | Owner                                        | Checks `ai-chat.run.cancel` when a Run is active     |
 | `POST /sessions/{id}/queue/{queuedId}/insert`      | Owner                                        | —                                                    |
 | `GET /sessions/{id}/shares`                        | Owner                                        | —                                                    |
 | `POST /sessions/{id}/shares`                       | Owner                                        | —                                                    |
@@ -102,7 +103,7 @@ The backend checks `ai-chat.session.read` on the routes below. When denied, the 
 
 ### `ai-chat.run.cancel`
 
-Only `POST /sessions/{id}/runs/{runId}/cancel` queries this permission. The backend checks `ai-chat.session.read` first, then `ai-chat.run.cancel`. If either check fails, the route returns 404.
+`POST /sessions/{id}/runs/{runId}/cancel` queries this permission, and so does `POST /sessions/{id}/queue/{queuedId}/send-now` when it has to stop a Run. The backend checks `ai-chat.session.read` first, then `ai-chat.run.cancel`. If either check fails, the route returns 404.
 
 Therefore, a permission policy cannot let a group stop a Run in a Session it cannot read. To let a group stop another user's Run, the owner must share the Session with that group first.
 

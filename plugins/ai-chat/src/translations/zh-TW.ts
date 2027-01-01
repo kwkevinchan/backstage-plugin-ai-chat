@@ -212,7 +212,6 @@ const messages = {
     '那則訊息已經送出或移除了。你的草稿已移到訊息輸入框。',
   'queue.full': '佇列已滿。請刪除一則排隊中的訊息，或等其中一則送出。',
   'queue.gone': '那則訊息已經送出或移除了。',
-  'queue.insertLimit': '這次執行不能再加入訊息。這則訊息會留在佇列裡。',
   'queue.limit': '佇列已滿：最多只能放 {{max}} 則訊息。',
   'queue.newFirst': '新訊息會先送出，接著才是佇列',
   'queue.paused': '佇列已暫停。你按下 Continue 之前，不會送出任何訊息。',
@@ -221,8 +220,8 @@ const messages = {
   'queue.pausedRunNotCompleted': '佇列已暫停。上一次執行沒有正常結束。',
   'queue.pausedShuttingDown': '佇列已暫停。伺服器當時正在關機。',
   'queue.runCannotTake': '這次執行無法收下這則訊息。請等執行結束後再送一次。',
-  'queue.runNotRunning': '這次執行已經不在進行，佇列也已更新成最新的內容。',
-  'queue.sendNowHint': '把這則訊息加入正在進行的執行',
+  'queue.sendNowHint': '中斷目前這輪並立刻送出此訊息',
+  'queue.stillStopping': '目前這輪還沒停下來。訊息仍在佇列，請再試一次。',
   'queue.tooLong': '訊息超過 {{max}} 字的上限（{{length}} / {{max}}）。',
   'queue.waiting': 'Agent 還沒讀到這則訊息，下一個步驟就會讀。',
   'recipientSearch.empty':

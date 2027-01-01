@@ -41,6 +41,7 @@ import {
   PurgeExpiredSessions,
   PurgeUnusedAttachments,
   QueueService,
+  SendQueuedNow,
   ReadAsyncTask,
   ReadAttachment,
   ReauthAsyncTask,
@@ -88,7 +89,7 @@ type UseCaseDeps = {
 export function createUseCases(deps: UseCaseDeps) {
   const sessions = sessionUseCases(deps);
   const runs = runUseCases(deps);
-  const { queueBridged, ...queue } = queueUseCases(deps);
+  const { queueBridged, ...queue } = queueUseCases(deps, runs.cancelRun);
   const attachments = attachmentUseCases(deps);
   return {
     conversations: new Conversations({
@@ -287,7 +288,10 @@ function runUseCases(deps: UseCaseDeps) {
   };
 }
 
-function queueUseCases(deps: UseCaseDeps) {
+function queueUseCases(
+  deps: UseCaseDeps,
+  cancelRun: Pick<CancelRun, 'execute'>,
+) {
   const { ports, loop, images } = deps;
   const { items, sessions, runs, queue, shares, access, logger } = ports;
   const service = new QueueService({
@@ -319,6 +323,15 @@ function queueUseCases(deps: UseCaseDeps) {
     reorderQueue: { execute: service.reorder.bind(service) },
     listQueue: { execute: service.list.bind(service) },
     resumeQueue: { execute: service.resume.bind(service) },
+    sendQueuedNow: new SendQueuedNow({
+      sessions,
+      access,
+      queue,
+      runs,
+      supervisor: loop.supervisor,
+      cancelRun,
+      startNext: loop.startNext,
+    }),
     queueBridged: service.queueBridged.bind(service),
   };
 }

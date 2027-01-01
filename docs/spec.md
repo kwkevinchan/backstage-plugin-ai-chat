@@ -147,7 +147,7 @@ In each round, the loop renews the lease, reads whether there is a stop request,
   5. The backend is shutting down: pause (`shutting_down`).
   6. Otherwise, send the first queued message as a new Run, with the identity of the Run that ended.
 - The owner can continue a paused queue. That Run uses the credentials of the request.
-- **Send now** moves a queued message into the active Run. Either the message moves, or the queue does not change.
+- **Send now** stops the active Run, as **Stop** does, and sends that queued message as a new Run. It also works on a paused queue and while a Run waits for approval. The other queued messages keep their order. The message stays queued when no Run starts with it.
 
 ## 7. Sessions, shares, and forks
 

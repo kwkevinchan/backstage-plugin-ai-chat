@@ -179,6 +179,7 @@ export function mockApi(
     insertQueuedMessage: jest.fn(),
     reorderQueue: jest.fn(),
     resumeQueue: jest.fn().mockResolvedValue(undefined),
+    sendQueuedNow: jest.fn(),
     getInputConfig: jest.fn().mockResolvedValue({
       images: {
         enabled: false,

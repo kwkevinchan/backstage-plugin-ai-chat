@@ -121,6 +121,7 @@ export type { StartAsyncTaskResult } from './asyncTasks/StartAsyncTask';
 export { ShareService } from './share/ShareService';
 export type { ShareServiceDeps } from './share/ShareService';
 export { StartNextQueued } from './run/StartNextQueued';
+export { SendQueuedNow } from './queue/SendQueuedNow';
 export { UploadAttachment } from './attachments/UploadAttachment';
 export { UpdateSession } from './session/UpdateSession';
 export {

@@ -101,6 +101,7 @@ export interface OutgoingMessage {
  *   decisions that are stored already are `approval-responded` as well.
  * - `resume`: carry on a run whose decisions are all stored.
  * - `resumeQueue`: send the first queued message as a new run.
+ * - `sendQueuedId`: stop the run that goes on and send that queued message.
  */
 export type ChatRequestBody = {
   callId?: string;
@@ -113,6 +114,7 @@ export type ChatRequestBody = {
   page?: ChatPageContext | null;
   resume?: boolean;
   resumeQueue?: boolean;
+  sendQueuedId?: string;
   retryRunId?: string;
 };
 

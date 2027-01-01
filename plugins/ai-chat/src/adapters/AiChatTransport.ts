@@ -82,6 +82,10 @@ export interface AiChatTransportOptions {
    * run with the message (a refusal), or it may not have it (no answer).
    */
   onSendRefused?(): void;
+  /** "Send now" stopped the run and started the next one. */
+  onSendQueuedStarted?: () => Promise<void>;
+  /** "Send now" failed before a stream began. */
+  onSendQueuedRefused?: () => void;
   /**
    * Called when a retry request failed before its stream began: the backend
    * refused it, or no answer came.
@@ -195,6 +199,22 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
         this.options.onRetryRefused?.();
         throw error;
       }
+    }
+    if (body.sendQueuedId !== undefined) {
+      const queuedId = body.sendQueuedId;
+      let response: Response;
+      try {
+        response = await retried(() =>
+          api.sendQueuedNow(sessionId, queuedId, request.abortSignal),
+        );
+      } catch (error) {
+        this.options.onSendQueuedRefused?.();
+        throw error;
+      }
+      // The run before is over and the message is stored: the page shows that
+      // before the new stream is read.
+      await this.options.onSendQueuedStarted?.();
+      return chunksOf(response);
     }
     if (body.resumeQueue) {
       const response = await retried(() =>

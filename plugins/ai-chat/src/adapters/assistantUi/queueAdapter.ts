@@ -59,8 +59,8 @@ export interface SessionQueueSource {
   removeQueued(id: string): Promise<void>;
   /** Moves a queued message by `offset` places. */
   moveQueued(id: string, offset: number): Promise<void>;
-  /** Moves a queued message into the running run. */
-  insertQueued(id: string): Promise<boolean>;
+  /** Stops the run that goes on and sends this queued message. */
+  sendQueuedNow(id: string): Promise<boolean>;
 }
 
 /**
@@ -191,7 +191,7 @@ export function createQueueAdapter(
     move: async (id, placement) => {
       if (laneOf(id) !== 'queue') return;
       if (placement.lane === 'steer') {
-        await source.insertQueued(id);
+        await source.sendQueuedNow(id);
         return;
       }
       const ids = items.map(item => item.id);
@@ -218,7 +218,7 @@ export function useQueueAdapter(
     editQueued,
     removeQueued,
     moveQueued,
-    insertQueued,
+    sendQueuedNow,
   } = source;
   return useMemo(
     () =>
@@ -230,7 +230,7 @@ export function useQueueAdapter(
         editQueued,
         removeQueued,
         moveQueued,
-        insertQueued,
+        sendQueuedNow,
       }),
     [
       queued,
@@ -240,7 +240,7 @@ export function useQueueAdapter(
       editQueued,
       removeQueued,
       moveQueued,
-      insertQueued,
+      sendQueuedNow,
     ],
   );
 }

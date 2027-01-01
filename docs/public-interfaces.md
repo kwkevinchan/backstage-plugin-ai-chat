@@ -883,6 +883,7 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 | `POST`   | `/sessions/{id}/queue/resume`                            | Immediately send the first message of a paused queue                          |
 | `PATCH`  | `/sessions/{id}/queue/{queuedId}`                        | Update a queued message                                                       |
 | `DELETE` | `/sessions/{id}/queue/{queuedId}`                        | Remove a queued message                                                       |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/send-now`               | Stop the active Run and send this queued message                              |
 | `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                 | Move a queued message into a running Run                                      |
 | `GET`    | `/sessions/{id}/stream`                                  | Follow an active Run                                                          |
 | `POST`   | `/sessions/{id}/delegations/draft`                       | Draft an isolated execution plan for a delegated run                          |

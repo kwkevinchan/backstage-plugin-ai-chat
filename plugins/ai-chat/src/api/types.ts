@@ -214,6 +214,15 @@ export interface AiChatApi {
    * `undefined` when the queue is empty or a run goes on.
    */
   resumeQueue(id: string, signal?: AbortSignal): Promise<Response | undefined>;
+  /**
+   * Stops the run that goes on and sends this queued message as a new run: the
+   * response is its stream. The message stays queued when this fails.
+   */
+  sendQueuedNow(
+    id: string,
+    queuedId: string,
+    signal?: AbortSignal,
+  ): Promise<Response>;
   /** What a message may carry, including whether the model reads images. */
   getInputConfig(): Promise<ChatInputConfig>;
   /**

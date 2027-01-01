@@ -201,6 +201,7 @@ describe('the OpenAPI spec', () => {
       chatPaths.queueResume('{id}'),
       chatPaths.queuedMessage('{id}', '{queuedId}'),
       chatPaths.insertQueuedMessage('{id}', '{queuedId}'),
+      chatPaths.sendQueuedNow('{id}', '{queuedId}'),
       chatPaths.decision('{id}', '{callId}'),
       chatPaths.resume('{id}'),
       chatPaths.stream('{id}'),
