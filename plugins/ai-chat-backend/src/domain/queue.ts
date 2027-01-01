@@ -22,6 +22,7 @@ import type {
 } from '@kwkevinchan/ai-chat-harness';
 import type { AttachmentMeta } from './attachment';
 import type { Principal } from './principal';
+import type { RunPolicy } from './run';
 import { CREDENTIALS_MARGIN_SECONDS } from './runLimits';
 
 /** How many messages the user may insert into one run (IN-10). */
@@ -41,6 +42,10 @@ export type QueuedMessage = {
   page?: PageContext;
   /** Read when the message was queued or last changed (B-04). */
   references?: MessageReference[];
+  /** Set on a message queued through `AiChatConversations`; see `Run.policy`. */
+  policy?: RunPolicy;
+  /** Where a message queued through `AiChatConversations` came from. */
+  origin?: string;
   createdAt: string;
   updatedAt: string;
 };

@@ -113,7 +113,8 @@ export {
 } from './queue';
 export { CREDENTIALS_MARGIN_SECONDS, runLimits } from './runLimits';
 export { truncateText } from './text';
-export type { LeasedRun, Run } from './run';
+export type { LeasedRun, Run, RunPolicy } from './run';
+export { DEFAULT_APPROVAL_TIMEOUT_SECONDS } from './run';
 export { DEFAULT_RETENTION_DAYS, sessionRetentionCutoff } from './retention';
 export {
   allowsSessionRead,

@@ -18,6 +18,8 @@ import type {
   AuthService,
   HttpAuthService,
   UserInfoService,
+  BackstageCredentials,
+  BackstageUserPrincipal,
 } from '@backstage/backend-plugin-api';
 import type { Config } from '@backstage/config';
 import type { Request } from 'express';
@@ -61,26 +63,43 @@ export async function principalFromRequest(
   const credentials = await services.httpAuth.credentials(req, {
     allow: ['user'],
   });
+  const delegated = isDelegatedRequest(req, credentials, {
+    requireOwnershipClaim: options?.requireOwnershipClaim === true,
+  });
+  return principalFromCredentials(credentials, services, {
+    delegated,
+    guestUserRef: options?.guestUserRef,
+  });
+}
+
+/**
+ * The principal of the credentials of a user, as `principalFromRequest` makes
+ * it once it has them.
+ */
+export async function principalFromCredentials(
+  credentials: BackstageCredentials,
+  services: { userInfo: UserInfoService; auth: AuthService },
+  options: { delegated: boolean; guestUserRef?: string },
+): Promise<Principal> {
   const info = await services.userInfo.getUserInfo(credentials);
   let credentialsExpireAt: string | undefined;
   try {
-    const { expiresAt } = await services.auth.getLimitedUserToken(credentials);
+    const { expiresAt } = await services.auth.getLimitedUserToken(
+      credentials as BackstageCredentials<BackstageUserPrincipal>,
+    );
     credentialsExpireAt = expiresAt.toISOString();
   } catch {
     // A token that cannot say when it expires: the configured limit applies.
   }
-  const delegated = isDelegatedRequest(req, credentials, {
-    requireOwnershipClaim: options?.requireOwnershipClaim === true,
-  });
   const guest =
-    options?.guestUserRef !== undefined &&
+    options.guestUserRef !== undefined &&
     info.userEntityRef === options.guestUserRef;
   return {
     userRef: info.userEntityRef,
     ownershipRefs: info.ownershipEntityRefs,
     credentials,
     ...(credentialsExpireAt !== undefined && { credentialsExpireAt }),
-    ...(delegated && { delegated: true }),
+    ...(options.delegated && { delegated: true }),
     ...(guest && { guest: true }),
   };
 }

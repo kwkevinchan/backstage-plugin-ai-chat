@@ -38,6 +38,7 @@ import {
   UnreadMessages,
   type LeasedRun,
   type Run,
+  type RunPolicy,
 } from '../../domain';
 import {
   DEFAULT_APPROVAL_TIMEOUT_SECONDS,
@@ -100,6 +101,7 @@ export class KnexRunRepository implements RunRepository {
     opts: {
       modelId?: string;
       reasoningEffort?: ReasoningEffort;
+      policy?: RunPolicy;
     } = {},
   ): Promise<LeasedRun> {
     const row = newRunRow(this.timing(), sessionId, {
@@ -107,6 +109,7 @@ export class KnexRunRepository implements RunRepository {
       ...(opts.reasoningEffort !== undefined && {
         reasoningEffort: opts.reasoningEffort,
       }),
+      ...(opts.policy !== undefined && { policy: opts.policy }),
     });
     try {
       await this.knex.transaction(trx => insertRun(trx, row, this.runsPerUser));

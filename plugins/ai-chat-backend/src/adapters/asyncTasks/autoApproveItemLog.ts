@@ -66,6 +66,7 @@ export class AutoApproveItemLog implements ItemLog {
     const auth = dispatchAuth.current();
     if (!auth?.leaseOwner || !auth.runId || !auth.userRef) return items;
     if (auth.sessionId && auth.sessionId !== sessionId) return items;
+    if (auth.manualApproval) return items;
     const pending = callsAwaitingDecision(items, auth.runId).filter(call =>
       this.eligibleSource(call),
     );

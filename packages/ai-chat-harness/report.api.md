@@ -40,6 +40,7 @@ export type AdvanceRunRequest = {
   describePortal?: () => JsonObject;
   boundaryNonce?: string;
   readCurrentPageEnabled?: boolean;
+  personalMemory?: 'deny';
 };
 
 // @public
@@ -902,6 +903,7 @@ export type RunStatus =
 export interface RunSummary {
   readonly agentId: string;
   readonly endReason?: string;
+  readonly personalMemory?: 'deny';
   readonly runId: string;
   readonly sessionId: string;
   readonly status: 'completed' | 'failed' | 'cancelled' | 'expired';
@@ -951,6 +953,7 @@ export interface SkillProvider {
 // @public
 export interface StepContext extends CallContext {
   agentId: string;
+  personalMemory?: 'deny';
   principal: unknown;
   signal: AbortSignal;
   step: number;

@@ -29,6 +29,8 @@ export type DispatchAuth = {
   leaseOwner?: string;
   sessionId?: string;
   userRef?: string;
+  /** Set for a run that only the user may approve calls of. */
+  manualApproval?: boolean;
 };
 
 /** Request-scoped dispatch auth. Async work started inside `run` keeps it. */

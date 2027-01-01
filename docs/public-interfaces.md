@@ -27,7 +27,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 139     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 172     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 93      |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 103     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 9       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 31      |
@@ -469,6 +469,16 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `aiChatRunItemsExtensionPoint`       | const     | Read-only extension point: the Session Items of one run                                                     |
 | `AiChatRunItemsReader`               | interface | `readRunItems({ runId, userRef })`: the items of the run, or `undefined`                                    |
 | `AiChatRunItems`                     | interface | The session id, run id and items that `readRunItems` returns                                                |
+| `aiChatConversationsExtensionPoint`  | const     | Lazy extension point: list, read and continue the conversations of a user                                   |
+| `AiChatConversationsExtensionPoint`  | interface | `getConversations()`: returns a lazy `AiChatConversations` connected after `ai-chat-backend` startup        |
+| `AiChatConversations`                | interface | `listSessions`, `getSession`, `getAgent`, `start`, `get`, `follow`, `followQueued`, `cancel`                |
+| `AiChatCaller`                       | interface | The verified Backstage credentials of a user                                                                |
+| `AiChatRunPolicy`                    | interface | What a run may not do: `readOnly`, `longTasks`, `personalMemory`                                            |
+| `AiChatRunSnapshot`                  | interface | Where a run stands, without reasoning, tool input or tool output                                            |
+| `AiChatStartResult`                  | type      | `started` with a snapshot, or `queued` behind the active run                                                |
+| `AiChatSessionSummary`               | interface | One session of the caller                                                                                   |
+| `AiChatSessionTranscript`            | interface | The messages of a session, a page at a time                                                                 |
+| `AiChatAgentSummary`                 | interface | One agent, configured or registered by a module                                                             |
 | `aiChatModelsExtensionPoint`         | const     | Lazy extension point giving backend modules runtime access to managed LLMs and embeddings                   |
 | `AiChatModelsExtensionPoint`         | interface | `getModelsHandle()`: returns a lazy `AiChatModelsHandle` connected after `ai-chat-backend` startup          |
 | `AiChatModelsHandle`                 | interface | Runtime handle for `generateText(...)` and `getEmbeddingClient(embeddingId?)`                               |
@@ -517,6 +527,8 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `isBlockedIpAddress`                 | function  | Whether an IP address is loopback, private, link-local, or reserved                                         |
 | `urlForLog`                          | function  | Strips credentials, query, and fragment from a URL before logging                                           |
 | `sanitizeErrorForLog`                | function  | Masks secrets and Bearer tokens in errors before logging                                                    |
+
+A run that `AiChatConversations.start` makes is delegated, whatever the credentials are: it cannot approve a call, and a call that needs an approval waits for the user in the chat page, also in a session where the user turned on automatic approval of tasks. Only the sessions of the caller can be reached; a session another user shared looks like a session that does not exist. A message to a session with an active run is queued (`onBusy: 'reject'` refuses it), and the queued run keeps its policy. With `personalMemory: 'deny'`, context providers see `StepContext.personalMemory` and `onRunEnd` hooks see `RunSummary.personalMemory`, and the memory module leaves the run out. A run policy is enforced by the loop of the AI chat, not by an external agent runtime.
 
 The following 25 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `Item`, `ModelChunk`, `ModelClient`, `ModelFailureReason`, `ModelFinishReason`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `SkillProvider`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
 

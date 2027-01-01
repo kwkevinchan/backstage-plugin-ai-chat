@@ -40,7 +40,8 @@ import type { StartNextQueued } from './StartNextQueued';
  * 2. The queue is empty: nothing to do.
  * 3. The run did not end the normal way (a failure, a stop, an expiry, or a
  *    limit): the queue is paused.
- * 4. The credentials do not last for another run (IN-16): paused.
+ * 4. The credentials do not last for another run (IN-16), or the run that
+ *    ended was delegated and the next message has no run policy: paused.
  * 5. This backend is shutting down: paused.
  * 6. The first message starts a run with the credentials of the run that
  *    ended. When the queue was emptied or the user started a run first,
@@ -70,7 +71,9 @@ export function createAfterRun(deps: {
     const items = await queue.list(run.sessionId);
     if (outcome.status === 'waiting_approval') return { items, paused: false };
     if (items.length === 0) return { items, paused: false };
-    if (principal.delegated === true) {
+    // A message with a policy runs delegated whatever ran before it, so it does
+    // not matter who the run that ended acted for.
+    if (principal.delegated === true && items[0].policy === undefined) {
       return { items, paused: true, pausedReason: 'credentials' };
     }
     if (!isNormalEnd(outcome)) {

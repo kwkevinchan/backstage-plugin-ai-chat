@@ -5,7 +5,7 @@
 ```ts
 import { AgentDefinition } from '@kwkevinchan/ai-chat-harness';
 import { AiChatHarnessExtensionPoint } from '@kwkevinchan/ai-chat-harness';
-import type { BackstageCredentials } from '@backstage/backend-plugin-api';
+import { BackstageCredentials } from '@backstage/backend-plugin-api';
 import { BeforeToolCallDecision } from '@kwkevinchan/ai-chat-harness';
 import type { Config } from '@backstage/config';
 import { ContextProvider } from '@kwkevinchan/ai-chat-harness';
@@ -25,6 +25,7 @@ import { ModelMessage } from '@kwkevinchan/ai-chat-harness';
 import { ModelStreamOptions } from '@kwkevinchan/ai-chat-harness';
 import { ModelToolCall } from '@kwkevinchan/ai-chat-harness';
 import { PlanningMode } from '@kwkevinchan/ai-chat-harness';
+import type { RunStatus } from '@kwkevinchan/ai-chat-harness';
 import { RunSummary } from '@kwkevinchan/ai-chat-harness';
 import { Skill } from '@kwkevinchan/ai-chat-harness';
 import { SkillProvider } from '@kwkevinchan/ai-chat-harness';
@@ -99,11 +100,103 @@ export interface AiChatAgentRuntimes {
 }
 
 // @public
+export interface AiChatAgentSummary {
+  description: string;
+  external: boolean;
+  // (undocumented)
+  id: string;
+  // (undocumented)
+  supportsImages: boolean;
+  // (undocumented)
+  title: string;
+}
+
+// @public
 export type AiChatBackendExtensionPoint = AiChatHarnessExtensionPoint &
   AiChatModelProviders &
   AiChatEmbeddingProviders &
   AiChatModelFetch &
   AiChatAgentRuntimes;
+
+// @public
+export interface AiChatCaller {
+  // (undocumented)
+  credentials: BackstageCredentials;
+}
+
+// @public
+export interface AiChatConversations {
+  cancel(input: {
+    caller: AiChatCaller;
+    sessionId: string;
+    runId: string;
+    agentId?: string;
+  }): Promise<boolean>;
+  follow(
+    input: {
+      caller: AiChatCaller;
+      sessionId: string;
+      runId: string;
+      agentId?: string;
+    },
+    signal: AbortSignal,
+  ): AsyncIterable<AiChatRunSnapshot>;
+  followQueued(
+    input: {
+      caller: AiChatCaller;
+      sessionId: string;
+      queuedId: string;
+      agentId?: string;
+    },
+    signal: AbortSignal,
+  ): AsyncIterable<AiChatRunSnapshot>;
+  // (undocumented)
+  get(input: {
+    caller: AiChatCaller;
+    sessionId: string;
+    runId: string;
+    agentId?: string;
+  }): Promise<AiChatRunSnapshot | undefined>;
+  // (undocumented)
+  getAgent(agentId: string): Promise<AiChatAgentSummary | undefined>;
+  getSession(input: {
+    caller: AiChatCaller;
+    sessionId: string;
+    limit?: number;
+    beforeSeq?: number;
+    maxChars?: number;
+  }): Promise<AiChatSessionTranscript | undefined>;
+  listSessions(input: {
+    caller: AiChatCaller;
+    agentId?: string;
+    query?: string;
+    limit?: number;
+  }): Promise<AiChatSessionSummary[]>;
+  start(input: {
+    caller: AiChatCaller;
+    origin: string;
+    agentId?: string;
+    sessionId?: string;
+    text: string;
+    attachments?: {
+      name: string;
+      mediaType: string;
+      bytes: Uint8Array;
+    }[];
+    entityRef?: string;
+    policy?: AiChatRunPolicy;
+    onBusy?: 'queue' | 'reject';
+  }): Promise<AiChatStartResult>;
+}
+
+// @public
+export interface AiChatConversationsExtensionPoint {
+  // (undocumented)
+  getConversations(): AiChatConversations;
+}
+
+// @public
+export const aiChatConversationsExtensionPoint: ExtensionPoint<AiChatConversationsExtensionPoint>;
 
 // @public
 export interface AiChatDelegationExtensionPoint {
@@ -208,6 +301,69 @@ export interface AiChatRunItemsReader {
     userRef: string;
   }): Promise<AiChatRunItems | undefined>;
 }
+
+// @public
+export interface AiChatRunPolicy {
+  longTasks?: 'allow' | 'deny';
+  personalMemory?: 'allow' | 'deny';
+  readOnly?: boolean;
+}
+
+// @public
+export interface AiChatRunSnapshot {
+  currentToolId?: string;
+  // (undocumented)
+  endReason?: string;
+  finalText?: string;
+  pendingApprovals: {
+    toolId: string;
+    expiresAt: string;
+  }[];
+  // (undocumented)
+  runId: string;
+  // (undocumented)
+  sessionId: string;
+  // (undocumented)
+  status: RunStatus;
+  updatedAt: string;
+}
+
+// @public
+export interface AiChatSessionSummary {
+  // (undocumented)
+  agentId: string;
+  origin?: string;
+  // (undocumented)
+  sessionId: string;
+  title: string;
+  updatedAt: string;
+}
+
+// @public
+export interface AiChatSessionTranscript extends AiChatSessionSummary {
+  hasMore: boolean;
+  messages: {
+    seq: number;
+    role: 'user' | 'assistant' | 'agent';
+    text: string;
+    createdAt: string;
+  }[];
+  nextBeforeSeq?: number;
+  truncated?: boolean;
+}
+
+// @public
+export type AiChatStartResult =
+  | {
+      kind: 'started';
+      snapshot: AiChatRunSnapshot;
+    }
+  | {
+      kind: 'queued';
+      sessionId: string;
+      queuedId: string;
+      activeRunId: string;
+    };
 
 // @public
 export interface AiChatTokenExchangeExtensionPoint {

@@ -23,8 +23,11 @@ import {
   createNotifyExpired,
   createRunEnded,
   DEFAULT_MODEL_ID,
+  LIST_DELEGATION_WORKSPACES_TOOL_ID,
   NameSession,
+  PROPOSE_DELEGATION_TOOL_ID,
   ProposeDelegationToolGateway,
+  RunPolicyToolGateway,
   RunSupervisor,
   StartNextQueued,
   type AfterRun,
@@ -146,14 +149,23 @@ function createAdvance(deps: RunLoopDeps) {
   const harness = new AdvanceRun({
     items: loopItems,
     tools: new AuditedToolGateway(
-      ports.delegation
-        ? new ProposeDelegationToolGateway({
-            inner: ports.tools,
-            delegations,
-            dispatchAuth,
-            logger,
-          })
-        : ports.tools,
+      // Outside the delegation tools, so a run policy can leave them out.
+      new RunPolicyToolGateway({
+        inner: ports.delegation
+          ? new ProposeDelegationToolGateway({
+              inner: ports.tools,
+              delegations,
+              dispatchAuth,
+              logger,
+            })
+          : ports.tools,
+        policy: () => agents.policy(),
+        longTaskToolPatterns: [
+          PROPOSE_DELEGATION_TOOL_ID,
+          LIST_DELEGATION_WORKSPACES_TOOL_ID,
+          ...sources.flatMap(source => source.dispatchActions),
+        ],
+      }),
       audit,
       logger,
     ),

@@ -76,6 +76,7 @@ export class KnexSessionRepository implements SessionRepository {
       pinned: false,
       auto_approve_tasks: false,
       archived_at: null,
+      ...(input.origin !== undefined && { origin: input.origin }),
       created_at: now,
       updated_at: now,
     };
@@ -111,12 +112,17 @@ export class KnexSessionRepository implements SessionRepository {
       after?: SessionListCursor;
       query?: string;
       entityRef?: string;
+      agentId?: string;
+      order?: 'pinned' | 'updated';
     } = {},
   ): Promise<Session[]> {
     const query = this.knex<SessionRow>('sessions').where({
       owner_ref: ownerRef,
     });
     if (!opts.includeArchived) query.whereNull('archived_at');
+    if (opts.agentId !== undefined) {
+      query.where({ agent_id: opts.agentId });
+    }
     if (opts.entityRef !== undefined) {
       query.where({ entity_ref: opts.entityRef });
     }
@@ -149,7 +155,9 @@ export class KnexSessionRepository implements SessionRepository {
       });
     }
     query.orderBy([
-      { column: 'pinned', order: 'desc' },
+      ...(opts.order === 'updated'
+        ? []
+        : [{ column: 'pinned', order: 'desc' as const }]),
       { column: 'updated_at', order: 'desc' },
       { column: 'id', order: 'asc' },
     ]);

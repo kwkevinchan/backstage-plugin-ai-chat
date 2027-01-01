@@ -203,6 +203,7 @@ export class RetryRun {
       ...(resolved.reasoningEffort !== undefined && {
         reasoningEffort: resolved.reasoningEffort,
       }),
+      ...(previousRun.policy !== undefined && { policy: previousRun.policy }),
     });
 
     return launchRun(this.deps, run, slot, async recordStart => {

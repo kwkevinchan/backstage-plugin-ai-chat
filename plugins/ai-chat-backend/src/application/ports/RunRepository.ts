@@ -19,7 +19,7 @@ import type {
   RunControl,
   RunStatus,
 } from '@kwkevinchan/ai-chat-harness';
-import type { LeasedRun, Run } from '../../domain';
+import type { LeasedRun, Run, RunPolicy } from '../../domain';
 
 /** The statuses a run changes to without taking the lease. */
 export type RunTransitionTarget = Exclude<RunStatus, 'running'>;
@@ -42,6 +42,7 @@ export interface RunRepository extends RunControl {
     opts?: {
       modelId?: string;
       reasoningEffort?: ReasoningEffort;
+      policy?: RunPolicy;
     },
   ): Promise<LeasedRun>;
 

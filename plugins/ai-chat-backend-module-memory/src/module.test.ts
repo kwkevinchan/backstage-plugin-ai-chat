@@ -143,6 +143,22 @@ describe('aiChatMemoryModule onRunEnd hook', () => {
         usage: { stepsUsed: 1, toolCallsUsed: 0, elapsedSeconds: 1 },
       });
 
+      // A run that must leave personal memory alone is not learned from.
+      await onRunEndHooks[0]({
+        sessionId: 'sess-1',
+        runId: 'run-memory-denied',
+        agentId: 'default',
+        userRef: 'user:default/alice',
+        status: 'completed',
+        usage: { stepsUsed: 1, toolCallsUsed: 0, elapsedSeconds: 1 },
+        personalMemory: 'deny',
+      });
+      expect(
+        await db('ai_chat_memory_extraction_queue')
+          .where({ run_id: 'run-memory-denied' })
+          .first(),
+      ).toBeUndefined();
+
       // Hook must NOT call readRunItems directly.
       expect(readRunItems).not.toHaveBeenCalled();
 

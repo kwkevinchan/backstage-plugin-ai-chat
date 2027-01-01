@@ -209,6 +209,7 @@ export function createPersonalMemoryCoreProvider(
     id: 'personal-memory-core',
     placement: 'prefix',
     async provide(ctx: StepContext): Promise<string | undefined> {
+      if (ctx.personalMemory === 'deny') return undefined;
       const userRef = extractUserRef(ctx.principal);
       if (!userRef) return undefined;
 
@@ -301,6 +302,7 @@ export function createPersonalMemoryRecallProvider(
     id: 'personal-memory-recall',
     placement: 'trailing',
     async provide(ctx: StepContext): Promise<string | undefined> {
+      if (ctx.personalMemory === 'deny') return undefined;
       const userRef = extractUserRef(ctx.principal);
       if (!userRef) return undefined;
 
@@ -417,6 +419,7 @@ export function createMemoryContextProvider(
   return {
     id: 'personal-memory',
     async provide(ctx: StepContext): Promise<string | undefined> {
+      if (ctx.personalMemory === 'deny') return undefined;
       const userRef = extractUserRef(ctx.principal);
       if (!userRef) return undefined;
 

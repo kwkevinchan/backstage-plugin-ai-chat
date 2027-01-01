@@ -61,6 +61,8 @@ export class CreateSession {
     title?: string;
     entityRef?: string;
     enabledToolsets?: string[];
+    /** Only `AiChatConversations` gives one. */
+    origin?: string;
   }): Promise<Session> {
     const { sessions, agents, models } = this.deps;
     const agentId = input.agentId ?? agents.defaultAgentId();
@@ -106,6 +108,7 @@ export class CreateSession {
       }),
       ...(input.title !== undefined && { title: input.title }),
       ...(entityRef !== undefined && { entityRef }),
+      ...(input.origin !== undefined && { origin: input.origin }),
       enabledToolsets,
     });
   }

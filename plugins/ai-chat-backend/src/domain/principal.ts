@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import type { RunPolicy } from './run';
+
 /**
  * Who makes a request. The host reads the user from the request (see
  * `principalFromRequest`); the inner circles only pass the value along.
@@ -39,6 +41,8 @@ export type Principal = {
    * confirm plans or approve pending actions.
    */
   delegated?: boolean;
+  /** The policy of the run this principal carries on; see `Run.policy`. */
+  runPolicy?: RunPolicy;
   /**
    * True when the user is the Backstage guest user (`auth.providers.guest`).
    * A guest cannot read a share whose audience is every signed-in user.

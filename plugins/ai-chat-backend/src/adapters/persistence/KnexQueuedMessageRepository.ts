@@ -38,6 +38,7 @@ import {
   SessionNotFound,
   type LeasedRun,
   type QueuedMessage,
+  type RunPolicy,
 } from '../../domain';
 import {
   checkImageBytes,
@@ -68,6 +69,8 @@ type QueuedRow = {
   attachment_ids: string;
   page: string | null;
   message_references: string | null;
+  policy?: string | null;
+  origin?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -133,6 +136,8 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
       attachmentIds?: string[];
       page?: PageContext;
       references?: MessageReference[];
+      policy?: RunPolicy;
+      origin?: string;
     },
     opts: { max: number },
   ): Promise<QueuedMessage> {
@@ -163,6 +168,10 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
         message_references: input.references?.length
           ? JSON.stringify(input.references)
           : null,
+        ...(input.policy !== undefined && {
+          policy: JSON.stringify(input.policy),
+        }),
+        ...(input.origin !== undefined && { origin: input.origin }),
         created_at: now,
         updated_at: now,
       };
@@ -298,6 +307,13 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
           .where({ id: first.id })
           .delete();
         if (deleted !== 1) throw new NothingToStart();
+        // The policy of the message is the policy of the run it starts.
+        if (first.policy) {
+          row.policy = first.policy;
+          await trx('runs')
+            .where({ id: row.id })
+            .update({ policy: first.policy });
+        }
 
         // An image that is gone is left out of the message; one that is held
         // cannot be deleted, so this is for a row that was changed by hand.
@@ -326,7 +342,7 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
           runId: row.id,
           firstSeq,
           drafts: [draft],
-          keys: [undefined],
+          keys: [sentKey(first.id)],
         });
         await markAttachmentsUsed(
           trx,
@@ -420,7 +436,7 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
         runId,
         firstSeq,
         drafts: [draft],
-        keys: [undefined],
+        keys: [sentKey(id)],
       });
       await markAttachmentsUsed(
         trx,
@@ -433,6 +449,13 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
     });
   }
 
+  async runOfSent(sessionId: string, id: string): Promise<string | undefined> {
+    const row = await this.knex('items')
+      .where({ session_id: sessionId, dedupe_key: sentKey(id) })
+      .first<{ run_id: string | null } | undefined>('run_id');
+    return row?.run_id ?? undefined;
+  }
+
   private async lockSession(
     trx: Knex.Transaction,
     sessionId: string,
@@ -443,6 +466,11 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
       .first('id');
     if (!session) throw new SessionNotFound(sessionId);
   }
+}
+
+/** The key of the item a queued message became, so its run can be found. */
+function sentKey(queuedId: string): string {
+  return `queued:${queuedId}`;
 }
 
 function referencesOf(json: string): MessageReference[] {
@@ -474,6 +502,8 @@ function toQueued(
     ...(row.message_references !== null && {
       references: referencesOf(row.message_references),
     }),
+    ...(row.policy && { policy: JSON.parse(row.policy) as RunPolicy }),
+    ...(row.origin && { origin: row.origin }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

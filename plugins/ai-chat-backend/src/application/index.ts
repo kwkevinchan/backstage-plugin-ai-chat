@@ -71,6 +71,8 @@ export type {
 } from './run/RunSupervisor';
 export { CancelRun } from './run/CancelRun';
 export { CreateSession } from './session/CreateSession';
+export { Conversations } from './conversations/Conversations';
+export { RunPolicyToolGateway } from './RunPolicyToolGateway';
 export { DecideApproval } from './run/DecideApproval';
 export type { DecisionResult } from './run/DecideApproval';
 export { DeleteAttachment } from './attachments/DeleteAttachment';
@@ -122,6 +124,7 @@ export {
   DelegationService,
   DraftExecutionPlan,
   type DraftExecutionPlanOptions,
+  LIST_DELEGATION_WORKSPACES_TOOL_ID,
   PROPOSE_DELEGATION_TOOL_ID,
   ProposeDelegationToolGateway,
   type DeliverDelegationResultInput,

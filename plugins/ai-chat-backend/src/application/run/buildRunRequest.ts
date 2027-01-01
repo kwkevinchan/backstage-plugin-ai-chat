@@ -28,6 +28,7 @@ import {
   type LeasedRun,
   type Principal,
   type Session,
+  type Run,
 } from '../../domain';
 import {
   resolveToolLoadingOptions,
@@ -137,7 +138,8 @@ export async function buildRunRequest(
     inheritSessionReasoning?: boolean;
   },
 ): Promise<LaunchRequest> {
-  const { session, run, principal, page } = input;
+  const { session, run, page } = input;
+  const principal = principalOfRun(run, input.principal);
   const agent = await deps.agents.agent(session.agentId);
   const requestedModelId = run.modelId ?? session.modelId;
   const requestedReasoningEffort =
@@ -189,11 +191,24 @@ export async function buildRunRequest(
     usage: run.usage,
     ...(toolLoading !== undefined && { toolLoading }),
     boundaryNonce: generateBoundaryNonce(),
-    ...(deps.settings.pageSnapshotEnabled === true && {
-      readCurrentPageEnabled: true,
+    ...(deps.settings.pageSnapshotEnabled === true &&
+      run.policy?.readOnly !== true && { readCurrentPageEnabled: true }),
+    ...(run.policy?.personalMemory === 'deny' && {
+      personalMemory: 'deny' as const,
     }),
     describePortal: () => portalSummaryOf(input.portal, deps.settings.appTitle),
   };
+}
+
+/**
+ * A run with a policy is delegated whoever carries it on, so it never approves
+ * anything itself; the policy travels with the principal to the tools.
+ */
+function principalOfRun(run: Run, principal: Principal): Principal {
+  const { runPolicy: _previous, ...rest } = principal;
+  return run.policy === undefined
+    ? rest
+    : { ...rest, delegated: true, runPolicy: run.policy };
 }
 
 function generateBoundaryNonce(): string {
