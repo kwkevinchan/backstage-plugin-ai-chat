@@ -429,9 +429,12 @@ async function watch(
   signal: AbortSignal,
   done: (snapshot: AiChatRunSnapshot) => boolean,
 ): Promise<AiChatRunSnapshot | undefined> {
+  // An abort from before this call sends no event to listen for.
+  if (signal.aborted) return undefined;
   const abort = new AbortController();
   const stop = () => abort.abort();
   const timer = setTimeout(stop, seconds * 1000);
+  timer.unref?.();
   signal.addEventListener('abort', stop);
   let last: AiChatRunSnapshot | undefined;
   try {
