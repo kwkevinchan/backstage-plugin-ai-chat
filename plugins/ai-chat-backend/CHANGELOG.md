@@ -1,5 +1,83 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend
 
+## 0.8.0
+
+### Minor Changes
+
+- 8bb923b: Delegation: add `aiChat.delegation.offlineAuth.revokeOpaqueTokens` to also revoke
+  a refresh token that has no readable `typ`, such as an opaque token, and
+  `requireOfflineToken` to refuse a sign-in that returns no confirmed offline
+  token. Both default to `false`, and a token with `typ` `Refresh` is never
+  revoked. A sign-in whose token is not confirmed as an offline token now also
+  counts `ai_chat.delegation.offline_auth_degraded`, and a `scope` without
+  `offline_access` is now reported as well.
+- b73d358: Record the prompt cache reads and writes a model server reports:
+
+  - `ModelChunk` (`usage`), `ModelCallRecord` and `RunUsage` have the optional `cachedInputTokens` and `cacheWriteTokens`, and so does `ChatRunUsage` of the API.
+  - The `runs` table gets the nullable columns `cached_input_tokens` and `cache_write_tokens` (migration).
+  - `ai_chat.model.tokens` also records `type="cache_read"` and `type="cache_write"`. Both are parts of the input tokens, so a query for total tokens must select `type=~"input|output"`.
+  - The `Model call` and `Model request` logs carry both counts.
+  - The usage line under an answer shows the share of input tokens read from the cache.
+
+### Patch Changes
+
+- 07042ff: A delegation step that waits for approval now shows the repository, base branch, `publishPr` and pull request title of an agent step, when the delegation workflow reports them.
+- 20a60d0: A backend module can now list, read and continue the conversations of a user through `aiChatConversationsExtensionPoint`. Every run it starts is delegated, waits for the user in the chat page for approvals (also in a session with automatic task approval), and can be restricted with a run policy (`readOnly`, `longTasks`, `personalMemory`) that is kept when the run is queued, approved or retried. This release adds a database migration. Update `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` together with the backend plugin, or a run with `personalMemory: deny` still uses memory.
+- 349c65a: `list_delegation_workspaces` no longer gives the chat model the message of an internal error, and a negative limit of `listReusableWorkspaces` lists nothing.
+- ed6edec: The backend now warns at startup when Backstage DCR or CIMD is on and
+  `auth.omitIdentityTokenOwnershipClaim` is not `false`, also without delegation:
+  the tokens they issue can call the write and approval APIs of AI Chat.
+- f6022c7: **Send now** on a queued message stops the current run and sends that message at
+  once, through the new `POST /sessions/{id}/queue/{queuedId}/send-now`. It works
+  while a run is running or waits for approval and while the queue is paused.
+  `AiChatApi` has a new `sendQueuedNow`.
+- 9165f6f: Delegation plans and `list_delegation_workspaces` no longer offer a workspace that was idle for more than 7 days, is older than 30 days, or ended with an error that says it is gone. A workspace of a `workflow` step now shows its repository and base branch.
+- b6c8162: The usage line under an answer shows the tokens that went into the prompt cache. The report of a delegated run shows the cache hit share and the cache write tokens when the workflow reports them, and the delegation result types of `ai-chat-node` have the optional fields for these counts.
+- 6c4d253: Delegation: revoke a refresh token at the identity provider only when it is an
+  offline token (JWT `typ: "Offline"`). When delegation and the Backstage sign-in
+  share one client and the provider issued an online refresh token, revoking it
+  signed the user out. The backend now logs a warning when the sign-in returns
+  such a token and does not revoke it.
+- 701a904: Delegation: refuse a drafted plan whose agent steps cannot share one sandbox
+  (more than one `repo`, an agent step without `repo` before the step with
+  `publishPr`, or more than one step with `publishPr`), and tell the drafting model
+  when to use a workflow and when to use `publishPr`.
+- 5e13ffb: A delegation plan with a `publishPr` step no longer shows the limits of the chain as the maximum of its token and tool call counts, and the confirmation card says that such a step uses its own limits. The drafting prompt uses a `publishPr` step or a listed workflow for a new pull or merge request, and a workflow to change an existing one.
+- 6ebad9a: A delegation plan drafted from the latest message only no longer gets the goal and the status of earlier workspaces. Such a plan can be approved automatically, so no text of an earlier run reaches it.
+- 9feb864: Delegation can now stay active while Backstage DCR or CIMD is enabled, when
+  `auth.omitIdentityTokenOwnershipClaim` is set to `false`. Interactive sign-in
+  tokens then carry `ent` and DCR/CIMD tokens do not, so the latter are treated
+  as delegated and cannot change data or approve actions. Without that setting,
+  delegation stays inactive as before.
+- de12eb7: Delegation plans can no longer name a made-up workspace:
+
+  - A drafted `workspaceId` is kept only when it has the format of the code agent and belongs to an earlier delegation of the same user. A value like `default` no longer fails the run with `workspace_not_found`.
+  - The drafting model gets the reusable workspaces of the user. The built-in `delegationDraft` prompt changed; a custom `aiChat.prompts.delegationDraft` does not tell the model about `availableWorkspaces`.
+  - The chat model has a new read-only tool, `list_delegation_workspaces`, that lists the user's own workspaces.
+
+- 40bb024: A run can list, read and ask the other sessions of its user, behind
+  `aiChat.conversations.crossSession.enabled` (off by default). `AiChatRunPolicy`
+  has a new `callChain` that keeps `ask_session` from calling back.
+- ed0e9bb: A delegation plan can now set `publishPr` (and `prTitle`) on a `coder` agent step, and the drafting prompt uses it to deliver a pull or merge request instead of writing `git` commands into the instructions. A plan with such a step is never approved automatically (`publish_pr_step_needs_confirmation`). The delegation workflow must support `publishPr`; an older one ignores it and opens nothing.
+- 0e5a16a: A drafted delegation plan is now refused when its agent steps name different base branches, or name a repository before any step gave a base branch.
+- 0a33ab5: An MCP client can list, read and continue your own chat sessions through the
+  actions `ai-chat:list-sessions`, `get-session`, `ask-session`, `get-run` and
+  `cancel-run`, off until `aiChat.conversations.mcpActions.enabled` is true. A
+  call that changes something waits for you in the chat page. The new
+  `actionScopeGateway.delegatedMcpDeniedActions` blocks these actions for
+  delegated and scoped tokens by default.
+- Updated dependencies [07042ff]
+- Updated dependencies [20a60d0]
+- Updated dependencies [f6022c7]
+- Updated dependencies [b6c8162]
+- Updated dependencies [5e13ffb]
+- Updated dependencies [b73d358]
+- Updated dependencies [40bb024]
+- Updated dependencies [ed0e9bb]
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.8.0
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.7.2
+  - @kwkevinchan/ai-chat-harness@0.7.0
+
 ## 0.7.1
 
 ### Patch Changes

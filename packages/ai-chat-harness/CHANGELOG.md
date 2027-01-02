@@ -1,5 +1,21 @@
 # @kwkevinchan/ai-chat-harness
 
+## 0.7.0
+
+### Minor Changes
+
+- b73d358: Record the prompt cache reads and writes a model server reports:
+
+  - `ModelChunk` (`usage`), `ModelCallRecord` and `RunUsage` have the optional `cachedInputTokens` and `cacheWriteTokens`, and so does `ChatRunUsage` of the API.
+  - The `runs` table gets the nullable columns `cached_input_tokens` and `cache_write_tokens` (migration).
+  - `ai_chat.model.tokens` also records `type="cache_read"` and `type="cache_write"`. Both are parts of the input tokens, so a query for total tokens must select `type=~"input|output"`.
+  - The `Model call` and `Model request` logs carry both counts.
+  - The usage line under an answer shows the share of input tokens read from the cache.
+
+### Patch Changes
+
+- 20a60d0: A backend module can now list, read and continue the conversations of a user through `aiChatConversationsExtensionPoint`. Every run it starts is delegated, waits for the user in the chat page for approvals (also in a session with automatic task approval), and can be restricted with a run policy (`readOnly`, `longTasks`, `personalMemory`) that is kept when the run is queued, approved or retried. This release adds a database migration. Update `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` together with the backend plugin, or a run with `personalMemory: deny` still uses memory.
+
 ## 0.6.0
 
 ### Minor Changes

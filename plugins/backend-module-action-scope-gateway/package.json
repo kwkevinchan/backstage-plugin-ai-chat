@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Root HTTP router scope gateway middleware for Backstage Actions Invoke API and MCP Actions, enforcing OAuth2 scopes on delegated user tokens against declared action attributes.",
   "license": "Apache-2.0",
   "keywords": [
