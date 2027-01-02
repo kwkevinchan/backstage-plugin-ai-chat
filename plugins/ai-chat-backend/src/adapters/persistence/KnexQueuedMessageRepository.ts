@@ -269,8 +269,21 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
 
   async startNext(
     sessionId: string,
-    opts?: { modelId?: string; reasoningEffort?: ReasoningEffort },
+    opts?: {
+      modelId?: string;
+      reasoningEffort?: ReasoningEffort;
+      queuedId?: string;
+    },
   ): Promise<{ run: LeasedRun; message: QueuedMessage } | undefined> {
+    const queuedId = opts?.queuedId;
+    const wanted = {
+      session_id: sessionId,
+      ...(queuedId !== undefined && { id: queuedId }),
+    };
+    const gone = () =>
+      queuedId === undefined
+        ? new NothingToStart()
+        : new QueuedMessageNotFound(queuedId);
     try {
       return await this.knex.transaction(async trx => {
         // The run first, within the runs of the user (`insertRun`). Its unique
@@ -289,20 +302,18 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
         // An empty queue has nothing to start, whatever the runs of the user:
         // it answers `undefined` before the limit is counted. It takes no lock;
         // the read under the lock of the session below decides.
-        const any = await trx('queued_messages')
-          .where({ session_id: sessionId })
-          .first('id');
-        if (!any) throw new NothingToStart();
+        const any = await trx('queued_messages').where(wanted).first('id');
+        if (!any) throw gone();
         await insertRun(trx, row, this.runsPerUser);
         await this.lockSession(trx, sessionId);
         const first = await trx<QueuedRow>('queued_messages')
-          .where({ session_id: sessionId })
+          .where(wanted)
           .orderBy([
             { column: 'position', order: 'asc' },
             { column: 'id', order: 'asc' },
           ])
           .first();
-        if (!first) throw new NothingToStart();
+        if (!first) throw gone();
         const deleted = await trx('queued_messages')
           .where({ id: first.id })
           .delete();

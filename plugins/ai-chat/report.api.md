@@ -193,6 +193,11 @@ export interface AiChatApi {
     request: SendChatMessageRequest,
     signal?: AbortSignal,
   ): Promise<Response>;
+  sendQueuedNow(
+    id: string,
+    queuedId: string,
+    signal?: AbortSignal,
+  ): Promise<Response>;
   startA2AOAuth?(
     targetId: string,
     request?: StartA2AOAuthRequest,

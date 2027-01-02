@@ -304,8 +304,6 @@ export const aiChatTranslationRef = createTranslationRef({
         'That message was sent or removed already. Your draft was moved to the message box.',
       full: 'The queue is full. Delete a queued message, or wait until one is sent.',
       gone: 'That message was sent or removed already.',
-      insertLimit:
-        'The run takes no more messages. This one stays in the queue.',
       limit: 'The queue is full: it holds at most {{max}} messages.',
       newFirst: 'New messages go first, the queue follows',
       paused: 'Queue paused. Nothing is sent until you continue.',
@@ -315,9 +313,9 @@ export const aiChatTranslationRef = createTranslationRef({
       pausedShuttingDown: 'Queue paused. The server was shutting down.',
       runCannotTake:
         'The run could not take the message. Send it again when the run has ended.',
-      runNotRunning:
-        'The run is not running any more. The queue is up to date now.',
-      sendNowHint: 'Add this message to the run that goes on',
+      sendNowHint: 'Stop the current run and send this message now',
+      stillStopping:
+        'The run has not stopped yet. Your message is still queued; try again.',
       tooLong:
         'Message exceeds the {{max}}-character limit ({{length}} / {{max}}).',
       waiting: 'The agent has not read this yet. It will at the next step.',

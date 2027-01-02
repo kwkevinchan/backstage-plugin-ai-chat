@@ -144,6 +144,7 @@ Sending a message, inserting a message, and queueing a message use the same body
 | `POST`   | `/sessions/{id}/queue/resume`                            | 200 stream, 204 | Owner                                                                |
 | `PATCH`  | `/sessions/{id}/queue/{queuedId}`                        | 200             | Owner                                                                |
 | `DELETE` | `/sessions/{id}/queue/{queuedId}`                        | 204             | Owner                                                                |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/send-now`               | 200 stream      | Owner                                                                |
 | `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                 | 201             | Owner                                                                |
 | `GET`    | `/sessions/{id}/stream`                                  | 200 stream, 204 | Owner, share recipients                                              |
 | `POST`   | `/sessions/{id}/delegations/draft`                       | 201             | Owner                                                                |
@@ -651,9 +652,19 @@ Removes a queued message.
 - Response 204.
 - Errors: 404 `QueuedMessageNotFound`.
 
+### `POST /sessions/{id}/queue/{queuedId}/send-now`
+
+Stops the active Run, as the cancel route does, and sends this queued message as a new Run. Returns the stream of that Run. With no active Run (a paused queue), it only starts the Run.
+
+- Who can call: the owner, who must also pass `ai-chat.run.cancel` when a Run is active.
+- The backend checks the message before it stops anything. The other queued messages keep their order.
+- The Run uses this request's credentials.
+- Response 200: stream.
+- Errors: 400 `ImagesNotSupported`, 404 (`QueuedMessageNotFound`: message was removed or already sent), 409 `RunStillStopping` (the Run did not stop within 5 seconds), 429 `TooManyActiveRuns`, 503 `BackendBusy` (`Retry-After: 3`). The message stays queued when no Run starts with it.
+
 ### `POST /sessions/{id}/queue/{queuedId}/insert`
 
-Moves a queued message into a running Run as an inserted message.
+Moves a queued message into a running Run as an inserted message. The chat page does not use this route for **Send now**; it stays for other clients.
 
 - Request body: `runId` (required, 1 to 255 characters).
 - In one transaction, the backend removes the queued message, writes a `user_message` record with `delivery: inserted`, and marks its images as used.

@@ -306,7 +306,7 @@ export function SessionView(props: SessionViewProps) {
     editQueued: chat.editQueued,
     removeQueued: chat.removeQueued,
     moveQueued: chat.moveQueued,
-    insertQueued: chat.insertQueued,
+    sendQueuedNow: chat.sendQueuedNow,
   });
   const runtime = useSessionRuntime({
     messages: chat.messages,
@@ -570,9 +570,10 @@ export function SessionView(props: SessionViewProps) {
                     }}
                     moving={chat.queueMoving}
                     canSendNow={
-                      chat.activeRun?.status === 'running' &&
+                      // Not while another request is on its way.
+                      !chat.sendingNow &&
                       !chat.followingNext &&
-                      !chat.sendingNow
+                      !(chat.busy && !running)
                     }
                     maxMessages={queueMax}
                     onRecoverDraft={recoverQueueDraft}

@@ -311,6 +311,24 @@ export class RunSupervisor {
     return true;
   }
 
+  /**
+   * Resolves when the loop of the run in this process is over, or after `ms`.
+   * At once when the run does not run here.
+   */
+  async waitForEnd(runId: string, ms: number): Promise<void> {
+    const done = this.loopOf(runId)?.done;
+    if (!done) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>(resolve => {
+      timer = setTimeout(resolve, ms);
+    });
+    try {
+      await Promise.race([Promise.allSettled([done]), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** The ids of the runs this process runs. */
   activeRunIds(): string[] {
     return [...this.fences.keys()];

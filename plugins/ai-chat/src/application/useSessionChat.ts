@@ -24,6 +24,7 @@ import {
   type ChatPageContext,
   type ChatReasoningEffort,
   type ChatReferenceInput,
+  type ChatQueuedMessage,
   type ChatRun,
   type ChatRunStatus,
   type ChatSessionDetail,
@@ -69,11 +70,13 @@ import {
   IDLE_WAIT_MS,
   isConnectionDrop,
   messageBody,
+  QUEUED_GONE_TEXT,
   RUN_CANNOT_TAKE_TEXT,
+  RUN_STILL_STOPPING_TEXT,
   withPortal,
 } from './sessionChatHelpers';
 import { useCrossTabSync } from './useCrossTabSync';
-import { useQueueActions } from './useQueueActions';
+import { localMessageOf, useQueueActions } from './useQueueActions';
 import { useStreamReconnect } from './useStreamReconnect';
 
 export interface UseSessionChatOptions {
@@ -269,6 +272,13 @@ export function useSessionChat(options: UseSessionChatOptions) {
     async () => false,
   );
   const reloadRef = useRef<() => Promise<void>>(async () => undefined);
+  /** Settles the "send now" on its way: its stream began, or it was refused. */
+  const sendNowSettled = useRef<(started: boolean) => void>();
+  const sendNowRefused = useRef(false);
+  const showSentNowRef = useRef<() => Promise<void>>(async () => undefined);
+  const sendNowRef = useRef<(message: ChatQueuedMessage) => Promise<boolean>>(
+    async () => false,
+  );
   const chatRef = useRef<ReturnType<typeof useChat<ChatUiMessage>>>();
 
   /** Waits for the stream of a run that ended to close; `sendMessage` needs it. */
@@ -307,7 +317,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     editQueued,
     removeQueued,
     moveQueued,
-    insertQueued,
+    sendQueuedNow,
     continueQueue,
   } = useQueueActions({
     api,
@@ -316,18 +326,15 @@ export function useSessionChat(options: UseSessionChatOptions) {
     initialQueue: initial.detail.queue,
     mounted,
     getMessagePage,
-    activeRunRef,
-    readSeqs,
     carryOnTried,
     reloadAfterEnd,
     setActiveRun,
-    setPending,
     setFailure,
     sendDirectRef,
-    reloadRef,
     waitUntilIdle,
     appendLocalMessage,
     sendResumeQueue,
+    sendNowRef,
   });
 
   const { stopReconnecting, resetReconnectCount, scheduleReconnect } =
@@ -363,6 +370,14 @@ export function useSessionChat(options: UseSessionChatOptions) {
         onBusyWait,
         onSendRefused: () => {
           sendRefused.current = true;
+        },
+        onSendQueuedStarted: async () => {
+          await showSentNowRef.current();
+          sendNowSettled.current?.(true);
+        },
+        onSendQueuedRefused: () => {
+          sendNowRefused.current = true;
+          sendNowSettled.current?.(false);
         },
         onRetryRefused: () => {
           retryRefused.current = true;
@@ -486,7 +501,12 @@ export function useSessionChat(options: UseSessionChatOptions) {
       openedRunning.current = false;
       pendingDecision.current = undefined;
       setSettledCount(count => count + 1);
-      if (!runEndedWithNotice.current) {
+      const name = sendNowRefused.current ? errorNameOf(error) : undefined;
+      if (name === 'QueuedMessageNotFound') {
+        setQueueNotice(QUEUED_GONE_TEXT);
+      } else if (name === 'RunStillStopping') {
+        setQueueNotice(RUN_STILL_STOPPING_TEXT);
+      } else if (!runEndedWithNotice.current) {
         setFailure(sharedRunError.current ?? describeError(error));
       }
     },
@@ -527,6 +547,46 @@ export function useSessionChat(options: UseSessionChatOptions) {
     [api, applyQueue, scheduleReconnect, sessionId, showRuns],
   );
   reloadRef.current = reload;
+
+  /**
+   * "Send now" stopped the run and stored the message: shows both. What the new
+   * run writes comes with its stream.
+   */
+  showSentNowRef.current = async () => {
+    try {
+      const detail = await api.getSession(sessionId);
+      if (!mounted.current) return;
+      const messages = itemsToMessages(detail);
+      const sent = messages.map(m => m.role).lastIndexOf('user');
+      chatRef.current?.setMessages(messages.slice(0, sent + 1));
+      showRuns(detail);
+      applyQueue(detail.queue, true);
+      setPending(pendingInserts(detail));
+      setDecisions(decisionsOf(detail.items));
+    } catch {
+      // The page keeps what it showed; the session is read when the run ends.
+    }
+  };
+
+  sendNowRef.current = async message => {
+    stopReconnecting();
+    pendingDecision.current = undefined;
+    runEndedWithNotice.current = false;
+    reloadAfterEnd.current = false;
+    // The stream of the run that goes on ends here; the one of the next run
+    // takes its place.
+    await chatRef.current?.stop();
+    await waitUntilIdle();
+    appendLocalMessage(localMessageOf(message));
+    reloadAfterEnd.current = true;
+    return new Promise<boolean>(resolve => {
+      sendNowSettled.current = resolve;
+      const body: ChatRequestBody = { sendQueuedId: message.id };
+      chatRef.current
+        ?.sendMessage(undefined, { body })
+        .finally(() => resolve(false));
+    });
+  };
 
   /**
    * The queue started the next run on this backend: read the session, which
@@ -574,7 +634,15 @@ export function useSessionChat(options: UseSessionChatOptions) {
           // The cards show the result without who decided it.
         });
     }
-    if (nextRun.current) {
+    if (sendNowRefused.current) {
+      // Nothing was sent: show what is stored, and join the run again when it
+      // still goes on (its stream was closed for the new one).
+      sendNowRefused.current = false;
+      reloadAfterEnd.current = false;
+      // What it says is on the screen already: in the queue, or as the error.
+      chatRef.current?.clearError();
+      reload().then(() => chatRef.current?.resumeStream());
+    } else if (nextRun.current) {
       // The queue started a run: show its message, and follow it.
       const runId = nextRun.current;
       nextRun.current = undefined;
@@ -985,7 +1053,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     editQueued,
     removeQueued,
     moveQueued,
-    insertQueued,
+    sendQueuedNow,
     /** A "send now" is on its way. */
     sendingNow,
     continueQueue,

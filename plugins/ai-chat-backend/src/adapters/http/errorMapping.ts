@@ -67,6 +67,7 @@ import {
   RunNotFound,
   RunNotLast,
   RunNotRunning,
+  RunStillStopping,
   RunNotWaiting,
   SessionNotFound,
   ShareNotFound,
@@ -177,6 +178,7 @@ const ANSWERS: readonly [(error: Error) => Error, readonly ErrorClass[]][] = [
     named(409),
     [
       RunNotRunning,
+      RunStillStopping,
       RunNotLast,
       InsertLimitReached,
       NoActiveRun,

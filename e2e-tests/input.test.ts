@@ -172,7 +172,7 @@ test('the queue list: edit, delete and move, and it is still there after a reloa
   await shot('22b-queue-drained');
 });
 
-test('Send now moves a queued message into the run: it waits to be read, the next answer uses it, and the queue follows', async ({
+test('Send now stops the run and sends the queued message at once, and the queue follows', async ({
   page,
 }) => {
   const shot = watch(page);
@@ -188,15 +188,14 @@ test('Send now moves a queued message into the run: it waits to be read, the nex
     .filter({ hasText: 'also jump the queue' })
     .getByRole('button', { name: 'Send now' })
     .click();
-  await expect(waitingToBeRead(page)).toContainText('also jump the queue');
-  await expect(queue(page)).toContainText('Queued (1)');
-  await expect(rows(page)).toHaveCount(1);
-  await snapshot(page, '26-send-now');
-
-  // The model reads it in this run; the queue sends the rest when it ends.
+  // It starts a run of its own: nothing waits to be read.
   await expect(
     page.getByText('Got your addition: jump the queue'),
   ).toBeVisible();
+  await expect(waitingToBeRead(page)).toHaveCount(0);
+  await snapshot(page, '26-send-now');
+
+  // The queue sends the rest when that run ends.
   await expect(
     page.getByText('Got your addition: first in line'),
   ).toBeVisible();
@@ -206,6 +205,8 @@ test('Send now moves a queued message into the run: it waits to be read, the nex
     'Got your addition: jump the queue',
     'Got your addition: first in line',
   );
+  // The run that was stopped never finished its reply.
+  await expect(page.getByText(/\bheld80\b/)).toHaveCount(0);
   await expect(queue(page)).toBeHidden();
   await shot('26b-send-now-read');
 });

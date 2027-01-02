@@ -52,6 +52,12 @@ export function addQueueRoutes(
       }
     }),
   );
+  router.post(
+    '/sessions/:id/queue/:queuedId/send-now',
+    withDispatch('model', async (user, req, res) => {
+      await runs.sendQueuedNow(user, req.params.id, req.params.queuedId, res);
+    }),
+  );
   router.patch(
     '/sessions/:id/queue/:queuedId',
     route(async (user, req, res) => {

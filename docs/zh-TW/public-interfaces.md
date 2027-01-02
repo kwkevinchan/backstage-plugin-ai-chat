@@ -883,6 +883,7 @@ backend.add(
 | `POST`   | `/sessions/{id}/queue/resume`                            | 立刻送出暫停佇列的第一則                                       |
 | `PATCH`  | `/sessions/{id}/queue/{queuedId}`                        | 修改佇列訊息                                                   |
 | `DELETE` | `/sessions/{id}/queue/{queuedId}`                        | 移除佇列訊息                                                   |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/send-now`               | 中斷進行中的 Run 並送出這則佇列訊息                            |
 | `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                 | 把佇列訊息插入執行中的 Run                                     |
 | `GET`    | `/sessions/{id}/stream`                                  | 跟隨進行中的 Run                                               |
 | `POST`   | `/sessions/{id}/delegations/draft`                       | 在隔離上下文中起草委派執行計畫                                 |

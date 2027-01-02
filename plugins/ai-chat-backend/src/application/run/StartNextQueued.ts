@@ -22,6 +22,7 @@ import {
 import type { ModelCatalog } from '../models/ModelCatalog';
 import {
   ImagesNotSupported,
+  QueuedMessageNotFound,
   type Principal,
   type QueuedMessage,
   type Session,
@@ -49,9 +50,8 @@ import type {
 import type { Clock } from '@kwkevinchan/ai-chat-harness';
 
 /**
- * Starts a run with the first message of the queue (IN-14). The queue sends
- * its next message with this when a run ended well, and `ResumeQueue` uses it
- * when the user presses "continue".
+ * Starts a run with a message of the queue (IN-14): the first one, when a run
+ * ended well or the user presses "continue", or the one the user sends now.
  */
 export class StartNextQueued {
   constructor(
@@ -74,47 +74,15 @@ export class StartNextQueued {
   ) {}
 
   /**
-   * The run runs with the credentials of `principal`. Returns `undefined`
-   * when there is nothing to start: the queue is empty, or the session has a
-   * run that has not ended (another start, or a message the user sent).
-   * Throws `NotSessionOwner`, `ImagesNotSupported` when the head queued
-   * message has images and the session's current model or external runtime no
-   * longer supports images, `ShuttingDown` when this backend takes no new
-   * loop, or `BackendBusy` when it runs as many runs as it may; the queue is
-   * not changed then.
-   *
-   * The message leaves the queue and enters the log in one transaction
-   * (`QueuedMessageRepository.startNext`), so it is sent once. When the loop
-   * cannot be started after that, the run is ended as `not_started`; the
-   * message is in the log, and the screen offers to send it again.
+   * Throws `ImagesNotSupported` when the message has images and the current
+   * model or external runtime of the session does not take them. Returns the
+   * model the run of the message uses.
    */
-  async execute(input: {
-    principal: Principal;
-    sessionId: string;
-  }): Promise<{ run: RunHandle; message: QueuedMessage } | undefined> {
-    const { sessions, supervisor } = this.deps;
-    const session = await sessions.get(input.sessionId);
-    await assertOwnerCanRead(this.deps, session, input.principal);
-    const slot = supervisor.reserve();
-    try {
-      return await this.start(session, input.principal, slot);
-    } finally {
-      // Nothing once the loop took the place over.
-      slot.release();
-    }
-  }
-
-  private async start(
-    session: Session,
-    principal: Principal,
-    slot: RunSlot,
-  ): Promise<{ run: RunHandle; message: QueuedMessage } | undefined> {
-    const { queue, agents, models, clock, settings } = this.deps;
-    const queued = await queue.list(session.id);
-    if (queued.length === 0) return undefined;
+  async assertCanSend(session: Session, message: QueuedMessage) {
+    const { agents, models } = this.deps;
     const agent = await agents.agent(session.agentId);
     const { resolved, runModel } = resolveRunModel(models, agent, session);
-    if (queued[0].attachments.length > 0) {
+    if (message.attachments.length > 0) {
       const imagesEnabled = await resolveSessionImagesEnabled(
         {
           images: this.deps.images ?? { enabled: true },
@@ -129,7 +97,64 @@ export class StartNextQueued {
         throw new ImagesNotSupported();
       }
     }
-    const started = await queue.startNext(session.id, runModel);
+    return runModel;
+  }
+
+  /**
+   * The run runs with the credentials of `principal`. Returns `undefined`
+   * when there is nothing to start: the queue is empty, or the session has a
+   * run that has not ended (another start, or a message the user sent).
+   * With `queuedId`, that message is sent instead of the first, and
+   * `QueuedMessageNotFound` is thrown when it is not in the queue.
+   * Throws `NotSessionOwner`, `ImagesNotSupported` when the queued
+   * message has images and the session's current model or external runtime no
+   * longer supports images, `ShuttingDown` when this backend takes no new
+   * loop, or `BackendBusy` when it runs as many runs as it may; the queue is
+   * not changed then.
+   *
+   * The message leaves the queue and enters the log in one transaction
+   * (`QueuedMessageRepository.startNext`), so it is sent once. When the loop
+   * cannot be started after that, the run is ended as `not_started`; the
+   * message is in the log, and the screen offers to send it again.
+   */
+  async execute(input: {
+    principal: Principal;
+    sessionId: string;
+    queuedId?: string;
+  }): Promise<{ run: RunHandle; message: QueuedMessage } | undefined> {
+    const { sessions, supervisor } = this.deps;
+    const session = await sessions.get(input.sessionId);
+    await assertOwnerCanRead(this.deps, session, input.principal);
+    const slot = supervisor.reserve();
+    try {
+      return await this.start(session, input.principal, slot, input.queuedId);
+    } finally {
+      // Nothing once the loop took the place over.
+      slot.release();
+    }
+  }
+
+  private async start(
+    session: Session,
+    principal: Principal,
+    slot: RunSlot,
+    queuedId: string | undefined,
+  ): Promise<{ run: RunHandle; message: QueuedMessage } | undefined> {
+    const { queue, agents, models, clock, settings } = this.deps;
+    const queued = await queue.list(session.id);
+    const next =
+      queuedId === undefined
+        ? queued[0]
+        : queued.find(message => message.id === queuedId);
+    if (!next) {
+      if (queuedId === undefined) return undefined;
+      throw new QueuedMessageNotFound(queuedId);
+    }
+    const runModel = await this.assertCanSend(session, next);
+    const started = await queue.startNext(session.id, {
+      ...runModel,
+      ...(queuedId !== undefined && { queuedId }),
+    });
     if (!started) return undefined;
     const { run, message } = started;
     const handle = await launchRun(

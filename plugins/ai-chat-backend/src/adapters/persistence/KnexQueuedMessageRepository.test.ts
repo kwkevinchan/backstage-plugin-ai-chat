@@ -225,6 +225,30 @@ describe('KnexQueuedMessageRepository', () => {
       expect((await p.runs.findActive(sessionId))!.id).toBe(started!.run.id);
     });
 
+    it('starts with the message of queuedId, and leaves the others in their order', async () => {
+      const live = await p.runs.start(sessionId);
+      await p.queue.add(sessionId, { text: 'a' }, { max: 5 });
+      const b = await p.queue.add(sessionId, { text: 'b' }, { max: 5 });
+      await p.queue.add(sessionId, { text: 'c' }, { max: 5 });
+
+      // A run goes on: nothing changes.
+      expect(
+        await p.queue.startNext(sessionId, { queuedId: b.id }),
+      ).toBeUndefined();
+      await p.runs.transition(live.id, 'completed');
+
+      const started = await p.queue.startNext(sessionId, { queuedId: b.id });
+      expect(started!.message).toMatchObject({ id: b.id, text: 'b' });
+      expect(await texts()).toEqual(['a', 'c']);
+    });
+
+    it('throws QueuedMessageNotFound for a queuedId that is not queued, and starts nothing', async () => {
+      await expect(
+        p.queue.startNext(sessionId, { queuedId: 'gone' }),
+      ).rejects.toBeInstanceOf(QueuedMessageNotFound);
+      expect(await p.runs.findActive(sessionId)).toBeUndefined();
+    });
+
     it('does nothing when the queue is empty: no run is left behind', async () => {
       expect(await p.queue.startNext(sessionId)).toBeUndefined();
       expect(await p.runs.findActive(sessionId)).toBeUndefined();

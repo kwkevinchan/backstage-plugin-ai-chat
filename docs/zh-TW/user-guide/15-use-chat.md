@@ -127,7 +127,7 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 2. 在輸入框上方的虛線框，這則訊息標示 `The agent has not read this yet. It will at the next step.`。模型讀到後，訊息移入對話。
 3. 按 Ctrl+Enter（macOS 按 Cmd+Enter）或 **Queue**：**佇列**。訊息等 Run 結束後，才自動送出。
 4. 佇列在輸入框上方顯示 `Queued (n)`。每則排隊的訊息有五個按鈕：**Up**、**Down**、**Edit**、**Delete**、**Send now**。訊息帶著的頁面和引用，也以標籤顯示。
-5. 按 **Send now**，把該則訊息移進進行中的 Run。只有 Run 正在執行時，這個按鈕才可用。
+5. 按 **Send now**，中斷目前這輪，把該則訊息立刻送出成新的 Run。其他排隊訊息留在佇列。Run 等待核准或佇列暫停時，這個按鈕也能用。
 
 ![佇列與插入的訊息：Queued (1) 列在輸入框上方，一則插入的訊息等著被讀。](../../images/chat-08-message-inserted.png)
 

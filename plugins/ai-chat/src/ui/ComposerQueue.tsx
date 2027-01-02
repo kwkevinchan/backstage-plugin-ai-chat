@@ -62,7 +62,7 @@ export interface ComposerQueueProps {
   onContinue(): void;
   /** A move is on its way: the arrows wait for it. */
   moving?: boolean;
-  /** "Send now" can move a queued message into the run: it is `running`, and no send now is on its way. */
+  /** "Send now" can be pressed: no other request is on its way. */
   canSendNow: boolean;
   /** Most messages in the queue. */
   maxMessages: number;

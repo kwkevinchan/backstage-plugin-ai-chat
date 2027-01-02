@@ -50,6 +50,10 @@ describe('chatPaths', () => {
         chatPaths.insertQueuedMessage(ID, SUB),
         '/sessions/a%2Fb/queue/c%20d/insert',
       ],
+      [
+        chatPaths.sendQueuedNow(ID, SUB),
+        '/sessions/a%2Fb/queue/c%20d/send-now',
+      ],
       [chatPaths.queueOrder(ID), '/sessions/a%2Fb/queue/order'],
       [chatPaths.queueResume(ID), '/sessions/a%2Fb/queue/resume'],
       [chatPaths.resume(ID), '/sessions/a%2Fb/resume'],

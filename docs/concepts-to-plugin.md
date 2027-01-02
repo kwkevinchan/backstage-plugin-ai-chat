@@ -98,14 +98,15 @@ The responses when a limit is reached:
 
 ## Input while a Run is active
 
-| Concept                 | Config key                                  | Route                                                                                                               | Check                                     |
-| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Insert a message        | `input.insert.maxPerRun`                    | `POST /sessions/:id/runs/:runId/messages`                                                                           | Owner                                     |
-| Queue                   | `input.queue.maxMessages`                   | `GET`, `POST /sessions/:id/queue`; `PATCH`, `DELETE /sessions/:id/queue/:queuedId`; `PUT /sessions/:id/queue/order` | List is owner read; the others are owner  |
-| Insert a queued message | —                                           | `POST /sessions/:id/queue/:queuedId/insert`                                                                         | Owner                                     |
-| Resume a paused queue   | —                                           | `POST /sessions/:id/queue/resume`                                                                                   | Owner                                     |
-| Images                  | `llm.images`, `input.images`, `attachments` | `POST /sessions/:id/attachments`; `GET`, `DELETE /sessions/:id/attachments/:attachmentId`                           | Upload and delete are owner; read is read |
-| References              | `input.references.maxPerMessage`            | `references` when a message is sent                                                                                 | The backend reads entities as the user    |
+| Concept                   | Config key                                  | Route                                                                                                               | Check                                     |
+| ------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Insert a message          | `input.insert.maxPerRun`                    | `POST /sessions/:id/runs/:runId/messages`                                                                           | Owner                                     |
+| Queue                     | `input.queue.maxMessages`                   | `GET`, `POST /sessions/:id/queue`; `PATCH`, `DELETE /sessions/:id/queue/:queuedId`; `PUT /sessions/:id/queue/order` | List is owner read; the others are owner  |
+| Insert a queued message   | —                                           | `POST /sessions/:id/queue/:queuedId/insert`                                                                         | Owner                                     |
+| Resume a paused queue     | —                                           | `POST /sessions/:id/queue/resume`                                                                                   | Owner                                     |
+| Send a queued message now | —                                           | `POST /sessions/:id/queue/:queuedId/send-now`                                                                       | Owner                                     |
+| Images                    | `llm.images`, `input.images`, `attachments` | `POST /sessions/:id/attachments`; `GET`, `DELETE /sessions/:id/attachments/:attachmentId`                           | Upload and delete are owner; read is read |
+| References                | `input.references.maxPerMessage`            | `references` when a message is sent                                                                                 | The backend reads entities as the user    |
 
 - Other plugins can add their own reference sources. The new frontend system uses `AiChatReferenceSourceBlueprint`. The legacy frontend system uses `createAiChatReferenceSourcesApi`.
 

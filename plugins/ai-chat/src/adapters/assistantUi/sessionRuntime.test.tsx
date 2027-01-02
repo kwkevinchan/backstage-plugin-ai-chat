@@ -137,7 +137,7 @@ function queueSource(
     editQueued: jest.fn().mockResolvedValue(true),
     removeQueued: jest.fn().mockResolvedValue(undefined),
     moveQueued: jest.fn().mockResolvedValue(undefined),
-    insertQueued: jest.fn().mockResolvedValue(true),
+    sendQueuedNow: jest.fn().mockResolvedValue(true),
     ...overrides,
   };
 }

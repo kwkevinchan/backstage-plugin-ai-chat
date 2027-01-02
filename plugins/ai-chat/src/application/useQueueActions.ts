@@ -25,11 +25,11 @@ import {
 import type {
   ChatPageContext,
   ChatQueue,
+  ChatQueuedMessage,
   ChatRun,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import { describeError, errorNameOf } from './describeError';
-import type { pendingInserts } from '../domain/sessionState';
 import type {
   ChatRequestBody,
   ChatUiMessage,
@@ -37,16 +37,29 @@ import type {
 } from '../domain/types';
 import type { UiText } from '../domain/uiText';
 import {
-  INSERT_LIMIT_TEXT,
   messageBody,
   QUEUE_CHANGED_TEXT,
   QUEUE_FULL_TEXT,
   QUEUED_GONE_TEXT,
   type QueueState,
-  RUN_NOT_RUNNING_TEXT,
 } from './sessionChatHelpers';
 
-type PendingInsert = ReturnType<typeof pendingInserts>[number];
+/** A queued message as the chat shows it before the stored one is read. */
+export function localMessageOf(queued: ChatQueuedMessage): ChatUiMessage {
+  const { attachments, references } = queued;
+  const hasMeta = Boolean(attachments?.length) || Boolean(references?.length);
+  return {
+    id: `queued_${queued.id}`,
+    role: 'user',
+    ...(hasMeta && {
+      metadata: {
+        ...(attachments?.length ? { attachments } : {}),
+        ...(references?.length ? { references } : {}),
+      },
+    }),
+    parts: [{ type: 'text', text: queued.text }],
+  };
+}
 
 export interface UseQueueActionsOptions {
   api: AiChatApi;
@@ -55,15 +68,14 @@ export interface UseQueueActionsOptions {
   initialQueue: ChatQueue;
   mounted: MutableRefObject<boolean>;
   getMessagePage: () => ChatPageContext | undefined;
-  activeRunRef: MutableRefObject<ChatRun | undefined>;
-  readSeqs: MutableRefObject<Set<number>>;
   carryOnTried: MutableRefObject<boolean>;
   reloadAfterEnd: MutableRefObject<boolean>;
+  sendNowRef: MutableRefObject<
+    (message: ChatQueuedMessage) => Promise<boolean>
+  >;
   setActiveRun: Dispatch<SetStateAction<ChatRun | undefined>>;
-  setPending: Dispatch<SetStateAction<PendingInsert[]>>;
   setFailure: Dispatch<SetStateAction<UiText | undefined>>;
   sendDirectRef: MutableRefObject<(draft: OutgoingMessage) => Promise<boolean>>;
-  reloadRef: MutableRefObject<() => Promise<void>>;
   waitUntilIdle: () => Promise<void>;
   appendLocalMessage: (message: ChatUiMessage) => void;
   sendResumeQueue: (body: ChatRequestBody) => Promise<void>;
@@ -71,7 +83,7 @@ export interface UseQueueActionsOptions {
 
 /**
  * Manages session queue state and mutations (queue, edit, remove, reorder,
- * promote into active run, and continue paused queue).
+ * send now, and continue paused queue).
  */
 export function useQueueActions(options: UseQueueActionsOptions) {
   const {
@@ -81,15 +93,12 @@ export function useQueueActions(options: UseQueueActionsOptions) {
     initialQueue,
     mounted,
     getMessagePage,
-    activeRunRef,
-    readSeqs,
     carryOnTried,
     reloadAfterEnd,
+    sendNowRef,
     setActiveRun,
-    setPending,
     setFailure,
     sendDirectRef,
-    reloadRef,
     waitUntilIdle,
     appendLocalMessage,
     sendResumeQueue,
@@ -256,91 +265,41 @@ export function useQueueActions(options: UseQueueActionsOptions) {
   );
 
   /**
-   * Moves a queued message into the running run as an inserted message
-   * ("send now"). Resolves with `false` when it stayed in the queue.
+   * "Send now": the run that goes on is stopped and this queued message starts
+   * the next one. Resolves with `false` when it stayed in the queue.
    */
-  const insertQueued = useCallback(
+  const sendQueuedNow = useCallback(
     async (id: string): Promise<boolean> => {
-      const run = activeRunRef.current;
-      if (run?.status !== 'running' || sendingNowRef.current) return false;
+      if (sendingNowRef.current) return false;
       sendingNowRef.current = true;
       setSendingNow(true);
       setFailure(undefined);
       setQueueNotice(undefined);
       try {
-        // Another tab may have changed or sent it: show the stored queue
-        // first. The backend inserts what is stored, and the answer says what
-        // that was.
+        // Another tab may have changed or sent it: the run is not stopped for
+        // a message that is gone.
+        let message: ChatQueuedMessage | undefined;
         try {
           const stored = await api.getQueue(sessionId);
           if (!mounted.current) return false;
           applyQueue(stored, true);
-          if (!stored.items.some(m => m.id === id)) {
-            setQueueNotice(QUEUED_GONE_TEXT);
-            return false;
-          }
+          message = stored.items.find(m => m.id === id);
         } catch (error) {
           setFailure(describeError(error));
           return false;
         }
-        try {
-          const item = await api.insertQueuedMessage(sessionId, id, {
-            runId: run.id,
-          });
-          setQueue(current => ({
-            ...current,
-            items: current.items.filter(m => m.id !== id),
-          }));
-          if (item.kind === 'user_message' && !readSeqs.current.has(item.seq)) {
-            const { attachments, page, references } = item;
-            setPending(current => [
-              ...current.filter(m => m.seq !== item.seq),
-              {
-                seq: item.seq,
-                text: item.text,
-                ...(attachments && attachments.length > 0
-                  ? { attachments }
-                  : {}),
-                ...(page ? { page } : {}),
-                ...(references?.length ? { references } : {}),
-              },
-            ]);
-          }
-          return true;
-        } catch (error) {
-          const name = errorNameOf(error);
-          if (name === 'QueuedMessageNotFound') {
-            setQueueNotice(QUEUED_GONE_TEXT);
-            await refreshQueue();
-          } else if (name === 'RunNotRunning') {
-            // The run ended or waits for a decision; the queue may have sent
-            // this message as the next run.
-            setQueueNotice(RUN_NOT_RUNNING_TEXT);
-            await reloadRef.current();
-          } else if (name === 'InsertLimitReached') {
-            setQueueNotice(INSERT_LIMIT_TEXT);
-          } else {
-            setFailure(describeError(error));
-          }
+        if (!message) {
+          setQueueNotice(QUEUED_GONE_TEXT);
           return false;
         }
+        carryOnTried.current = false;
+        return await sendNowRef.current(message);
       } finally {
         sendingNowRef.current = false;
         if (mounted.current) setSendingNow(false);
       }
     },
-    [
-      activeRunRef,
-      api,
-      applyQueue,
-      mounted,
-      readSeqs,
-      refreshQueue,
-      reloadRef,
-      sessionId,
-      setFailure,
-      setPending,
-    ],
+    [api, applyQueue, carryOnTried, mounted, sendNowRef, sessionId, setFailure],
   );
 
   /** Sends the first queued message as a new run (the queue is paused). */
@@ -350,26 +309,7 @@ export function useQueueActions(options: UseQueueActionsOptions) {
     setQueueNotice(undefined);
     await waitUntilIdle();
     const first = queueRef.current.items[0];
-    if (first) {
-      const hasMeta =
-        Boolean(first.attachments?.length) || Boolean(first.references?.length);
-      const queuedMessage: ChatUiMessage = {
-        id: `queued_${first.id}`,
-        role: 'user',
-        ...(hasMeta && {
-          metadata: {
-            ...(first.attachments?.length
-              ? { attachments: first.attachments }
-              : {}),
-            ...(first.references?.length
-              ? { references: first.references }
-              : {}),
-          },
-        }),
-        parts: [{ type: 'text', text: first.text }],
-      };
-      appendLocalMessage(queuedMessage);
-    }
+    if (first) appendLocalMessage(localMessageOf(first));
     reloadAfterEnd.current = true;
     await sendResumeQueue({ resumeQueue: true });
   }, [
@@ -395,7 +335,7 @@ export function useQueueActions(options: UseQueueActionsOptions) {
     editQueued,
     removeQueued,
     moveQueued,
-    insertQueued,
+    sendQueuedNow,
     continueQueue,
   };
 }

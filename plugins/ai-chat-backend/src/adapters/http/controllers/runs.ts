@@ -27,6 +27,7 @@ import type {
   RetryRun,
   RunHandle,
   SendMessage,
+  SendQueuedNow,
 } from '../../../application';
 import type { Logger } from '../../../application/ports';
 import type { Principal } from '../../../domain';
@@ -55,6 +56,7 @@ export type RunUseCases = {
   resumeRun: Pick<ResumeRun, 'execute'>;
   insertMessage: Pick<InsertMessage, 'execute'>;
   resumeQueue: { execute: QueueService['resume'] };
+  sendQueuedNow: Pick<SendQueuedNow, 'execute'>;
   cancelRun: Pick<CancelRun, 'execute'>;
   followSession: Pick<FollowSession, 'execute'>;
   listModelInputs: Pick<ListModelInputs, 'execute'>;
@@ -206,6 +208,23 @@ export class RunsController {
     if (!handle) return false;
     await this.stream(res, handle);
     return true;
+  }
+
+  /** `POST /sessions/:id/queue/:queuedId/send-now` */
+  async sendQueuedNow(
+    principal: Principal,
+    sessionId: string,
+    queuedId: string,
+    res: Response,
+  ): Promise<void> {
+    await this.stream(
+      res,
+      await this.useCases.sendQueuedNow.execute({
+        principal,
+        sessionId,
+        queuedId,
+      }),
+    );
   }
 
   /** `POST /sessions/:id/runs/:runId/retry` */

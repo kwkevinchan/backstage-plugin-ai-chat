@@ -174,6 +174,16 @@ export class QueueChanged extends ChatDomainError {
   }
 }
 
+/** The run that was told to stop has not ended in time. */
+export class RunStillStopping extends ChatDomainError {
+  constructor(sessionId: string) {
+    super(
+      'RUN_STILL_STOPPING',
+      `The run of session ${sessionId} has not stopped yet; try again`,
+    );
+  }
+}
+
 /** The queued message is gone: deleted, or already sent. */
 export class QueuedMessageNotFound extends ChatDomainError {
   constructor(queuedId: string) {
