@@ -38,6 +38,7 @@ import {
   readMessage,
 } from './adapters/http/__testUtils__/uiMessageStream';
 import { TITLE_PROMPT_MARK } from './application';
+import { until } from './integration/__testUtils__';
 import { aiChatPlugin } from './plugin';
 import { aiChatSignalsModule } from './signals';
 
@@ -181,6 +182,14 @@ describe('aiChatPlugin optional Signals wiring', () => {
             type: 'text',
             text: 'Hello with signals',
           }),
+        );
+
+        // Signals go out on the side: the stream can end before 'replied' does.
+        await until(() =>
+          published.some(
+            payload =>
+              (payload.message as { activity?: string }).activity === 'replied',
+          ),
         );
 
         expect(published).toEqual(
