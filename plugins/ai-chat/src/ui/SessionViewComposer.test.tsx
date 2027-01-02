@@ -85,9 +85,7 @@ describe('Composer while a run goes on', () => {
       name: 'Waiting to be read',
     });
     expect(area).toHaveTextContent('also look at search');
-    expect(area).toHaveTextContent(
-      'The agent has not read this yet. It will at the next step.',
-    );
+    expect(area).toHaveTextContent(t('queue.waiting'));
     expect(box).toHaveValue('');
   });
 

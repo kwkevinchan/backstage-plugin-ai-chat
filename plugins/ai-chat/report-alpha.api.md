@@ -53,7 +53,7 @@ export const aiChatTranslationRef: TranslationRef<
     readonly 'modelInputs.systemPrompt_one': 'The system prompt of the agent ({{number}} character) is not shown.';
     readonly 'modelInputs.systemPrompt_other': 'The system prompt of the agent ({{number}} characters) is not shown.';
     readonly 'request.busy': 'The server is busy. Try again in a moment.';
-    readonly 'queue.waiting': 'The agent has not read this yet. It will at the next step.';
+    readonly 'queue.waiting': 'Waiting to be read';
     readonly 'queue.paused': 'Queue paused. Nothing is sent until you continue.';
     readonly 'queue.full': 'The queue is full. Delete a queued message, or wait until one is sent.';
     readonly 'queue.limit': 'The queue is full: it holds at most {{max}} messages.';

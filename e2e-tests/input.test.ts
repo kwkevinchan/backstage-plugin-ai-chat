@@ -68,9 +68,7 @@ test('Enter inserts into the run: waiting above the box, then in the conversatio
   await expect(box(page)).toHaveValue('');
   const waiting = waitingToBeRead(page);
   await expect(waiting).toContainText('also use the staging cluster');
-  await expect(waiting).toContainText(
-    'The agent has not read this yet. It will at the next step.',
-  );
+  await expect(waiting).toContainText('Waiting to be read');
   // Not in the conversation yet.
   await expect(timeline(page)).not.toContainText('use the staging cluster');
   await snapshot(page, '20-inserted-waiting');

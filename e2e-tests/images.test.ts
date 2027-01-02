@@ -161,9 +161,7 @@ test('images, insert and queue work together in one conversation', async ({
   await box(page).press('Enter');
   const waiting = page.getByRole('list', { name: 'Waiting to be read' });
   await expect(waiting).toContainText('check this image now');
-  await expect(waiting).toContainText(
-    'The agent has not read this yet. It will at the next step.',
-  );
+  await expect(waiting).toContainText('Waiting to be read');
   await expect(
     waiting.getByRole('img', { name: 'inserted.png' }),
   ).toBeVisible();

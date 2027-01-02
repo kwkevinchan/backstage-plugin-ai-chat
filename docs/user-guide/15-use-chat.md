@@ -124,9 +124,9 @@ Select **Retry** to ask the model to answer the last question again using the to
 While a Run is active, you can still type. There are two ways to send.
 
 1. Press Enter to insert the message. The message goes into the same Run. The model reads it in the next Step.
-2. In the dashed box above the message box, the message shows `The agent has not read this yet. It will at the next step.`. After the model reads it, the message moves into the Session.
+2. At the end of the Session, above the message box and the queue, the message shows as a faded bubble with the label `Waiting to be read`. After the model reads it, the message moves into the Session.
 3. Press Ctrl+Enter (Cmd+Enter on macOS) or select **Queue** to queue the message. The message goes out by itself after the Run ends.
-4. The queue shows `Queued (n)` above the message box. Each queued message has five buttons: **Up**, **Down**, **Edit**, **Delete** and **Send now**. It also shows tags for the page and the references that it carries.
+4. The queue shows `Queued (n)` above the message box. Each queued message has **Edit** and **Delete** icon buttons and a **Send now** button. With two or more queued messages it also has **Move up** and **Move down** icon buttons. It also shows tags for the page and the references that it carries. With three or more queued messages, you can collapse and expand the list with the button next to `Queued (n)`.
 5. Select **Send now** to stop the current Run and send that message at once, as a new Run. The other queued messages stay in the queue. The button also works while a Run waits for approval and while the queue is paused.
 
 ![The queue and an inserted message: Queued (1) is above the message box, and an inserted message waits to be read.](../images/chat-08-message-inserted.png)
