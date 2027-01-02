@@ -1,5 +1,21 @@
 # @kwkevinchan/backstage-plugin-backend-module-action-scope-gateway
 
+## 0.1.1
+
+### Patch Changes
+
+- 83e03cd: External callers can read personal memory but not change it by default. The
+  `/memories` routes refuse changes from a delegated credential, and
+  `actionScopeGateway.mcpDeniedActions` now also blocks `ai-chat:memory.save`,
+  `ai-chat:memory.update` and `ai-chat:memory.delete` on MCP. A deployment that
+  sets `mcpDeniedActions` itself keeps its own list.
+- 0a33ab5: An MCP client can list, read and continue your own chat sessions through the
+  actions `ai-chat:list-sessions`, `get-session`, `ask-session`, `get-run` and
+  `cancel-run`, off until `aiChat.conversations.mcpActions.enabled` is true. A
+  call that changes something waits for you in the chat page. The new
+  `actionScopeGateway.delegatedMcpDeniedActions` blocks these actions for
+  delegated and scoped tokens by default.
+
 ## 0.1.0
 
 ### Minor Changes

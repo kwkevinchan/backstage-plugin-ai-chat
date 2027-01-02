@@ -1,5 +1,40 @@
 # @kwkevinchan/backstage-plugin-ai-chat
 
+## 0.8.0
+
+### Minor Changes
+
+- b73d358: Record the prompt cache reads and writes a model server reports:
+
+  - `ModelChunk` (`usage`), `ModelCallRecord` and `RunUsage` have the optional `cachedInputTokens` and `cacheWriteTokens`, and so does `ChatRunUsage` of the API.
+  - The `runs` table gets the nullable columns `cached_input_tokens` and `cache_write_tokens` (migration).
+  - `ai_chat.model.tokens` also records `type="cache_read"` and `type="cache_write"`. Both are parts of the input tokens, so a query for total tokens must select `type=~"input|output"`.
+  - The `Model call` and `Model request` logs carry both counts.
+  - The usage line under an answer shows the share of input tokens read from the cache.
+
+- b1071f3: The **Background delegations** panel above the message box can be closed and opened. It is closed when no delegation goes on, and it opens when a delegation starts or waits for an approval. A delegation that is over can be dismissed from the panel; **Background tasks** still lists it as before.
+
+### Patch Changes
+
+- 07042ff: A delegation step that waits for approval now shows the repository, base branch, `publishPr` and pull request title of an agent step, when the delegation workflow reports them.
+- 66da75c: A delegation sign-in that brings back `DELEGATION_OFFLINE_TOKEN_REQUIRED` now shows a message, in English and Traditional Chinese, that the identity provider did not issue an offline token and that an administrator must check the `offline_access` scope and role. Before, it showed the error code.
+- 687cfd4: The background delegations panel above the message box is now one summary line while delegations run or are over, and opens by itself only when one waits for you. Dismissed delegations stay hidden after a reload.
+- f6022c7: **Send now** on a queued message stops the current run and sends that message at
+  once, through the new `POST /sessions/{id}/queue/{queuedId}/send-now`. It works
+  while a run is running or waits for approval and while the queue is paused.
+  `AiChatApi` has a new `sendQueuedNow`.
+- b6c8162: The usage line under an answer shows the tokens that went into the prompt cache. The report of a delegated run shows the cache hit share and the cache write tokens when the workflow reports them, and the delegation result types of `ai-chat-node` have the optional fields for these counts.
+- 5e13ffb: A delegation plan with a `publishPr` step no longer shows the limits of the chain as the maximum of its token and tool call counts, and the confirmation card says that such a step uses its own limits. The drafting prompt uses a `publishPr` step or a listed workflow for a new pull or merge request, and a workflow to change an existing one.
+- ed0e9bb: A delegation plan can now set `publishPr` (and `prTitle`) on a `coder` agent step, and the drafting prompt uses it to deliver a pull or merge request instead of writing `git` commands into the instructions. A plan with such a step is never approved automatically (`publish_pr_step_needs_confirmation`). The delegation workflow must support `publishPr`; an older one ignores it and opens nothing.
+- ab3d2ff: A less crowded queue: Edit, Delete and the order are icon buttons, the order buttons show only with two or more queued messages, a queue of three or more can be collapsed, and inserted messages show as faded bubbles above the queue.
+- Updated dependencies [07042ff]
+- Updated dependencies [f6022c7]
+- Updated dependencies [5e13ffb]
+- Updated dependencies [b73d358]
+- Updated dependencies [ed0e9bb]
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.8.0
+  - @kwkevinchan/backstage-plugin-ai-chat-react@0.6.1
+
 ## 0.7.1
 
 ### Patch Changes

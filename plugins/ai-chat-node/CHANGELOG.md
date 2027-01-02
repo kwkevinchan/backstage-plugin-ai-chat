@@ -1,5 +1,20 @@
 # @kwkevinchan/backstage-plugin-ai-chat-node
 
+## 0.7.2
+
+### Patch Changes
+
+- 07042ff: A delegation step that waits for approval now shows the repository, base branch, `publishPr` and pull request title of an agent step, when the delegation workflow reports them.
+- 20a60d0: A backend module can now list, read and continue the conversations of a user through `aiChatConversationsExtensionPoint`. Every run it starts is delegated, waits for the user in the chat page for approvals (also in a session with automatic task approval), and can be restricted with a run policy (`readOnly`, `longTasks`, `personalMemory`) that is kept when the run is queued, approved or retried. This release adds a database migration. Update `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` together with the backend plugin, or a run with `personalMemory: deny` still uses memory.
+- b6c8162: The usage line under an answer shows the tokens that went into the prompt cache. The report of a delegated run shows the cache hit share and the cache write tokens when the workflow reports them, and the delegation result types of `ai-chat-node` have the optional fields for these counts.
+- 40bb024: A run can list, read and ask the other sessions of its user, behind
+  `aiChat.conversations.crossSession.enabled` (off by default). `AiChatRunPolicy`
+  has a new `callChain` that keeps `ask_session` from calling back.
+- ed0e9bb: A delegation plan can now set `publishPr` (and `prTitle`) on a `coder` agent step, and the drafting prompt uses it to deliver a pull or merge request instead of writing `git` commands into the instructions. A plan with such a step is never approved automatically (`publish_pr_step_needs_confirmation`). The delegation workflow must support `publishPr`; an older one ignores it and opens nothing.
+- Updated dependencies [20a60d0]
+- Updated dependencies [b73d358]
+  - @kwkevinchan/ai-chat-harness@0.7.0
+
 ## 0.7.1
 
 ### Patch Changes

@@ -1,5 +1,22 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-memory
 
+## 0.4.2
+
+### Patch Changes
+
+- 20a60d0: A backend module can now list, read and continue the conversations of a user through `aiChatConversationsExtensionPoint`. Every run it starts is delegated, waits for the user in the chat page for approvals (also in a session with automatic task approval), and can be restricted with a run policy (`readOnly`, `longTasks`, `personalMemory`) that is kept when the run is queued, approved or retried. This release adds a database migration. Update `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` together with the backend plugin, or a run with `personalMemory: deny` still uses memory.
+- 83e03cd: External callers can read personal memory but not change it by default. The
+  `/memories` routes refuse changes from a delegated credential, and
+  `actionScopeGateway.mcpDeniedActions` now also blocks `ai-chat:memory.save`,
+  `ai-chat:memory.update` and `ai-chat:memory.delete` on MCP. A deployment that
+  sets `mcpDeniedActions` itself keeps its own list.
+- Updated dependencies [07042ff]
+- Updated dependencies [20a60d0]
+- Updated dependencies [b6c8162]
+- Updated dependencies [40bb024]
+- Updated dependencies [ed0e9bb]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.7.2
+
 ## 0.4.1
 
 ### Patch Changes

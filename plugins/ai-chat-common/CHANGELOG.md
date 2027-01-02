@@ -1,5 +1,27 @@
 # @kwkevinchan/backstage-plugin-ai-chat-common
 
+## 0.8.0
+
+### Minor Changes
+
+- b73d358: Record the prompt cache reads and writes a model server reports:
+
+  - `ModelChunk` (`usage`), `ModelCallRecord` and `RunUsage` have the optional `cachedInputTokens` and `cacheWriteTokens`, and so does `ChatRunUsage` of the API.
+  - The `runs` table gets the nullable columns `cached_input_tokens` and `cache_write_tokens` (migration).
+  - `ai_chat.model.tokens` also records `type="cache_read"` and `type="cache_write"`. Both are parts of the input tokens, so a query for total tokens must select `type=~"input|output"`.
+  - The `Model call` and `Model request` logs carry both counts.
+  - The usage line under an answer shows the share of input tokens read from the cache.
+
+### Patch Changes
+
+- 07042ff: A delegation step that waits for approval now shows the repository, base branch, `publishPr` and pull request title of an agent step, when the delegation workflow reports them.
+- f6022c7: **Send now** on a queued message stops the current run and sends that message at
+  once, through the new `POST /sessions/{id}/queue/{queuedId}/send-now`. It works
+  while a run is running or waits for approval and while the queue is paused.
+  `AiChatApi` has a new `sendQueuedNow`.
+- 5e13ffb: A delegation plan with a `publishPr` step no longer shows the limits of the chain as the maximum of its token and tool call counts, and the confirmation card says that such a step uses its own limits. The drafting prompt uses a `publishPr` step or a listed workflow for a new pull or merge request, and a workflow to change an existing one.
+- ed0e9bb: A delegation plan can now set `publishPr` (and `prTitle`) on a `coder` agent step, and the drafting prompt uses it to deliver a pull or merge request instead of writing `git` commands into the instructions. A plan with such a step is never approved automatically (`publish_pr_step_needs_confirmation`). The delegation workflow must support `publishPr`; an older one ignores it and opens nothing.
+
 ## 0.7.1
 
 ### Patch Changes
