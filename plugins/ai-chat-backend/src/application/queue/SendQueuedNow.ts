@@ -83,6 +83,12 @@ export class SendQueuedNow {
       const active = await runs.findActive(session.id);
       if (active) {
         if (!stopped.has(active.id)) {
+          // The run that goes on may be the one the queue just started with
+          // this very message: that one is not stopped.
+          const waiting = await queue.list(session.id);
+          if (!waiting.some(m => m.id === queuedId)) {
+            throw new QueuedMessageNotFound(queuedId);
+          }
           stopped.add(active.id);
           await cancelRun.execute({
             principal,

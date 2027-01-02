@@ -16,6 +16,7 @@
 
 import {
   NotSessionOwner,
+  QueuedMessageNotFound,
   RunStillStopping,
   type Principal,
 } from '../../domain';
@@ -59,6 +60,19 @@ describe('SendQueuedNow', () => {
     const { deps, send } = setup();
     await expect(send()).rejects.toBeInstanceOf(RunStillStopping);
     expect(deps.cancelRun.execute).toHaveBeenCalledTimes(1);
+    expect(deps.startNext.execute).not.toHaveBeenCalled();
+  });
+
+  it('does not stop the run that the queue started with the message meanwhile', async () => {
+    const { deps, send } = setup();
+    // The run before ended by itself, and the queue sent the message.
+    deps.queue.list
+      .mockResolvedValueOnce([{ id: 'q-1' }])
+      .mockResolvedValue([]);
+    deps.runs.findActive.mockResolvedValue({ id: 'r-2' });
+
+    await expect(send()).rejects.toBeInstanceOf(QueuedMessageNotFound);
+    expect(deps.cancelRun.execute).not.toHaveBeenCalled();
     expect(deps.startNext.execute).not.toHaveBeenCalled();
   });
 
