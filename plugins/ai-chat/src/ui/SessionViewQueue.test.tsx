@@ -232,19 +232,52 @@ describe('the queue while a run is running', () => {
     expect(waitingList).toHaveTextContent(t('queue.waiting'));
     expect(within(waitingList).queryAllByRole('button')).toHaveLength(0);
 
+    // One queued message has no order to change.
     const actions = within(row('later'))
       .getAllByRole('button')
       .map(button => button.getAttribute('aria-label'));
-    expect(actions).toEqual([
+    expect(actions).toEqual(['Edit', 'Delete', 'Send now']);
+    expect(
+      within(row('later')).getByRole('button', { name: 'Send now' }),
+    ).toBeEnabled();
+  });
+
+  it('shows the icon buttons for the order from two queued messages on', async () => {
+    const api = mockApi();
+    await open(api, runningWithQueue('first', 'second'));
+
+    const buttons = within(row('second')).getAllByRole('button');
+    expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
       'Move up',
       'Move down',
       'Edit',
       'Delete',
       'Send now',
     ]);
+    for (const name of ['Move up', 'Move down', 'Edit', 'Delete']) {
+      const button = within(row('second')).getByRole('button', { name });
+      expect(button).toHaveAttribute('title', name);
+      expect(button).toHaveTextContent('');
+    }
     expect(
-      within(row('later')).getByRole('button', { name: 'Send now' }),
-    ).toBeEnabled();
+      screen.queryByRole('button', { name: 'Collapse queue' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('folds and unfolds three queued messages', async () => {
+    const api = mockApi();
+    await open(api, runningWithQueue('first', 'second', 'third'));
+
+    await userEvent.click(
+      within(queueRegion()).getByRole('button', { name: 'Collapse queue' }),
+    );
+    expect(within(queueRegion()).getByText('Queued (3)')).toBeInTheDocument();
+    expect(within(queueRegion()).getByText('first')).not.toBeVisible();
+
+    await userEvent.click(
+      within(queueRegion()).getByRole('button', { name: 'Expand queue' }),
+    );
+    expect(within(queueRegion()).getByText('first')).toBeVisible();
   });
 
   /** The stream of the run that the queued message started. */

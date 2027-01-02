@@ -1665,20 +1665,22 @@
   flex-direction: column;
   gap: var(--bui-space-1);
 }
+/* A faded user bubble: it closes the conversation, apart from the queue box. */
 .chat-pending-item {
   display: flex;
   flex-direction: column;
   align-self: flex-end;
-  max-width: min(640px, 100%);
-  padding: var(--bui-space-2) var(--bui-space-3);
-  border: 1px dashed var(--bui-border-2);
-  border-radius: var(--bui-radius-3);
+  max-width: min(640px, 88%);
+  padding: var(--bui-space-2) var(--bui-space-4);
+  border-radius: 18px 18px 4px 18px;
+  background: var(--bui-bg-neutral-2);
   color: var(--bui-fg-secondary);
   font-size: var(--bui-font-size-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .chat-pending-label {
+  align-self: flex-end;
   font-size: var(--bui-font-size-1);
 }
 .chat-queue {
@@ -1695,7 +1697,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--bui-space-3);
-  align-items: baseline;
+  align-items: center;
+}
+.chat-queue-fold {
+  display: inline-flex;
+  margin-right: calc(-1 * var(--bui-space-2));
+  padding: 2px;
+  border: 0;
+  border-radius: var(--bui-radius-2);
+  background: none;
+  color: var(--bui-fg-secondary);
+  cursor: pointer;
 }
 .chat-queue-title span,
 .chat-queue-notice {
@@ -1711,6 +1723,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--bui-space-1);
+}
+.chat-queue-list[hidden] {
+  display: none;
 }
 .chat-queue-item {
   display: flex;
@@ -1736,7 +1751,9 @@
 }
 .chat-queue-actions {
   display: flex;
+  flex-shrink: 0;
   gap: var(--bui-space-1);
+  align-items: center;
 }
 .chat-queue-actions button {
   padding: 2px var(--bui-space-2);
@@ -1754,6 +1771,19 @@
 .chat-queue-actions button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.chat-queue-actions .chat-queue-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+.chat-queue-actions .chat-queue-send-now {
+  border-radius: 999px;
+  white-space: nowrap;
+  font-weight: var(--bui-font-weight-bold);
 }
 .chat-queue-edit-field .chat-composer-input {
   border: 1px solid var(--bui-border-2);

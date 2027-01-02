@@ -22,6 +22,14 @@ import {
   useAuiState,
 } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import {
+  RiArrowDownLine,
+  RiArrowDownSLine,
+  RiArrowRightSLine,
+  RiArrowUpLine,
+  RiDeleteBinLine,
+  RiPencilLine,
+} from '@remixicon/react';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   MAX_MESSAGE_LENGTH,
@@ -47,6 +55,9 @@ const PAUSED_TEXT: Record<
   shutting_down: t => t('queue.pausedShuttingDown'),
   unknown: t => t('queue.paused'),
 };
+
+/** From this number of queued messages on, the list can be folded away. */
+const FOLDABLE_FROM = 3;
 
 export const DRAFT_RECOVERED_TEXT: UiText = {
   say: t => t('queue.draftRecovered'),
@@ -281,40 +292,61 @@ function QueuedRow(props: {
         className="chat-queue-images"
       />
       <span className={cx('chat-queue-actions')}>
+        {ids.length > 1 && (
+          <>
+            <button
+              type="button"
+              className={cx('chat-queue-icon')}
+              aria-label="Move up"
+              title="Move up"
+              disabled={index <= 0 || props.moving}
+              onClick={() =>
+                aui.queueItem.move({
+                  lane: 'queue',
+                  insertBefore: ids[index - 1],
+                })
+              }
+            >
+              <RiArrowUpLine size={14} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className={cx('chat-queue-icon')}
+              aria-label="Move down"
+              title="Move down"
+              disabled={index < 0 || index >= ids.length - 1 || props.moving}
+              onClick={() =>
+                aui.queueItem.move({
+                  lane: 'queue',
+                  insertAfter: ids[index + 1],
+                })
+              }
+            >
+              <RiArrowDownLine size={14} aria-hidden />
+            </button>
+          </>
+        )}
         <button
           type="button"
-          aria-label="Move up"
-          disabled={index <= 0 || props.moving}
-          onClick={() =>
-            aui.queueItem.move({ lane: 'queue', insertBefore: ids[index - 1] })
-          }
-        >
-          Up
-        </button>
-        <button
-          type="button"
-          aria-label="Move down"
-          disabled={index < 0 || index >= ids.length - 1 || props.moving}
-          onClick={() =>
-            aui.queueItem.move({ lane: 'queue', insertAfter: ids[index + 1] })
-          }
-        >
-          Down
-        </button>
-        <button
-          type="button"
+          className={cx('chat-queue-icon')}
           aria-label="Edit"
+          title="Edit"
           onClick={() => {
             setClearPage(false);
             setDraft(text);
           }}
         >
-          Edit
+          <RiPencilLine size={14} aria-hidden />
         </button>
-        <QueueItemPrimitive.Remove aria-label="Delete">
-          Delete
+        <QueueItemPrimitive.Remove
+          className={cx('chat-queue-icon')}
+          aria-label="Delete"
+          title="Delete"
+        >
+          <RiDeleteBinLine size={14} aria-hidden />
         </QueueItemPrimitive.Remove>
         <QueueItemPrimitive.Steer
+          className={cx('chat-queue-send-now')}
           aria-label="Send now"
           title={t('queue.sendNowHint')}
           disabled={!props.canSendNow}
@@ -336,12 +368,44 @@ export function ComposerQueue(props: ComposerQueueProps) {
   const { queue, paused } = props;
   const queued = queue.items.length;
   const inserted = queue.steerItems.length;
+  const [folded, setFolded] = useState(false);
+  const foldable = queued >= FOLDABLE_FROM;
+  const hidden = foldable && folded;
+  const foldLabel = hidden ? 'Expand queue' : 'Collapse queue';
   return (
     <>
+      {/* Inserted messages first: they close the conversation, above the queue. */}
+      {inserted > 0 && (
+        <ul className={cx('chat-pending')} aria-label="Waiting to be read">
+          <ComposerPrimitive.Queue>
+            {({ queueItem }) =>
+              queue.laneOf(queueItem.id) === 'steer' ? (
+                <InsertedRow queue={queue} />
+              ) : null
+            }
+          </ComposerPrimitive.Queue>
+        </ul>
+      )}
       {(queued > 0 || props.notice) && (
         <section className={cx('chat-queue')} aria-label="Queue">
           {queued > 0 && (
             <div className={cx('chat-queue-title')}>
+              {foldable && (
+                <button
+                  type="button"
+                  className={cx('chat-queue-fold')}
+                  aria-label={foldLabel}
+                  title={foldLabel}
+                  aria-expanded={!hidden}
+                  onClick={() => setFolded(!hidden)}
+                >
+                  {hidden ? (
+                    <RiArrowRightSLine size={16} aria-hidden />
+                  ) : (
+                    <RiArrowDownSLine size={16} aria-hidden />
+                  )}
+                </button>
+              )}
               <strong>Queued ({queued})</strong>
               {paused && <span>{t('queue.newFirst')}</span>}
             </div>
@@ -364,8 +428,9 @@ export function ComposerQueue(props: ComposerQueueProps) {
               {textOf(t, props.notice)}
             </div>
           )}
+          {/* Folded rows stay mounted, so an edit in progress is kept. */}
           {queued > 0 && (
-            <ul className={cx('chat-queue-list')}>
+            <ul className={cx('chat-queue-list')} hidden={hidden}>
               <ComposerPrimitive.Queue>
                 {({ queueItem }) =>
                   queue.laneOf(queueItem.id) === 'queue' ? (
@@ -381,17 +446,6 @@ export function ComposerQueue(props: ComposerQueueProps) {
             </ul>
           )}
         </section>
-      )}
-      {inserted > 0 && (
-        <ul className={cx('chat-pending')} aria-label="Waiting to be read">
-          <ComposerPrimitive.Queue>
-            {({ queueItem }) =>
-              queue.laneOf(queueItem.id) === 'steer' ? (
-                <InsertedRow queue={queue} />
-              ) : null
-            }
-          </ComposerPrimitive.Queue>
-        </ul>
       )}
     </>
   );

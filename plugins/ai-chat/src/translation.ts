@@ -318,7 +318,7 @@ export const aiChatTranslationRef = createTranslationRef({
         'The run has not stopped yet. Your message is still queued; try again.',
       tooLong:
         'Message exceeds the {{max}}-character limit ({{length}} / {{max}}).',
-      waiting: 'The agent has not read this yet. It will at the next step.',
+      waiting: 'Waiting to be read',
     },
     recipientSearch: {
       empty:

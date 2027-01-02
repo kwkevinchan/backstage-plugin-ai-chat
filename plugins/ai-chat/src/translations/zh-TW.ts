@@ -223,7 +223,7 @@ const messages = {
   'queue.sendNowHint': '中斷目前這輪並立刻送出此訊息',
   'queue.stillStopping': '目前這輪還沒停下來。訊息仍在佇列，請再試一次。',
   'queue.tooLong': '訊息超過 {{max}} 字的上限（{{length}} / {{max}}）。',
-  'queue.waiting': 'Agent 還沒讀到這則訊息，下一個步驟就會讀。',
+  'queue.waiting': '待模型讀取',
   'recipientSearch.empty':
     '沒有符合的結果。你只能找到自己在 catalog 裡看得到的 entity。',
   'recipientSearch.error': '無法搜尋分享對象：{{error}}',
